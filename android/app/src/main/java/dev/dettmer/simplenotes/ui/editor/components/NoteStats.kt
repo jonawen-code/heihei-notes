@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.animation.AnimatedContent
@@ -194,37 +195,28 @@ fun NoteMetaLine(
     cycleOnTap: Boolean = true
 ) {
     val context = LocalContext.current
-    val words = remember(text) { countWords(text) }
-    val stats = when {
-        checklistCounts != null ->
-            stringResource(R.string.editor_checklist_meta, checklistCounts.first, checklistCounts.second)
-        !showStats || mode == NoteStatsMode.HIDDEN -> null
-        else -> statsLabel(mode, text, words)
-    }
-    // Takt wie timestampTicker der Übersicht: „gerade eben“ bliebe sonst stehen, solange niemand tippt.
+    // V2.0-HeyNote: 需求 14——副标题仅保留时间信息，彻底移除 “· XX 词语” 统计及其分隔圆点
     val tick by produceState(0) {
         while (true) {
             delay(META_TICK_MS)
             value++
         }
     }
-    val edited = editedAt?.let {
+    val line = editedAt?.let {
         key(tick) { stringResource(R.string.editor_meta_edited, it.toReadableTime(context).lowercaseStart()) }
-    }
-    val line = listOfNotNull(edited, stats).joinToString(" · ")
-        .ifEmpty { if (showStats) stringResource(R.string.note_stats_show) else "" }
+    }.orEmpty()
     if (line.isEmpty()) return
-    val tappable = cycleOnTap && showStats && checklistCounts == null
     Text(
         text = line,
-        style = style,
+        style = style.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.then(if (tappable) Modifier.clickable(onClick = onCycle) else Modifier)
+        modifier = modifier
     )
 }
 
 /** „Edited Just now“ → „Edited just now“, „Bearbeitet Gestern“ → „Bearbeitet gestern“; Daten bleiben unverändert. */
 private fun String.lowercaseStart(): String =
     if (length > 1 && this[0].isUpperCase() && this[1].isLowerCase()) replaceFirstChar { it.lowercase() } else this
+// Version: V2.0-HeyNote

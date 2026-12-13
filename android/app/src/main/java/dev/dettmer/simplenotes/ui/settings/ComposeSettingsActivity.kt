@@ -1,7 +1,9 @@
+// Version: 1.0.0-heihei
 package dev.dettmer.simplenotes.ui.settings
 
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,7 +20,6 @@ import androidx.navigation.compose.rememberNavController
 import com.google.android.material.color.DynamicColors
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.SimpleNotesApplication
-import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.security.AppLockGate
 import dev.dettmer.simplenotes.ui.theme.SimpleNotesTheme
 import dev.dettmer.simplenotes.utils.BatteryOptimizationHelper
@@ -53,9 +54,8 @@ class ComposeSettingsActivity : AppCompatActivity() {
         // Enable edge-to-edge display
         enableEdgeToEdge()
 
-        // Must run after enableEdgeToEdge(): it sets window bar colors last so the
-        // Recents secure-placeholder color isn't clobbered by edge-to-edge's own colors.
-        AppLock.applySecureFlag(this)
+        // 设置页为普通页面，解除截图限制
+        window.clearFlags(FLAG_SECURE)
 
         // v2.0.0: Register both OPEN and CLOSE transitions for consistent
         // Shared Axis X animation on all back paths (arrow button + swipe gesture).
@@ -147,13 +147,12 @@ class ComposeSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Re-sync FLAG_SECURE + Recents placeholder color (see ComposeMainActivity.onResume).
-        AppLock.applySecureFlag(this)
+        window.clearFlags(FLAG_SECURE)
     }
 
     override fun onStop() {
         super.onStop()
-        AppLock.applySecureFlag(this)
+        window.clearFlags(FLAG_SECURE)
     }
 
     private fun finishWithTransition() {
@@ -212,3 +211,4 @@ class ComposeSettingsActivity : AppCompatActivity() {
         // No manual action needed - stringResource() etc. will pick up new locale
     }
 }
+// Version: 1.0.0-heihei

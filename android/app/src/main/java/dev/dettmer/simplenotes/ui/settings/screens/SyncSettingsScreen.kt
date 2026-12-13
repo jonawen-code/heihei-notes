@@ -1,3 +1,4 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.Manifest
@@ -20,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -65,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.SyncMode
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.EntryText
 import dev.dettmer.simplenotes.ui.settings.components.GroupPosition
@@ -169,6 +173,8 @@ fun SyncSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavig
                 )
             }
 
+            SyncModeSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
+
             SyncTriggersSection(viewModel = viewModel, isServerConfigured = isServerConfigured)
 
             // v1.11.0
@@ -185,6 +191,87 @@ fun SyncSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavig
 // ═══════════════════════════════════════════════════════════════════════════════
 // Section Composables — each has its own collectAsState() scope
 // ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Section 0 (v1.1.0-heynote): 服务器同步模式与覆盖策略（防误删 / 防反向冲刷）。
+ */
+@Composable
+private fun SyncModeSection(viewModel: SettingsViewModel, isServerConfigured: Boolean) {
+    val syncMode by viewModel.sync.syncMode.collectAsState()
+    val uploadOverwrite by viewModel.sync.syncUploadOverwriteServer.collectAsState()
+    val downloadOverwrite by viewModel.sync.syncDownloadOverwriteLocal.collectAsState()
+
+    SettingsGroup(
+        title = stringResource(R.string.sync_section_mode),
+        rows = buildList {
+            add { pos ->
+                SettingsGroupCard(groupPosition = pos, contentPadding = PaddingValues(vertical = 4.dp)) {
+                    SettingsRadioGroup(
+                        options = listOf(
+                            RadioOption(
+                                value = SyncMode.TWO_WAY,
+                                title = stringResource(R.string.sync_mode_two_way_title),
+                                subtitle = stringResource(R.string.sync_mode_two_way_desc)
+                            ),
+                            RadioOption(
+                                value = SyncMode.UPLOAD_ONLY,
+                                title = stringResource(R.string.sync_mode_upload_only_title),
+                                subtitle = stringResource(R.string.sync_mode_upload_only_desc)
+                            ),
+                            RadioOption(
+                                value = SyncMode.DOWNLOAD_ONLY,
+                                title = stringResource(R.string.sync_mode_download_only_title),
+                                subtitle = stringResource(R.string.sync_mode_download_only_desc)
+                            )
+                        ),
+                        selectedValue = syncMode,
+                        onValueSelected = { viewModel.sync.setSyncMode(it) },
+                        enabled = isServerConfigured,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            if (syncMode == SyncMode.UPLOAD_ONLY) {
+                add { pos ->
+                    SettingsSwitchCard(
+                        icon = Icons.Default.CloudUpload,
+                        title = stringResource(R.string.sync_upload_overwrite_title),
+                        subtitle = stringResource(
+                            if (uploadOverwrite) {
+                                R.string.sync_upload_overwrite_subtitle_on
+                            } else {
+                                R.string.sync_upload_overwrite_subtitle_off
+                            }
+                        ),
+                        checked = uploadOverwrite,
+                        onCheckedChange = { viewModel.sync.setSyncUploadOverwriteServer(it) },
+                        groupPosition = pos,
+                        enabled = isServerConfigured
+                    )
+                }
+            }
+            if (syncMode == SyncMode.DOWNLOAD_ONLY) {
+                add { pos ->
+                    SettingsSwitchCard(
+                        icon = Icons.Default.CloudDownload,
+                        title = stringResource(R.string.sync_download_overwrite_title),
+                        subtitle = stringResource(
+                            if (downloadOverwrite) {
+                                R.string.sync_download_overwrite_subtitle_on
+                            } else {
+                                R.string.sync_download_overwrite_subtitle_off
+                            }
+                        ),
+                        checked = downloadOverwrite,
+                        onCheckedChange = { viewModel.sync.setSyncDownloadOverwriteLocal(it) },
+                        groupPosition = pos,
+                        enabled = isServerConfigured
+                    )
+                }
+            }
+        }
+    )
+}
 
 /**
  * Section 1: Sync Triggers
@@ -635,3 +722,4 @@ private fun MarkdownSection(viewModel: SettingsViewModel, isServerConfigured: Bo
         footer = stringResource(R.string.markdown_info)
     )
 }
+// Version: 1.1.0-heynote

@@ -194,6 +194,7 @@ fun NoteCardGrid(
                             autoSize = titleAutoSize,
                             modifier = Modifier.weight(1f)
                         )
+                        NoteCardFavoriteMark(isFavorite = note.isFavorite, isDark = isDark)
                         NewDesignPinMark(isPinned = note.isPinned == true)
                         // 🆕 Discussion #110: ohne Vorschauzeilen hat das Sync-Icon keinen Text
                         // mehr zum Anhängen — es rückt neben den Titel statt zu verschwinden.
@@ -224,6 +225,8 @@ fun NoteCardGrid(
                         hideChecked = hideCheckedInPreview
                     )
                 }
+
+                NoteCardLabelsRow(labels = note.labels, isDark = isDark)
 
                 // 🆕 v2.16.0 (#141): eigene Zeile — die Footer-Row unten gibt es ohne Zeitstempel
                 // gar nicht (Issue #100), das Label muss aber auch dann sichtbar sein.
@@ -475,6 +478,10 @@ private fun NoteCardGridIconLeadingPreview(
             iconSize = CORNER_SYNC_ICON_SIZE,
             icon = if (hasRemainingLines) null else cornerSyncIcon,
             modifier = Modifier.weight(1f)
+        )
+        NoteCardFavoriteMark(
+            isFavorite = note.isFavorite,
+            isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         )
         NewDesignPinMark(isPinned = isPinned)
     }

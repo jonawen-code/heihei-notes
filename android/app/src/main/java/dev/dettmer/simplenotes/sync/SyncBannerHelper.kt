@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
@@ -69,3 +70,12 @@ fun exportProblemParts(context: Context, result: SyncResult): List<String> = bui
         add(res.getQuantityString(R.plurals.sync_assets_failed_count, result.assetFailedCount, result.assetFailedCount))
     }
 }
+
+/** V2.0-HeyNote: 后台静默同步（onResume）实际拉取到云端更新时的轻量反馈文案。 */
+fun buildSilentDownloadBanner(context: Context, downloadedCount: Int): String =
+    context.resources.getQuantityString(
+        R.plurals.sync_cloud_updates_downloaded,
+        downloadedCount,
+        downloadedCount
+    )
+// Version: V2.0-HeyNote

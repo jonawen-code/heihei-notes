@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.storage
 
 import dev.dettmer.simplenotes.models.Note
@@ -25,6 +26,53 @@ class NoteMutations(
 
     suspend fun setPinned(ids: Collection<String>, pinned: Boolean?) {
         edit(ids) { it.copy(isPinned = pinned) }
+    }
+
+    /**
+     * V2.0-HeyNote: 批量为选中笔记追加或移除标签（自动去重并保留原有顺序），
+     * 更新 updatedAt 与 syncStatus 以便自动同步 JSON 与 YAML `labels`。
+     */
+    suspend fun updateLabels(
+        ids: Collection<String>,
+        addLabels: Set<String>,
+        removeLabels: Set<String>
+    ) {
+        val cleanAdd = addLabels.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanRemoveLower = removeLabels.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        if (cleanAdd.isEmpty() && cleanRemoveLower.isEmpty()) return
+        edit(ids) { note ->
+            val current = note.labels.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+            val afterRemove = current.filterNot { it.lowercase() in cleanRemoveLower }.toMutableList()
+            for (tag in cleanAdd) {
+                if (afterRemove.none { it.equals(tag, ignoreCase = true) }) {
+                    afterRemove.add(tag)
+                }
+            }
+            note.copy(labels = afterRemove.takeIf { it.isNotEmpty() })
+        }
+    }
+
+    /**
+     * V2.0-HeyNote: 批量将选中笔记移入私密空间（NotesStorage.writeNote 自动执行 AES-256-GCM 密文落盘）。
+     */
+    suspend fun moveToPrivateSpace(ids: Collection<String>): Int {
+        val now = clock()
+        var moved = 0
+        ids.forEach { id ->
+            val updated = storage.updateNote(id, decryptForTransform = false) { note ->
+                if (note.isPrivate) {
+                    null
+                } else {
+                    note.copy(
+                        isPrivate = true,
+                        updatedAt = now,
+                        syncStatus = statusAfterEdit(note.folderName)
+                    )
+                }
+            }
+            if (updated != null) moved++
+        }
+        return moved
     }
 
     /** @return die Fassungen vor der Änderung, als Payload für [restoreArchived]. */
@@ -157,3 +205,4 @@ class NoteMutations(
         val SERVER_RESIDENT = setOf(SyncStatus.SYNCED, SyncStatus.PENDING, SyncStatus.CONFLICT)
     }
 }
+// Version: V2.0-HeyNote

@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,23 +56,36 @@ import dev.dettmer.simplenotes.utils.ExternalUriHandler
  * - ComposeNoteEditorActivity (Note editor)
  * - NoteWidgetConfigActivity (Widget configuration)
  */
-private fun scaleTypography(multiplier: Float, base: Typography = Typography()): Typography {
+/** Step 4: 全局消除默认字体上下留白（includeFontPadding = false），并在标签/计数类样式默认开启等宽数字（tnum）。 */
+private val NoFontPaddingPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+
+private fun TextStyle.applySemanticMetrics(multiplier: Float, tabularNumerals: Boolean = false): TextStyle = copy(
+    fontSize = fontSize * multiplier,
+    lineHeight = if (lineHeight.isSp) lineHeight * multiplier else lineHeight,
+    platformStyle = NoFontPaddingPlatformStyle,
+    fontFeatureSettings = if (tabularNumerals) "tnum" else fontFeatureSettings
+)
+
+/**
+ * Step 4: 语义化排版标尺，统一应用本机字号缩放倍率、消除字体上下留白，并对列表/时间/计数类样式启用等宽数字 `tnum`。
+ */
+private fun buildSemanticTypography(multiplier: Float, base: Typography = Typography()): Typography {
     return Typography(
-        displayLarge = base.displayLarge.copy(fontSize = base.displayLarge.fontSize * multiplier),
-        displayMedium = base.displayMedium.copy(fontSize = base.displayMedium.fontSize * multiplier),
-        displaySmall = base.displaySmall.copy(fontSize = base.displaySmall.fontSize * multiplier),
-        headlineLarge = base.headlineLarge.copy(fontSize = base.headlineLarge.fontSize * multiplier),
-        headlineMedium = base.headlineMedium.copy(fontSize = base.headlineMedium.fontSize * multiplier),
-        headlineSmall = base.headlineSmall.copy(fontSize = base.headlineSmall.fontSize * multiplier),
-        titleLarge = base.titleLarge.copy(fontSize = base.titleLarge.fontSize * multiplier),
-        titleMedium = base.titleMedium.copy(fontSize = base.titleMedium.fontSize * multiplier),
-        titleSmall = base.titleSmall.copy(fontSize = base.titleSmall.fontSize * multiplier),
-        bodyLarge = base.bodyLarge.copy(fontSize = base.bodyLarge.fontSize * multiplier),
-        bodyMedium = base.bodyMedium.copy(fontSize = base.bodyMedium.fontSize * multiplier),
-        bodySmall = base.bodySmall.copy(fontSize = base.bodySmall.fontSize * multiplier),
-        labelLarge = base.labelLarge.copy(fontSize = base.labelLarge.fontSize * multiplier),
-        labelMedium = base.labelMedium.copy(fontSize = base.labelMedium.fontSize * multiplier),
-        labelSmall = base.labelSmall.copy(fontSize = base.labelSmall.fontSize * multiplier)
+        displayLarge = base.displayLarge.applySemanticMetrics(multiplier),
+        displayMedium = base.displayMedium.applySemanticMetrics(multiplier),
+        displaySmall = base.displaySmall.applySemanticMetrics(multiplier),
+        headlineLarge = base.headlineLarge.applySemanticMetrics(multiplier),
+        headlineMedium = base.headlineMedium.applySemanticMetrics(multiplier),
+        headlineSmall = base.headlineSmall.applySemanticMetrics(multiplier),
+        titleLarge = base.titleLarge.applySemanticMetrics(multiplier, tabularNumerals = true),
+        titleMedium = base.titleMedium.applySemanticMetrics(multiplier),
+        titleSmall = base.titleSmall.applySemanticMetrics(multiplier),
+        bodyLarge = base.bodyLarge.applySemanticMetrics(multiplier),
+        bodyMedium = base.bodyMedium.applySemanticMetrics(multiplier),
+        bodySmall = base.bodySmall.applySemanticMetrics(multiplier, tabularNumerals = true),
+        labelLarge = base.labelLarge.applySemanticMetrics(multiplier, tabularNumerals = true),
+        labelMedium = base.labelMedium.applySemanticMetrics(multiplier, tabularNumerals = true),
+        labelSmall = base.labelSmall.applySemanticMetrics(multiplier, tabularNumerals = true)
     )
 }
 
@@ -123,20 +138,39 @@ private fun rememberNewDesign(): Boolean {
     return enabled
 }
 
+/** 实时监听本机字号缩放倍率，调节后立即作用于全局正文、标题与编辑器。 */
+@Composable
+private fun rememberLiveFontScale(fallback: FontSizeScale): FontSizeScale {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE) }
+    var scale by remember(fallback) { mutableStateOf(ThemePreferences.getFontSizeScale(prefs)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == ThemePreferences.KEY_FONT_SIZE_SCALE || key == ThemePreferences.KEY_FONT_SCALE_MULTIPLIER) {
+                scale = ThemePreferences.getFontSizeScale(p)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return scale
+}
+
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
 @Suppress("CyclomaticComplexMethod")
 @Composable
 fun SimpleNotesTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     colorTheme: ColorTheme = ColorTheme.DYNAMIC,
-    fontSizeScale: FontSizeScale = FontSizeScale.SYSTEM,
+    fontSizeScale: FontSizeScale = FontSizeScale.NORMAL,
     content: @Composable () -> Unit
 ) {
-    val fontMultiplier = fontSizeScale.multiplier
+    val liveScale = rememberLiveFontScale(fontSizeScale)
+    val fontMultiplier = liveScale.multiplier
     val newDesign = rememberNewDesign()
-    val typography = remember(fontSizeScale, newDesign) {
+    val typography = remember(fontMultiplier, newDesign) {
         val base = if (newDesign) newDesignTypography() else Typography()
-        if (fontMultiplier == null) base else scaleTypography(fontMultiplier, base)
+        buildSemanticTypography(fontMultiplier, base)
     }
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -198,7 +232,7 @@ fun SimpleNotesTheme(
     val uriHandler = remember(view.context) { ExternalUriHandler(view.context) }
 
     CompositionLocalProvider(
-        LocalFontSizeMultiplier provides (fontMultiplier ?: 1.0f),
+        LocalFontSizeMultiplier provides fontMultiplier,
         LocalNewDesign provides newDesign,
         LocalUriHandler provides uriHandler
     ) {

@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor
 
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +18,11 @@ import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
@@ -39,8 +44,8 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.utils.Constants
 
-/** Menüeinträge, die nur Zustand des Screens ändern (Dialoge, Picker, Titel). */
-internal enum class EditorMenuAction { PICK_IMAGE, SORT, ADD_TITLE, COLOR, CONVERT }
+/** Menüeinträge, die nur Zustand des Screens ändern (Dialoge, Picker, Titel, Privatsphäre, Löschen). */
+internal enum class EditorMenuAction { PICK_IMAGE, SORT, ADD_TITLE, COLOR, CONVERT, TOGGLE_PRIVATE, DELETE }
 
 /** Was das Überlaufmenü vom Screen wissen muss, um Einträge zu zeigen oder zu sperren. */
 internal data class EditorMenuFlags(
@@ -87,20 +92,27 @@ internal fun EditorOverflowMenu(
         MenuItem(R.string.share_to_calendar, Icons.Outlined.CalendarMonth, onClick = close { viewModel.openInCalendar() })
         MenuItem(R.string.action_copy_note_text, Icons.Outlined.ContentCopy, onClick = close { viewModel.copyNoteText() })
         MenuItem(R.string.share_as_text, Icons.Outlined.Share, onClick = close { viewModel.shareAsText() })
+        MenuItem(R.string.share_as_markdown, Icons.Outlined.Code, onClick = close { viewModel.shareAsMarkdown() })
+        MenuItem(R.string.share_as_long_image, Icons.Outlined.Image, onClick = close { viewModel.shareAsLongImage() })
         MenuItem(R.string.share_as_pdf, Icons.Outlined.PictureAsPdf, onClick = close { viewModel.shareAsPdf() })
         MenuDivider()
+        MenuItem(
+            if (uiState.isPrivate) R.string.editor_remove_from_private else R.string.editor_move_to_private,
+            if (uiState.isPrivate) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+            onClick = local(EditorMenuAction.TOGGLE_PRIVATE)
+        )
         // 🆕 v2.11.0 (Archive): speichert und schließt den Editor (via Event/Activity)
         MenuItem(
             if (uiState.isArchived) R.string.action_unarchive else R.string.action_archive,
             if (uiState.isArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
             onClick = close { viewModel.toggleArchive() }
         )
-        // 🆕 v2.9.0 (Trash): direkt in den Papierkorb, kein Bestätigungs-Dialog.
+        // V2.0-HeyNote: 删除笔记前必须弹出二次确认对话框，交由 NoteEditorScreen 弹窗确认
         MenuItem(
             R.string.delete,
             Icons.Default.Delete,
             color = MaterialTheme.colorScheme.error,
-            onClick = close { viewModel.deleteNote() }
+            onClick = local(EditorMenuAction.DELETE)
         )
     }
 }
@@ -208,3 +220,4 @@ internal fun NoteEditorToolbarTitle(toolbarTitle: ToolbarTitle, autosaveIndicato
         }
     }
 }
+// Version: V2.0-HeyNote

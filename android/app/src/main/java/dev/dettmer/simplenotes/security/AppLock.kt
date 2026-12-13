@@ -1,3 +1,4 @@
+// Version: 1.0.0-heihei
 package dev.dettmer.simplenotes.security
 
 import android.app.Activity
@@ -78,31 +79,15 @@ object AppLock {
     fun canAuthenticate(c: Context): Int =
         BiometricManager.from(c).canAuthenticate(allowedAuthenticators())
 
-    @Suppress("DEPRECATION")
-    fun applySecureFlag(a: Activity) {
-        if (isEnabled(a)) {
-            a.window.setFlags(FLAG_SECURE, FLAG_SECURE)
-            val ta = a.obtainStyledAttributes(intArrayOf(android.R.attr.colorBackground))
-            val bg = ta.getColor(0, android.graphics.Color.WHITE)
-            ta.recycle()
-            // Best-effort for pre-edge-to-edge devices; on modern Android (targetSdk 35+) these
-            // are no-ops since enableEdgeToEdge() disables decorFitsSystemWindows.
-            a.window.statusBarColor = bg
-            a.window.navigationBarColor = bg
-            val td = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // TaskDescription has its OWN statusBarColor/navigationBarColor, separate from
-                // Window.statusBarColor — this is what actually paints the Recents header strip.
-                android.app.ActivityManager.TaskDescription.Builder()
-                    .setBackgroundColor(bg)
-                    .setStatusBarColor(bg)
-                    .setNavigationBarColor(bg)
-                    .build()
-            } else {
-                android.app.ActivityManager.TaskDescription(null, null, bg)
-            }
-            a.setTaskDescription(td)
+    /**
+     * 仅在打开私密空间或私密笔记页面时动态添加 [FLAG_SECURE]；普通页面调用 [clearFlags] 解除截图限制。
+     */
+    fun applySecureFlag(a: Activity, isPrivatePage: Boolean = false) {
+        if (isPrivatePage) {
+            a.window.addFlags(FLAG_SECURE)
         } else {
             a.window.clearFlags(FLAG_SECURE)
         }
     }
 }
+// Version: 1.0.0-heihei

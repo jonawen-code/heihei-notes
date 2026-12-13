@@ -1,9 +1,11 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteFilter
+import dev.dettmer.simplenotes.models.NoteFilterCriteria
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SortDirection
 import dev.dettmer.simplenotes.models.SortOption
@@ -48,6 +50,10 @@ class NoteListQuery(
     // 🆕 v2.11.0 (Archive): Archiv-Chip, nicht persistiert
     private val _showArchived = MutableStateFlow(false)
     val showArchived: StateFlow<Boolean> = _showArchived.asStateFlow()
+
+    // Step 3: 多标签筛选（会话内有效，null 表示不过滤标签）
+    private val _labelFilter = MutableStateFlow<String?>(null)
+    val labelFilter: StateFlow<String?> = _labelFilter.asStateFlow()
 
     // 🆕 v1.9.0 (F10): session-only
     private val _searchQuery = MutableStateFlow("")
@@ -108,6 +114,25 @@ class NoteListQuery(
         Logger.d(TAG, "🗃️ Archive view: $show")
     }
 
+    /** 切换指定标签筛选；再次点击同一标签或传入 null/空白则取消标签筛选。 */
+    fun setLabelFilter(label: String?) {
+        val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
+        val next = if (normalized != null && _labelFilter.value.equals(normalized, ignoreCase = true)) {
+            null
+        } else {
+            normalized
+        }
+        _labelFilter.value = next
+        Logger.d(TAG, "🏷️ Label filter changed to: ${next ?: "none"}")
+    }
+
+    /** V2.0-HeyNote: 顶部标签下拉单选直接设置目标标签（null=全部笔记，UNLABELED_SENTINEL=无标签笔记）。 */
+    fun selectLabelFilter(label: String?) {
+        val normalized = label?.trim()?.takeIf { it.isNotEmpty() }
+        _labelFilter.value = normalized
+        Logger.d(TAG, "🏷️ Label dropdown selected: ${normalized ?: "all"}")
+    }
+
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
         Logger.d(TAG, "🔎 Search query changed to: \"$query\"")
@@ -127,29 +152,33 @@ class NoteListQuery(
 }
 
 /**
- * Filtert nach Archiv-Zustand, Notiztyp und optional Farbe (UND-Verknüpfung). Kein Ordner-Filter:
- * den wendet jede Pane selbst an (sonst Flackern beim Ordnerwechsel, siehe MainScreen).
+ * Filtert nach 私密隔离、Archiv-Zustand、Notiztyp und optional Farbe (UND-Verknüpfung).
+ * 默认强制隔离 `isPrivate == true` 的笔记；仅在进入私密空间视图（`privateOnly = true`）时展示私密笔记。
  */
 fun filterNotes(
     notes: List<Note>,
     filter: NoteFilter,
     colorFilter: String? = null,
-    showArchived: Boolean = false
+    showArchived: Boolean = false,
+    privateOnly: Boolean = false,
+    labelFilter: String? = null
 ): List<Note> {
-    val byArchive = notes.filter { it.isArchived == showArchived }
-    val byType = when (filter) {
-        NoteFilter.ALL -> byArchive
-        NoteFilter.TEXT_ONLY -> byArchive.filter { it.noteType == NoteType.TEXT }
-        NoteFilter.CHECKLIST_ONLY -> byArchive.filter { it.noteType == NoteType.CHECKLIST }
-    }
-    return if (colorFilter != null) byType.filter { it.color == colorFilter } else byType
+    val byPrivacy = if (privateOnly) notes.filter { it.isPrivate } else notes.filter { !it.isPrivate }
+    val byArchive = byPrivacy.filter { it.isArchived == showArchived }
+    val criteria = NoteFilterCriteria(filter = filter, label = labelFilter)
+    val byCriteria = byArchive.filter { criteria.matches(it) }
+    return if (colorFilter != null) byCriteria.filter { it.color == colorFilter } else byCriteria
 }
 
-/** Volltextsuche über Titel, Inhalt und Checklisten-Einträge. Leerer Begriff → unverändert. */
-fun searchNotes(notes: List<Note>, query: String): List<Note> {
-    if (query.isBlank()) return notes
+/**
+ * Volltextsuche über Titel, Inhalt und Checklisten-Einträge. Leerer Begriff → unverändert.
+ * 默认排除 `isPrivate == true` 的笔记，防止全局搜索泄露私密内容；私密空间内搜索需显式传 `allowPrivate = true`。
+ */
+fun searchNotes(notes: List<Note>, query: String, allowPrivate: Boolean = false): List<Note> {
+    val scoped = if (allowPrivate) notes else notes.filter { !it.isPrivate }
+    if (query.isBlank()) return scoped
     val lowerQuery = query.trim().lowercase()
-    return notes.filter { note ->
+    return scoped.filter { note ->
         note.title.lowercase().contains(lowerQuery) ||
             note.content.lowercase().contains(lowerQuery) ||
             note.checklistItems?.any { it.text.lowercase().contains(lowerQuery) } == true
@@ -177,3 +206,4 @@ fun sortNotes(notes: List<Note>, option: SortOption, direction: SortDirection): 
         else -> notes.sortedWith(comparator.reversed())
     }
 }
+// Version: V2.0-HeyNote

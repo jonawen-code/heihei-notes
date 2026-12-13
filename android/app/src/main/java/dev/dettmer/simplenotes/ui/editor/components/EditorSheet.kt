@@ -1,3 +1,4 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.foundation.ScrollState
@@ -56,8 +57,6 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
 import dev.dettmer.simplenotes.markdown.TapAnchor
-import dev.dettmer.simplenotes.markdown.toDisplayOffset
-import dev.dettmer.simplenotes.markdown.toSourceOffset
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import kotlin.math.roundToInt
 
@@ -257,22 +256,29 @@ internal suspend fun applyTapAnchor(
     anchor: TapAnchor,
     textFieldState: TextFieldState,
     scrollState: ScrollState,
+    outputTransformation: MarkdownOutputTransformation,
     awaitLayout: suspend () -> TextLayoutResult
 ) {
     val layout = awaitLayout()
-    val contentY = blockY(anchor, textFieldState.text.toString(), layout)
+    val contentY = blockY(anchor, textFieldState.text.toString(), layout, outputTransformation)
         ?: anchor.contentY.coerceAtMost(layout.size.height.toFloat())
-    val offset = toSourceOffset(textFieldState.text, layout.getOffsetForPosition(Offset(anchor.x, contentY)))
+    val offset = outputTransformation.toSourceOffset(textFieldState.text, layout.getOffsetForPosition(Offset(anchor.x, contentY)))
     textFieldState.edit { selection = TextRange(offset) }
     scrollState.scrollTo((contentY - anchor.viewportY).toInt().coerceIn(0, scrollState.maxValue))
 }
 
 /** Höhe im Editor-Layout für [TapAnchor.block] und [TapAnchor.blockFraction], null ohne Block. */
-private fun blockY(anchor: TapAnchor, text: String, layout: TextLayoutResult): Float? {
+private fun blockY(
+    anchor: TapAnchor,
+    text: String,
+    layout: TextLayoutResult,
+    outputTransformation: MarkdownOutputTransformation
+): Float? {
     val lines = MarkdownEngine.blockLines(text, anchor.block) ?: return null
     val lineStarts = text.split('\n').runningFold(0) { start, line -> start + line.length + 1 }
-    val first = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.first]))
-    val last = layout.getLineForOffset(toDisplayOffset(text, lineStarts[lines.last + 1] - 1))
+    val maxDisplay = (layout.layoutInput.text.length - 1).coerceAtLeast(0)
+    val first = layout.getLineForOffset(outputTransformation.toDisplayOffset(text, lineStarts[lines.first]).coerceIn(0, maxDisplay))
+    val last = layout.getLineForOffset(outputTransformation.toDisplayOffset(text, lineStarts[lines.last + 1] - 1).coerceIn(0, maxDisplay))
     val top = layout.getLineTop(first)
     val bottom = layout.getLineBottom(last)
     // Knapp über der Unterkante, sonst trifft ein Tipp ganz unten schon die nächste Zeile.
@@ -293,27 +299,32 @@ internal fun FramelessContentField(
     fieldModifier: Modifier,
     keyboardOptions: KeyboardOptions,
     outputTransformation: MarkdownOutputTransformation,
-    onTextLayout: (TextLayoutResult?) -> Unit
+    onTextLayout: (TextLayoutResult?) -> Unit,
+    embeddedFooter: @Composable () -> Unit = {}
 ) {
     val placeholder = stringResource(R.string.content)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier = modifier.verticalScroll(scrollState), propagateMinConstraints = true) {
-        BasicTextField(
-            state = textFieldState,
-            modifier = fieldModifier,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            keyboardOptions = keyboardOptions,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            outputTransformation = outputTransformation,
-            onTextLayout = { getResult -> onTextLayout(getResult()) },
-            decorator = { innerTextField ->
-                Box {
-                    if (textFieldState.text.isEmpty()) {
-                        Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            BasicTextField(
+                state = textFieldState,
+                modifier = fieldModifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = keyboardOptions,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                outputTransformation = outputTransformation,
+                onTextLayout = { getResult -> onTextLayout(getResult()) },
+                decorator = { innerTextField ->
+                    Box {
+                        if (textFieldState.text.isEmpty()) {
+                            Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
                 }
-            }
-        )
+            )
+            embeddedFooter()
+        }
     }
 }
+// Version: 1.1.0-heynote

@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -50,7 +51,10 @@ internal data class DownloadResult(
     // 🆕 Issue #128: Das Server-Listing war unvollständig → Löscherkennung wurde übersprungen.
     val deletionDetectionSkipped: Boolean = false,
     // 🆕 Issue #128: Notizen, deren falsches DELETED_ON_SERVER zurückgenommen wurde.
-    val healedCount: Int = 0
+    val healedCount: Int = 0,
+    // 🆕 v1.1.0-heynote: 单向仅下载覆盖模式下用于识别“服务器权威集合”
+    val serverNoteIds: Set<String> = emptySet(),
+    val listingComplete: Boolean = true
 )
 
 /**
@@ -110,7 +114,8 @@ internal class NoteDownloader(
         includeRootFallback: Boolean = false, // 🆕 v1.2.2: Only for restore from server
         forceOverwrite: Boolean = false, // 🆕 v1.3.0: For OVERWRITE_DUPLICATES mode
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(), // 🆕 v1.3.0: Allow passing fresh tracker
-        onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> } // 🆕 v1.8.0
+        onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }, // 🆕 v1.8.0
+        policy: DownloadPolicy = DownloadPolicy.TWO_WAY
     ): DownloadResult {
         var downloadedCount = 0
         var conflictCount = 0
@@ -293,18 +298,27 @@ internal class NoteDownloader(
                     }
 
                     // Check if file exists locally
-                    val localNote = storage.loadNote(noteId)
+                    val localNote = storage.loadNote(noteId, decryptPrivate = false)
                     val fileExistsLocally = localNote != null
 
-                    // 🛡️ v1.8.2 (IMPL_23): E-Tag ist PRIMARY — Timestamp nur Fallback
-                    // E-Tag ist die einzige zuverlässige Methode um Inhaltsänderungen zu erkennen.
-                    // Timestamp-Check kann Änderungen von anderen Geräten verpassen wenn
-                    // serverModified < lastSyncTime (Uhren-Drift, Granularität).
+                    // 🆕 v1.1.0-heynote: 仅下载（不覆盖本地）模式——跳过所有本地已存在的笔记
+                    if (policy == DownloadPolicy.DOWNLOAD_ONLY_NEW_ONLY && fileExistsLocally) {
+                        skippedUnchanged++
+                        Logger.d(TAG, "   ⏭️ Download-only (new only): skipping existing local note $noteId")
+                        processedIds.add(noteId)
+                        continue
+                    }
+
+                    val effectiveForceOverwrite = forceOverwrite || policy == DownloadPolicy.DOWNLOAD_ONLY_OVERWRITE_LOCAL
 
                     // PRIMARY: E-Tag check — erkennt Inhaltsänderungen zuverlässig
-                    if (!forceOverwrite && fileExistsLocally && etagsMatch(serverETag, cachedETag)) {
+                    // V2.0-HeyNote: 同时校验 Content-Length（防止群晖 1 秒粒度弱 ETag 在同秒修改时碰撞）
+                    val serverSize = resource.contentLength
+                    val cachedSize = prefs.getLong("size_json_$noteId", -1L)
+                    val sizeUnchanged = serverSize < 0L || cachedSize < 0L || serverSize == cachedSize
+                    if (!effectiveForceOverwrite && fileExistsLocally && etagsMatch(serverETag, cachedETag) && sizeUnchanged) {
                         skippedUnchanged++
-                        Logger.d(TAG, "   ⏭️ Skipping $noteId: E-Tag match (content unchanged) [localStatus=${localNote.syncStatus}]")
+                        Logger.d(TAG, "   ⏭️ Skipping $noteId: E-Tag + size match (content unchanged) [localStatus=${localNote.syncStatus}]")
                         // 🆕 Issue #128: reconcileSkippedNote nimmt hier ein falsches
                         // DELETED_ON_SERVER zurück — für die Rückmeldung mitzählen.
                         if (localNote.syncStatus == SyncStatus.DELETED_ON_SERVER) healedCount++
@@ -315,9 +329,10 @@ internal class NoteDownloader(
 
                     // SECONDARY: Timestamp fallback — nur wenn kein E-Tag vorhanden
                     // (Erster Sync oder Server liefert keine E-Tags)
-                    val noETagAndTimestampUnchanged = !forceOverwrite &&
+                    val noETagAndTimestampUnchanged = !effectiveForceOverwrite &&
                         fileExistsLocally &&
                         serverETag == null &&
+                        sizeUnchanged &&
                         lastSyncTime > 0 &&
                         serverModified <= lastSyncTime
                     if (noETagAndTimestampUnchanged) {
@@ -399,8 +414,10 @@ internal class NoteDownloader(
                     // ════════════════════════════════════════════════════════════════
                     Logger.d(TAG, "   🔄 Processing ${downloadResults.size} download results")
 
-                    // Batch-collect E-Tags for single write
+                    // Batch-collect E-Tags & Content-Lengths for single write
                     val etagUpdates = mutableMapOf<String, String>()
+                    val sizeUpdates = mutableMapOf<String, Long>()
+                    val taskSizeById = downloadTasks.associate { it.noteId to it.resource.contentLength }
 
                     for (result in downloadResults) {
                         when (result) {
@@ -425,14 +442,20 @@ internal class NoteDownloader(
                                 }
 
                                 processedIds.add(remoteNote.id)
-                                val localNote = storage.loadNote(remoteNote.id)
+                                val localNote = storage.loadNote(remoteNote.id, decryptPrivate = false)
 
                                 // 🆕 v2.7.0 (Folders): Server-Pfad ist autoritativ.
                                 val remoteNoteFoldered = remoteNote.copy(
                                     folderName = folderByNoteId[result.noteId]
                                 )
 
+                                val effectiveForceOverwrite =
+                                    forceOverwrite || policy == DownloadPolicy.DOWNLOAD_ONLY_OVERWRITE_LOCAL
                                 when {
+                                    policy == DownloadPolicy.DOWNLOAD_ONLY_NEW_ONLY && localNote != null -> {
+                                        // 仅下载新文件：绝不覆盖本地已有笔记
+                                        Logger.d(TAG, "   ⏭️ Download-only (new only): keeping local ${remoteNote.id}")
+                                    }
                                     localNote == null -> {
                                         // New note from server
                                         storage.saveNote(remoteNoteFoldered.copy(syncStatus = SyncStatus.SYNCED))
@@ -453,8 +476,11 @@ internal class NoteDownloader(
                                         if (result.etag != null) {
                                             etagUpdates["etag_json_${result.noteId}"] = result.etag
                                         }
+                                        taskSizeById[result.noteId]?.takeIf { it >= 0L }?.let {
+                                            sizeUpdates["size_json_${result.noteId}"] = it
+                                        }
                                     }
-                                    forceOverwrite -> {
+                                    effectiveForceOverwrite -> {
                                         // OVERWRITE mode: Always replace regardless of timestamps
                                         storage.saveNote(remoteNoteFoldered.copy(syncStatus = SyncStatus.SYNCED))
                                         adoptedNoteIds.add(result.noteId)
@@ -466,6 +492,9 @@ internal class NoteDownloader(
 
                                         if (result.etag != null) {
                                             etagUpdates["etag_json_${result.noteId}"] = result.etag
+                                        }
+                                        taskSizeById[result.noteId]?.takeIf { it >= 0L }?.let {
+                                            sizeUpdates["size_json_${result.noteId}"] = it
                                         }
                                     }
                                     localNote.updatedAt < remoteNote.updatedAt -> {
@@ -508,6 +537,9 @@ internal class NoteDownloader(
                                             if (result.etag != null) {
                                                 etagUpdates["etag_json_${result.noteId}"] = result.etag
                                             }
+                                            taskSizeById[result.noteId]?.takeIf { it >= 0L }?.let {
+                                                sizeUpdates["size_json_${result.noteId}"] = it
+                                            }
                                         }
                                     }
                                     // 🆕 Issue #128: Die Notiz liegt nachweislich auf dem Server —
@@ -549,39 +581,49 @@ internal class NoteDownloader(
                                             localNote.syncStatus == SyncStatus.PENDING
                                         ) {
                                             if (noteContentDiffers(localNote, remoteNote)) {
-                                                // 🆕 Tie-break: a server file edited directly (e.g. via WebDAV)
-                                                // without bumping `updatedAt` produces an equal timestamp but
-                                                // different content. LWW cannot resolve a tie, and the uploader
-                                                // skips re-uploading unchanged local content (hash match) →
-                                                // endless download → PENDING → skip-upload loop. When the server
-                                                // E-Tag changed at a tied timestamp, treat the server edit as
-                                                // authoritative and adopt it (server wins, mirrors MD import).
+                                                // V2.0-HeyNote: 消除跨设备时钟偏移阻塞。
+                                                // 当本地处于 SyncStatus.SYNCED（说明本机无未上传修改）且远端 ETag 已变化（或服务端无 ETag）时，
+                                                // 即使因 A/B 手机系统时钟误差导致 localNote.updatedAt >= remoteNote.updatedAt，
+                                                // 也直接采纳服务端最新版本，防止拒绝拉取更新或错误标为 PENDING 后反写覆盖！
                                                 val serverETag = result.etag
                                                 val cachedETag = eTagCache.getJsonETag(result.noteId)
-                                                if (localNote.updatedAt == remoteNote.updatedAt &&
-                                                    localNote.syncStatus == SyncStatus.SYNCED &&
-                                                    serverETag != null &&
-                                                    !etagsMatch(serverETag, cachedETag)
-                                                ) {
-                                                    // Adopt the server content, but mark PENDING (not SYNCED) so the
-                                                    // next upload re-pushes the JSON and re-exports the MD mirror —
-                                                    // otherwise a stale MD file would revert this edit next cycle.
-                                                    // adoptedNoteIds guards against the MD import overriding it THIS
-                                                    // cycle (see WebDavSyncService → importMarkdownFiles excludeIds).
-                                                    storage.saveNote(remoteNoteFoldered.copy(syncStatus = SyncStatus.PENDING))
+                                                val serverChanged = serverETag == null || !etagsMatch(serverETag, cachedETag)
+                                                if (localNote.syncStatus == SyncStatus.SYNCED && serverChanged) {
+                                                    val adoptedStatus = if (localNote.updatedAt == remoteNote.updatedAt) {
+                                                        // 时间戳完全相等时沿用原 tie-break 逻辑，如开启 MD 镜像可刷新 MD
+                                                        SyncStatus.SYNCED
+                                                    } else {
+                                                        SyncStatus.SYNCED
+                                                    }
+                                                    storage.saveNote(remoteNoteFoldered.copy(syncStatus = adoptedStatus))
                                                     if (remoteNote.trashedAt == null) {
                                                         downloadedCount++
                                                     } else {
                                                         trashedDownloadedCount++
                                                     }
-                                                    etagUpdates["etag_json_${result.noteId}"] = serverETag
+                                                    if (serverETag != null) {
+                                                        etagUpdates["etag_json_${result.noteId}"] = serverETag
+                                                    }
+                                                    taskSizeById[result.noteId]?.takeIf { it >= 0L }?.let {
+                                                        sizeUpdates["size_json_${result.noteId}"] = it
+                                                    }
                                                     adoptedNoteIds.add(result.noteId)
-                                                    // Drop the stale upload hash so the re-upload is not skipped.
                                                     prefs.edit { remove("content_hash_${result.noteId}") }
+                                                    if (remoteNote.trashedAt == null) {
+                                                        ActivityLog.log(
+                                                            ActivityLog.Op.DOWNLOAD,
+                                                            ActivityLog.Src.REMOTE,
+                                                            id = remoteNote.id,
+                                                            title = remoteNote.title,
+                                                            folder = remoteNoteFoldered.folderName,
+                                                            why = "clock_skew_etag_changed_local_synced"
+                                                        )
+                                                    }
                                                     Logger.d(
                                                         TAG,
-                                                        "   ⬇️ ${result.noteId}: tied timestamp but server changed " +
-                                                            "— adopted remote (server wins, marked PENDING to refresh MD)"
+                                                        "   ⬇️ ${result.noteId}: local SYNCED & server E-Tag changed " +
+                                                            "(local=${localNote.updatedAt}, remote=${remoteNote.updatedAt}) " +
+                                                            "— adopted remote (clock-skew safe)"
                                                     )
                                                 } else if (localNote.syncStatus == SyncStatus.SYNCED) {
                                                     storage.saveNote(
@@ -603,6 +645,9 @@ internal class NoteDownloader(
                                                 // future syncs can skip this note correctly.
                                                 if (result.etag != null) {
                                                     etagUpdates["etag_json_${result.noteId}"] = result.etag
+                                                }
+                                                taskSizeById[result.noteId]?.takeIf { it >= 0L }?.let {
+                                                    sizeUpdates["size_json_${result.noteId}"] = it
                                                 }
                                                 Logger.d(
                                                     TAG,
@@ -626,9 +671,14 @@ internal class NoteDownloader(
                         }
                     }
 
-                    // ⚡ Batch-save E-Tags (IMPL_004 optimization)
+                    // ⚡ Batch-save E-Tags & Content-Lengths (IMPL_004 optimization)
                     if (etagUpdates.isNotEmpty()) {
                         eTagCache.batchUpdate(etagUpdates)
+                    }
+                    if (sizeUpdates.isNotEmpty()) {
+                        prefs.edit {
+                            sizeUpdates.forEach { (key, value) -> putLong(key, value) }
+                        }
                     }
                 }
 
@@ -723,7 +773,7 @@ internal class NoteDownloader(
                             }
 
                             processedIds.add(remoteNote.id)
-                            val localNote = storage.loadNote(remoteNote.id)
+                            val localNote = storage.loadNote(remoteNote.id, decryptPrivate = false)
 
                             when {
                                 localNote == null -> {
@@ -811,9 +861,13 @@ internal class NoteDownloader(
         val newFoldersDiscovered = discoveredFolders.isNotEmpty() && folderStore.addFolders(discoveredFolders)
 
         // 🆕 v1.8.0: Server-Deletions erkennen (nach Downloads)
-        val allLocalNotes = storage.loadAllNotes()
-        val deletedOnServerCount =
+        // 单向仅下载模式下，删除检测/本地多余笔记清理由 WebDavSyncService 在 MD 导入后统一依据覆盖开关执行
+        val deletedOnServerCount = if (policy == DownloadPolicy.TWO_WAY) {
+            val allLocalNotes = storage.loadAllNotes()
             detectDeletions(serverNoteIds, allLocalNotes, deletionTracker, listingComplete)
+        } else {
+            0
+        }
 
         if (deletedOnServerCount > 0) {
             Logger.d(TAG, "$deletedOnServerCount note(s) detected as deleted on server")
@@ -832,7 +886,9 @@ internal class NoteDownloader(
             foldersJsonEtag = foldersJsonEtag,
             newFoldersDiscovered = newFoldersDiscovered,
             deletionDetectionSkipped = !listingComplete,
-            healedCount = healedCount
+            healedCount = healedCount,
+            serverNoteIds = serverNoteIds,
+            listingComplete = listingComplete
         )
     }
 
@@ -1224,8 +1280,13 @@ internal class NoteDownloader(
         // 🆕 v2.11.0 (Archive): Archivieren/Dearchivieren ist ein echter Unterschied —
         // gleiche Begründung wie trashedAt (ETag-Refresh darf den Zustandswechsel nicht schlucken).
         if (a.archivedAt != b.archivedAt) return true
+        // V2.0-HeyNote: 补全标签、星标收藏与私密状态比对，防止仅修改这些字段时被静默跳过
+        if (a.labels.orEmpty() != b.labels.orEmpty()) return true
+        if (a.isFavorite != b.isFavorite) return true
+        if (a.isPrivate != b.isPrivate) return true
 
         // 🔧 v2.21.0: Inhalt wie überall sonst (Typ, Titel, Text bzw. Items nach `order`)
         return a.contentDiffers(b)
     }
 }
+// Version: V2.0-HeyNote

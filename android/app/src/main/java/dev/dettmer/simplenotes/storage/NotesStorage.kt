@@ -3,6 +3,8 @@ package dev.dettmer.simplenotes.storage
 import android.content.Context
 import dev.dettmer.simplenotes.models.DeletionTracker
 import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.security.PrivateNoteCipher
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.utils.DeviceIdGenerator
 import dev.dettmer.simplenotes.utils.Logger
 import dev.dettmer.simplenotes.utils.writeTextAtomic
@@ -39,6 +41,11 @@ class NotesStorage(private val context: Context) {
 
         private const val CACHE_TTL_MS = 2000L
         private val caches = java.util.concurrent.ConcurrentHashMap<String, NotesCache>()
+
+        /** 私密空间锁定/解锁时清理所有进程内存储缓存。 */
+        fun invalidateAllCaches() {
+            caches.values.forEach { it.invalidate() }
+        }
     }
 
     private val readSemaphore = Semaphore(PARALLEL_READ_LIMIT)
@@ -81,19 +88,37 @@ class NotesStorage(private val context: Context) {
      *
      * @return die geschriebene Notiz, oder null wenn sie fehlt oder [transform] null lieferte.
      */
-    suspend fun updateNote(id: String, transform: (Note) -> Note?): Note? = withContext(Dispatchers.IO) {
-        writeMutex.withLock { loadNoteSync(id)?.let(transform)?.also { writeNote(it) } }
+    suspend fun updateNote(
+        id: String,
+        decryptForTransform: Boolean = false,
+        transform: (Note) -> Note?
+    ): Note? = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            loadNoteSync(id, decryptPrivate = decryptForTransform)
+                ?.let(transform)
+                ?.also { writeNote(it) }
+        }
     }
 
-    /** Nur unter [writeMutex] aufrufen. */
+    /** Nur unter [writeMutex] aufrufen. 私密笔记落盘前强制 AES-256-GCM 加密。 */
     private fun writeNote(note: Note) {
-        File(notesDir, "${note.id}.json").writeTextAtomic(note.toJson())
+        val noteToPersist = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
+        File(notesDir, "${noteToPersist.id}.json").writeTextAtomic(noteToPersist.toJson())
         cache.invalidate()
     }
 
-    suspend fun loadNote(id: String): Note? = withContext(Dispatchers.IO) {
-        loadNoteSync(id)
+    suspend fun loadNote(id: String, decryptPrivate: Boolean = true): Note? = withContext(Dispatchers.IO) {
+        loadNoteSync(id, decryptPrivate = decryptPrivate)
     }
+
+    /**
+     * 读取单条笔记并携带私密解密详情，供编辑器区分“解密失败”与正常正文。
+     */
+    suspend fun loadNoteWithDecryptionResult(id: String): PrivateNoteCipher.DecryptedNoteResult? =
+        withContext(Dispatchers.IO) {
+            val raw = loadNoteSync(id, decryptPrivate = false) ?: return@withContext null
+            PrivateNoteCipher.decryptNoteForDisplay(raw, isUnlocked = PrivateSpaceLock.isUnlocked.value)
+        }
 
     /**
      * 🆕 v2.7.0 (Folders): Verschiebt eine Notiz in einen Ordner (oder zurück nach Root).
@@ -125,11 +150,19 @@ class NotesStorage(private val context: Context) {
      * (e.g. Glance provideContent composable). Caller is responsible for
      * ensuring this is NOT called on the main thread.
      */
-    fun loadNoteSync(id: String): Note? {
+    fun loadNoteSync(id: String, decryptPrivate: Boolean = true): Note? {
         val file = File(notesDir, "$id.json")
         return if (file.exists()) {
             try {
-                Note.fromJson(file.readText())
+                val raw = Note.fromJson(file.readText()) ?: return null
+                if (decryptPrivate && raw.isPrivate) {
+                    PrivateNoteCipher.decryptNoteForDisplay(
+                        note = raw,
+                        isUnlocked = PrivateSpaceLock.isUnlocked.value
+                    ).note
+                } else {
+                    raw
+                }
             } catch (_: java.io.FileNotFoundException) {
                 null
             }
@@ -191,14 +224,25 @@ class NotesStorage(private val context: Context) {
      * Sync/Backup/Repair unverändert (die brauchen auch getrashte/archivierte Notizen).
      */
     suspend fun loadActiveNotes(forceReload: Boolean = false): List<Note> =
-        loadAllNotes(forceReload).filter { it.trashedAt == null && it.archivedAt == null }
+        loadAllNotes(forceReload).filter { it.trashedAt == null && it.archivedAt == null && !it.isPrivate }
 
     /**
      * 🆕 v2.11.0 (Archive): Aktive + archivierte Notizen (nur Papierkorb ausgeschlossen).
-     * Für die Hauptliste (Archiv-Chip filtert im ViewModel).
+     * Für die Hauptliste (Archiv-Chip filtert im ViewModel). 私密笔记保留原始密文，普通视图会将其过滤。
      */
     suspend fun loadNonTrashedNotes(forceReload: Boolean = false): List<Note> =
         loadAllNotes(forceReload).filter { it.trashedAt == null }
+
+    /**
+     * 加载私密空间内的非回收站笔记：仅在 [PrivateSpaceLock.isUnlocked] 为 true 时自动解密，
+     * 未解锁或解密失败时保留 `ENC_V1:` 密文占位保护。
+     */
+    suspend fun loadPrivateNotes(forceReload: Boolean = false): List<Note> {
+        val unlocked = PrivateSpaceLock.isUnlocked.value
+        return loadAllNotes(forceReload)
+            .filter { it.trashedAt == null && it.isPrivate }
+            .map { PrivateNoteCipher.decryptNoteForDisplay(it, isUnlocked = unlocked).note }
+    }
 
     /**
      * 🆕 v2.9.0 (Trash): Lädt nur Notizen im Papierkorb (trashedAt != null).

@@ -63,7 +63,9 @@ class NoteWidget : GlanceAppWidget() {
             // widget update (state change). provideContent runs on a Glance SessionWorker
             // thread, not the main thread, so synchronous file I/O is safe here.
             // 🆕 v2.9.0 (Trash): getrashte Notiz wie gelöscht behandeln → „nicht gefunden"-Fallback.
-            val note = noteId?.let { storage.loadNoteSync(it) }?.takeIf { it.trashedAt == null }
+            // 私密笔记同样禁止在桌面小组件展示，避免信息泄露。
+            val note = noteId?.let { storage.loadNoteSync(it, decryptPrivate = false) }
+                ?.takeIf { it.trashedAt == null && !it.isPrivate }
                 ?.clippedForWidget(itemCaps.markdownChars, WidgetPayloadBudget.CHECKLIST_ITEM_CHARS)
 
             GlanceTheme {

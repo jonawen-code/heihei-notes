@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import android.app.Application
@@ -7,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.NoteFilter
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NoteMutations
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -58,6 +61,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _notes = MutableStateFlow<List<Note>>(emptyList())
     val notes: StateFlow<List<Note>> = _notes.asStateFlow()
 
+    // 私密空间视图状态与内存中已解密的私密笔记列表（锁定/退出时立即清空）
+    private val _inPrivateSpace = MutableStateFlow(false)
+    val inPrivateSpace: StateFlow<Boolean> = _inPrivateSpace.asStateFlow()
+
+    private val _privateNotes = MutableStateFlow<List<Note>>(emptyList())
+
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
@@ -103,11 +112,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val changelogGateCleared = MutableStateFlow(false)
 
+    private data class MainFilterState(
+        val filter: NoteFilter,
+        val colorFilter: String?,
+        val showArchived: Boolean,
+        val labelFilter: String?
+    )
+
     // 🆕 v2.5.0: Kombinierter Filter-State (combine() kann nativ max. 5 Flows). 🆕 v2.7.0: Der
     // Ordner-Filter ist NICHT Teil dieser Pipeline, ihn wendet jede AnimatedContent-Pane selbst an
     // (sonst Flackern beim Ordnerwechsel, siehe MainScreen).
     private val filterCriteria =
-        combine(query.noteFilter, query.colorFilter, query.showArchived) { f, c, a -> Triple(f, c, a) }
+        combine(query.noteFilter, query.colorFilter, query.showArchived, query.labelFilter) { f, c, a, l ->
+            MainFilterState(f, c, a, l)
+        }
+
+    // 根据当前是否处于私密空间视图切换数据源，普通视图与私密视图彻底隔离
+    private val scopedNotes = combine(_notes, _privateNotes, _inPrivateSpace) { regular, priv, inPrivate ->
+        Pair(inPrivate, if (inPrivate) priv else regular)
+    }
 
     // 🆕 v2.16.0 (#141): Läuft gerade eine Suche? Dann entfällt der Ordner-Filter, die Suche geht
     // über ALLE Ordner. Wird IN sortedNotesUnfoldered gesetzt (nicht aus dem Suchbegriff
@@ -130,15 +153,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     @OptIn(kotlinx.coroutines.FlowPreview::class) // debounce(transform) is a preview API
     val sortedNotesUnfoldered: StateFlow<List<Note>> = combine(
-        _notes,
+        scopedNotes,
         query.sortOption,
         query.sortDirection,
         filterCriteria,
         // 🔧 Perf: Suche entprellt, Leeren sofort
         query.searchQuery.debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
-    ) { notes, option, direction, criteria, search ->
-        val (filter, colorFilter, showArchived) = criteria
-        val searched = searchNotes(filterNotes(notes, filter, colorFilter, showArchived), search)
+    ) { (inPrivate, notes), option, direction, criteria, search ->
+        val filtered = filterNotes(
+            notes = notes,
+            filter = criteria.filter,
+            colorFilter = criteria.colorFilter,
+            showArchived = if (inPrivate) false else criteria.showArchived,
+            privateOnly = inPrivate,
+            labelFilter = criteria.labelFilter
+        )
+        val searched = searchNotes(filtered, search, allowPrivate = inPrivate)
         _searchActive.value = search.isNotBlank() // synchron zur ausgelieferten Liste
         val sorted = sortNotes(searched, option, direction)
         val result = sorted.filter { it.isPinned == true } + sorted.filter { it.isPinned != true }
@@ -154,15 +184,83 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.flowOn(Dispatchers.Default) // 🔧 Perf: filter/search/sort of the full list off the Main thread
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** V2.0-HeyNote: 顶部标签下拉菜单所需的全部计数（全部笔记数、无标签数、各标签及其数量）。 */
+    data class LabelFilterSummary(
+        val totalCount: Int = 0,
+        val unlabeledCount: Int = 0,
+        val labelCounts: List<Pair<String, Int>> = emptyList()
+    )
+
+    val labelFilterSummary: StateFlow<LabelFilterSummary> = combine(
+        scopedNotes,
+        query.showArchived
+    ) { (inPrivate, notes), archived ->
+        val showArchived = if (inPrivate) false else archived
+        val inScope = notes.filter { it.isPrivate == inPrivate && it.isArchived == showArchived }
+        val unlabeledCount = inScope.count { note ->
+            note.labels.isNullOrEmpty() || note.labels.all { it.isBlank() }
+        }
+        val canonicalNames = linkedMapOf<String, String>()
+        val counts = linkedMapOf<String, Int>()
+        for (note in inScope) {
+            val distinctPerNote = note.labels.orEmpty()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+            for (tag in distinctPerNote) {
+                val key = tag.lowercase()
+                if (key !in canonicalNames) canonicalNames[key] = tag
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        val sortedLabels = counts.entries
+            .map { (key, count) -> (canonicalNames[key] ?: key) to count }
+            .sortedBy { it.first.lowercase() }
+        LabelFilterSummary(
+            totalCount = inScope.size,
+            unlabeledCount = unlabeledCount,
+            labelCounts = sortedLabels
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LabelFilterSummary())
+
+    /** Step 3: 动态提取当前视图中去重后的全部标签（常规模式下严格排除私密笔记的标签）。 */
+    val availableLabels: StateFlow<List<String>> = combine(
+        scopedNotes,
+        query.showArchived
+    ) { (inPrivate, notes), archived ->
+        val showArchived = if (inPrivate) false else archived
+        notes.asSequence()
+            .filter { it.isPrivate == inPrivate && it.isArchived == showArchived }
+            .flatMap { it.labels.orEmpty().asSequence() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+            .toList()
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** 🆕 v2.5.0: Notizen je Farbe nach Typ-Filter (vor Farbfilter), Datenquelle des Farb-Dropdowns. */
-    val availableColors: StateFlow<Map<String?, Int>> = combine(_notes, query.noteFilter, query.showArchived) { notes, filter, archived ->
-        filterNotes(notes, filter, showArchived = archived).groupingBy { it.color }.eachCount()
+    val availableColors: StateFlow<Map<String?, Int>> = combine(
+        scopedNotes,
+        query.noteFilter,
+        query.showArchived,
+        query.labelFilter
+    ) { (inPrivate, notes), filter, archived, labelFilter ->
+        filterNotes(
+            notes = notes,
+            filter = filter,
+            showArchived = if (inPrivate) false else archived,
+            privateOnly = inPrivate,
+            labelFilter = labelFilter
+        ).groupingBy { it.color }.eachCount()
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    /** Notizen je Ordner für die Ordner-Kacheln; archivierte zählen nicht (v2.11.0). */
+    /** Notizen je Ordner für die Ordner-Kacheln; archivierte und private zählen nicht. */
     val folderNoteCounts: StateFlow<Map<String, Int>> = combine(_notes, folders.list) { notes, list ->
-        val counts = notes.filter { !it.isArchived }.groupingBy { it.folderName }.eachCount()
+        val counts = notes.filter { !it.isArchived && !it.isPrivate }.groupingBy { it.folderName }.eachCount()
         list.associate { f -> f.name to (counts[f.name] ?: 0) }
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -177,6 +275,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // v2.3.0 (FIX-013): Check for stale sync state on every ViewModel init
         SyncStateManager.checkAndResetStaleState()
+        // 监听私密空间锁定事件（如 App 切入后台）：立即退出私密视图并清空内存中明文列表
+        viewModelScope.launch {
+            PrivateSpaceLock.isUnlocked.collect { unlocked ->
+                if (!unlocked && (_inPrivateSpace.value || _privateNotes.value.isNotEmpty())) {
+                    _inPrivateSpace.value = false
+                    _privateNotes.value = emptyList()
+                    selection.clearSelection()
+                    query.setSearchQuery("")
+                    query.setLabelFilter(null)
+                }
+            }
+        }
         // 🆕 Einmaliger Hinweis zum Umsortieren der Abschnitte, sobald das Changelog-Sheet fertig
         // ist UND mindestens eine Abschnitts-Überschrift sichtbar ist.
         viewModelScope.launch {
@@ -223,6 +333,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selection.clearSelection()
     }
 
+    /** 生物识别验证通过后进入私密空间视图，仅展示已解密的私密笔记。 */
+    fun enterPrivateSpace() {
+        PrivateSpaceLock.unlock()
+        _inPrivateSpace.value = true
+        folders.show(null)
+        query.setShowArchived(false)
+        query.setLabelFilter(null)
+        selection.clearSelection()
+        loadNotes(forceReload = true)
+    }
+
+    /** 退出私密空间：立即重新锁定并清空内存中的明文私密笔记状态。 */
+    fun exitPrivateSpace() {
+        _inPrivateSpace.value = false
+        _privateNotes.value = emptyList()
+        selection.clearSelection()
+        query.setSearchQuery("")
+        query.setLabelFilter(null)
+        PrivateSpaceLock.lock()
+        loadNotes(forceReload = true)
+    }
+
     fun emitSnackbar(message: String, longDuration: Boolean = false) {
         viewModelScope.launch { _showSnackbar.emit(SnackbarData(message = message, longDuration = longDuration)) }
     }
@@ -233,8 +365,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun loadNotesAsync(forceReload: Boolean = false) {
         val hidden = trash.hiddenIds.value
-        val visible = storage.loadNonTrashedNotes(forceReload).filter { it.id !in hidden }
-        withContext(Dispatchers.Main) { _notes.value = visible }
+        val regularVisible = storage.loadNonTrashedNotes(forceReload)
+            .filter { it.id !in hidden && !it.isPrivate }
+        val privateVisible = if (_inPrivateSpace.value && PrivateSpaceLock.isUnlocked.value) {
+            storage.loadPrivateNotes(forceReload).filter { it.id !in hidden }
+        } else {
+            emptyList()
+        }
+        withContext(Dispatchers.Main) {
+            _notes.value = regularVisible
+            _privateNotes.value = privateVisible
+        }
     }
 
     fun loadNotes(forceReload: Boolean = false) {
@@ -256,19 +397,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 🆕 v2.7.0: Notizen der sichtbaren Ansicht. Archiv und Suche (#141) sind flach über alle Ordner. */
     private fun visibleNotes(): List<Note> =
-        if (query.showArchived.value || _searchActive.value) {
+        if (_inPrivateSpace.value || query.showArchived.value || _searchActive.value) {
             sortedNotesUnfoldered.value
         } else {
             sortedNotesUnfoldered.value.filter { it.folderName == folders.currentFolder.value }
         }
 
-    /** Ordner-Kacheln gibt es nur im Root, nicht im Archiv und nicht während einer Suche (#141). */
+    /** Ordner-Kacheln gibt es nur im Root, nicht im Privaten Bereich, Archiv oder während einer Suche (#141). */
     private fun selectableFolders(): Set<String> =
-        if (folders.currentFolder.value == null && !query.showArchived.value && !_searchActive.value) {
+        if (!_inPrivateSpace.value && folders.currentFolder.value == null && !query.showArchived.value && !_searchActive.value) {
             folders.list.value.map { it.name }.toSet()
         } else {
             emptySet()
         }
+
+    /** V2.0-HeyNote: 批量为选中笔记追加/移除标签，保存并触发 WebDAV 同步。 */
+    fun batchUpdateLabelsForSelected(addLabels: Set<String>, removeLabels: Set<String>) {
+        val noteIds = selection.selectedNotes.value
+        if (noteIds.isEmpty()) return
+        viewModelScope.launch {
+            withContext(ioDispatcher) {
+                noteMutations.updateLabels(noteIds, addLabels, removeLabels)
+            }
+            selection.clearSelection()
+            loadNotes(forceReload = true)
+            ctx.refreshWidgets()
+            ctx.triggerOnSaveSync()
+            emitSnackbar(ctx.string(R.string.batch_labels_updated, noteIds.size))
+        }
+    }
+
+    /** V2.0-HeyNote: 生物识别/锁屏验证通过后，批量 AES-256 加密将选中笔记移入私密空间。 */
+    fun moveSelectedNotesToPrivateSpace() {
+        val noteIds = selection.selectedNotes.value
+        if (noteIds.isEmpty()) return
+        viewModelScope.launch {
+            val moved = withContext(ioDispatcher) {
+                noteMutations.moveToPrivateSpace(noteIds)
+            }
+            selection.clearSelection()
+            loadNotes(forceReload = true)
+            ctx.refreshWidgets()
+            ctx.triggerOnSaveSync()
+            if (moved > 0) {
+                emitSnackbar(ctx.string(R.string.batch_moved_to_private, moved))
+            }
+        }
+    }
 
     /** 🆕 v2.5.0 (Issue #65): Farbe für alle ausgewählten Notizen und Ordner. */
     fun setColorForSelected(hex: String?) {
@@ -343,3 +518,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctx.triggerOnSaveSync()
     }
 }
+// Version: V2.0-HeyNote

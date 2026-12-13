@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.app.Application
@@ -16,6 +17,9 @@ import dev.dettmer.simplenotes.models.ChecklistSortOption
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.security.CipherResult
+import dev.dettmer.simplenotes.security.PrivateNoteCipher
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
@@ -62,6 +66,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         const val ARG_NOTE_ID = "noteId"
         const val ARG_NOTE_TYPE = "noteType"
         const val ARG_FOLDER = "folderName"
+        const val ARG_IS_PRIVATE = "isPrivate"
         const val ARG_SHARED_TEXT = "sharedText" // 🆕 v2.2.0
         const val ARG_SHARED_SUBJECT = "sharedSubject" // 🆕 v2.2.0
         const val ARG_APPEND_TO_NOTE_ID = "appendToNoteId" // 🆕 v2.6.0
@@ -140,6 +145,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     // 🆕 Bild-Attachments: Verarbeitung läuft auf IO — Toolbar zeigt währenddessen einen Spinner
     private val _isAttachingImage = MutableStateFlow(false)
     val isAttachingImage: StateFlow<Boolean> = _isAttachingImage.asStateFlow()
+
+    // Step 3: 历史已有标签列表，供编辑器“+ 添加标签”弹窗一键勾选
+    private val _allExistingLabels = MutableStateFlow<List<String>>(emptyList())
+    val allExistingLabels: StateFlow<List<String>> = _allExistingLabels.asStateFlow()
 
     // ═══════════════════════════════════════════════════════════════════════
     // Events
@@ -292,8 +301,28 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     // Ermöglicht isDirty-Reset wenn Undo den Originalzustand wiederherstellt.
     private var savedSnapshot: EditorSnapshot? = null
 
+    // 🆕 v1.1.1-heynote: 打开已有笔记时的不可变原始基线，撤销恢复原状时保留历史 modified 时间戳
+    private var initialOpenedNote: Note? = null
+
     init {
         loadNote()
+        refreshExistingLabels()
+    }
+
+    private fun refreshExistingLabels() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val allowPrivateLabels = PrivateSpaceLock.isUnlocked.value
+            val labels = storage.loadNonTrashedNotes()
+                .asSequence()
+                .filter { allowPrivateLabels || !it.isPrivate }
+                .flatMap { it.labels.orEmpty().asSequence() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinctBy { it.lowercase() }
+                .sortedBy { it.lowercase() }
+                .toList()
+            _allExistingLabels.value = labels
+        }
     }
 
     private fun loadNote() {
@@ -317,13 +346,30 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     }
 
     private suspend fun loadExistingNote(noteId: String) {
-        existingNote = withContext(Dispatchers.IO) { storage.loadNote(noteId) }
-        existingNote?.let { showLoadedNote(it) } ?: run {
+        val loaded = withContext(Dispatchers.IO) { storage.loadNoteWithDecryptionResult(noteId) }
+        existingNote = loaded?.note
+        initialOpenedNote = loaded?.note
+        if (loaded != null) {
+            val failed = loaded.decryptionError != null
+            showLoadedNote(loaded.note, decryptionFailed = failed)
+            if (failed) {
+                emitSnackbar(getApplication<Application>().getString(R.string.editor_private_decrypt_failed))
+            }
+        } else {
             // Note not found — clear loading state
             _uiState.update { it.copy(isLoading = false) }
         }
         undoRedoManager.clear() // 🆕 v1.10.0: No cross-note undo
         savedSnapshot = currentSnapshot() // 🔧 v1.10.0: Referenz-Snapshot für isDirty-Reset
+    }
+
+    /** 编辑器内重新通过生物识别解锁私密空间后，重新读取并解密正文展示。 */
+    fun onPrivateSpaceUnlocked() {
+        val noteId = existingNote?.id ?: savedStateHandle.get<String>(ARG_NOTE_ID) ?: return
+        viewModelScope.launch {
+            loadExistingNote(noteId)
+            _events.emit(NoteEditorEvent.RestoreContent(_uiState.value.content))
+        }
     }
 
     private suspend fun loadAndAppendSharedText(noteId: String) {
@@ -364,7 +410,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     }
 
     /** Zeigt eine gespeicherte Notiz im Editor: Kopfzustand, bei Checklisten auch die Einträge. */
-    private fun showLoadedNote(note: Note) {
+    private fun showLoadedNote(note: Note, decryptionFailed: Boolean = false) {
         currentNoteType = note.noteType
         _uiState.update { state ->
             state.copy(
@@ -375,6 +421,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                 isLoading = false,
                 color = note.color, // 🆕 v2.5.0
                 isArchived = note.isArchived, // 🆕 v2.11.0 (Archive)
+                isFavorite = note.isFavorite,
+                labels = note.labels.orEmpty(),
+                isPrivate = note.isPrivate,
+                decryptionFailed = decryptionFailed,
                 hasConflict = note.syncStatus == SyncStatus.CONFLICT, // 🆕 v2.16.0
                 toolbarTitle = if (note.noteType == NoteType.CHECKLIST) {
                     ToolbarTitle.EDIT_CHECKLIST
@@ -405,6 +455,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         val defaultColor = prefs.getString(Constants.KEY_DEFAULT_NOTE_COLOR, Constants.DEFAULT_NOTE_COLOR)
             ?.takeIf { it.isNotEmpty() }
 
+        val initialPrivate = savedStateHandle.get<Boolean>(ARG_IS_PRIVATE) ?: false
         _uiState.update { state ->
             state.copy(
                 noteType = currentNoteType,
@@ -414,7 +465,8 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                 } else {
                     ToolbarTitle.NEW_NOTE
                 },
-                color = defaultColor // 🆕 v2.11.0
+                color = defaultColor, // 🆕 v2.11.0
+                isPrivate = initialPrivate
             )
         }
 
@@ -511,18 +563,72 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         if (title == _uiState.value.title) return // 🆕 v1.9.0: no-op guard — hydration, not a user edit
         if (isRestoringSnapshot) return // 🆕 v1.10.0: Suppress during undo/redo restore
         pushUndoSnapshotDebounced() // 🆕 v1.10.0: Capture state before this edit
-        isDirty = true
         _uiState.update { it.copy(title = title) }
-        scheduleAutosave() // 🆕 v1.9.0
+        syncDirtyStateAfterEdit()
     }
 
     fun updateContent(content: String) {
         if (content == _uiState.value.content) return // 🆕 v1.9.0: no-op guard — hydration, not a user edit
         if (isRestoringSnapshot) return // 🆕 v1.10.0: Suppress during undo/redo restore
         pushUndoSnapshotDebounced() // 🆕 v1.10.0: Capture state before this edit
-        isDirty = true
         _uiState.update { it.copy(content = content) }
-        scheduleAutosave() // 🆕 v1.9.0
+        syncDirtyStateAfterEdit()
+    }
+
+    /**
+     * v1.1.1-heynote: 判断当前编辑状态是否与打开笔记时的原始快照完全一致（用于撤销恢复原状不刷新时间戳）。
+     */
+    private fun matchesInitialOpenedNote(
+        title: String,
+        content: String,
+        checklist: List<ChecklistItem>?
+    ): Boolean {
+        val baseline = initialOpenedNote ?: return false
+        val state = _uiState.value
+        if (baseline.noteType != currentNoteType) return false
+        if (baseline.title.trim() != title.trim()) return false
+        if (baseline.color != state.color) return false
+        if (baseline.isFavorite != state.isFavorite) return false
+        if (baseline.isPrivate != state.isPrivate) return false
+        if (baseline.labels.orEmpty() != state.labels) return false
+        return when (currentNoteType) {
+            NoteType.TEXT -> baseline.content.trim() == content.trim()
+            NoteType.CHECKLIST -> {
+                val baseItems = baseline.checklistItems.orEmpty()
+                val curItems = checklist.orEmpty()
+                baseItems.size == curItems.size && baseItems.zip(curItems).all { (old, new) ->
+                    old.text == new.text &&
+                        old.isChecked == new.isChecked &&
+                        old.order == new.order &&
+                        old.indentationLevel == new.indentationLevel
+                }
+            }
+        }
+    }
+
+    private fun currentValidChecklistItems(): List<ChecklistItem> =
+        _checklistItems.value
+            .nested { ChecklistNesting.withoutBlank(it) }
+            .mapIndexed { index, item -> item.toItem(order = index) }
+
+    private fun isDiskStillAtInitialBaseline(): Boolean {
+        val baseline = initialOpenedNote ?: return false
+        val current = existingNote ?: return false
+        return current.updatedAt == baseline.updatedAt &&
+            current.contentUpdatedAt == baseline.contentUpdatedAt &&
+            current.syncStatus == baseline.syncStatus
+    }
+
+    private fun syncDirtyStateAfterEdit() {
+        val state = _uiState.value
+        val validItems = if (currentNoteType == NoteType.CHECKLIST) currentValidChecklistItems() else null
+        if (matchesInitialOpenedNote(state.title, state.content, validItems) && isDiskStillAtInitialBaseline()) {
+            isDirty = false
+            autosaveJob?.cancel()
+            return
+        }
+        isDirty = true
+        scheduleAutosave()
     }
 
     fun convertNoteType() {
@@ -1022,6 +1128,111 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         viewModelScope.launch { performSave(silent = true) }
     }
 
+    /** Step 3: 切换当前笔记的星标收藏状态并立即保存同步。 */
+    fun toggleFavorite() {
+        val next = !_uiState.value.isFavorite
+        _uiState.update { it.copy(isFavorite = next) }
+        isDirty = true
+        viewModelScope.launch {
+            flushLatestContent()
+            val saved = performSave(silent = true)
+            if (saved || existingNote != null) {
+                triggerOnSaveSync()
+                WidgetUpdateHelper.refreshAllWidgets(getApplication())
+            }
+            val msgRes = if (next) R.string.editor_favorite_added else R.string.editor_favorite_removed
+            emitSnackbar(getApplication<Application>().getString(msgRes))
+        }
+    }
+
+    /** Step 3: 为当前笔记添加新标签（自动去空格与大小写不敏感去重），保存并同步至 JSON 与 YAML。 */
+    fun addLabel(rawLabel: String) {
+        val cleaned = rawLabel.trim()
+        if (cleaned.isEmpty()) return
+        val current = _uiState.value.labels
+        if (current.any { it.equals(cleaned, ignoreCase = true) }) return
+        updateLabels(current + cleaned)
+    }
+
+    /** Step 3: 移除当前笔记的指定标签，保存并同步至 JSON 与 YAML。 */
+    fun removeLabel(label: String) {
+        val current = _uiState.value.labels
+        val updated = current.filterNot { it.equals(label, ignoreCase = true) }
+        if (updated.size == current.size) return
+        updateLabels(updated)
+    }
+
+    /** Step 3: 一键勾选/取消已有历史标签。 */
+    fun toggleLabel(label: String) {
+        if (_uiState.value.labels.any { it.equals(label, ignoreCase = true) }) {
+            removeLabel(label)
+        } else {
+            addLabel(label)
+        }
+    }
+
+    private fun updateLabels(newLabels: List<String>) {
+        // V2.0-HeyNote: 标签增删纳入撤销栈，支持 Undo/Redo 逐步恢复，并走统一的脏状态与确认保存逻辑
+        flushLatestContent()
+        pushUndoSnapshot()
+        _uiState.update { it.copy(labels = newLabels) }
+        syncDirtyStateAfterEdit()
+        refreshExistingLabels()
+    }
+
+    /**
+     * 切换笔记的私密空间状态（移入/移出私密空间）：
+     * - 移入私密空间：立即调用加密持久化，确保磁盘与 NAS 均存 `ENC_V1:` 密文；
+     * - 移出私密空间：必须确认当前已解锁且正文已解密还原，再以明文写回并触发同步。
+     */
+    fun togglePrivate(targetPrivate: Boolean) {
+        val state = _uiState.value
+        if (state.isPrivate == targetPrivate) return
+        if (!targetPrivate) {
+            if (!PrivateSpaceLock.isUnlocked.value) {
+                Logger.w(TAG, "Blocked removing note from Private Space while locked")
+                return
+            }
+            if (state.decryptionFailed) {
+                emitSnackbar(getApplication<Application>().getString(R.string.editor_private_remove_blocked))
+                return
+            }
+        }
+
+        viewModelScope.launch {
+            flushLatestContent()
+            if (!targetPrivate) {
+                val currentContent = _uiState.value.content
+                if (PrivateNoteCipher.isEncryptedPayload(currentContent)) {
+                    when (val decrypted = PrivateNoteCipher.decryptWithPrefix(currentContent)) {
+                        is CipherResult.Success -> {
+                            _uiState.update { it.copy(content = decrypted.value) }
+                            _events.emit(NoteEditorEvent.RestoreContent(decrypted.value))
+                        }
+                        is CipherResult.Error -> {
+                            emitSnackbar(getApplication<Application>().getString(R.string.editor_private_remove_blocked))
+                            return@launch
+                        }
+                    }
+                }
+            }
+
+            _uiState.update { it.copy(isPrivate = targetPrivate) }
+            isDirty = true
+            val saved = performSave(silent = true)
+            if (saved || existingNote != null) {
+                triggerOnSaveSync()
+                WidgetUpdateHelper.refreshAllWidgets(getApplication())
+            }
+            val msgRes = if (targetPrivate) {
+                R.string.editor_moved_to_private
+            } else {
+                R.string.editor_removed_from_private
+            }
+            emitSnackbar(getApplication<Application>().getString(msgRes))
+        }
+    }
+
     /**
      * v2.0.0: Holt den aktuellen Inhalt aus dem Compose-`TextFieldState`, den `snapshotFlow`
      * womöglich noch nicht propagiert hat. Muss vor jeder [isDirty]-Prüfung laufen, sonst gelten
@@ -1035,6 +1246,66 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         isDirty = true
     }
 
+    /**
+     * V2.0-HeyNote: 立即记录一个独立撤销点（用于格式按钮、局部待办切换、标签变动等离散操作），
+     * 取消打字防抖窗口，确保每次离散操作都可独立 Undo/Redo。
+     */
+    fun recordImmediateUndoCheckpoint() {
+        if (isRestoringSnapshot) return
+        flushLatestContent()
+        snapshotDebounceJob?.cancel()
+        snapshotDebounceJob = null
+        pushUndoSnapshot()
+    }
+
+    /**
+     * V2.0-HeyNote: 判断已有笔记相对打开时的初始基线是否真的发生了修改。
+     * 若通过 Undo 恢复到与打开时完全一致的内容（含标题/正文/清单/标签等），返回 false。
+     */
+    fun hasModificationsFromInitial(): Boolean {
+        flushLatestContent()
+        val baseline = initialOpenedNote ?: return false
+        val state = _uiState.value
+        val validItems = if (currentNoteType == NoteType.CHECKLIST) currentValidChecklistItems() else null
+        return !matchesInitialOpenedNote(state.title, state.content, validItems)
+    }
+
+    /**
+     * V2.0-HeyNote: 当已有笔记未修改（或撤销恢复原状）直接退出时，若中途自动保存改动过磁盘时间戳，
+     * 立即无损回滚到 initialOpenedNote 并保持历史 modified 时间戳不变。
+     */
+    fun restoreBaselineIfUnchanged(onDone: () -> Unit) {
+        autosaveJob?.cancel()
+        viewModelScope.launch {
+            val baseline = initialOpenedNote
+            if (baseline != null && !hasModificationsFromInitial()) {
+                if (!isDiskStillAtInitialBaseline()) {
+                    persist(baseline)
+                }
+                isDirty = false
+                savedSnapshot = currentSnapshot()
+            }
+            onDone()
+        }
+    }
+
+    /**
+     * V2.0-HeyNote: 放弃本次编辑修改并退出——回滚中途可能触发的自动保存到初始基线，
+     * 同时标记 isDiscarded = true 阻止 onPause() 的 saveOnBack() 再次写入。
+     */
+    fun discardChangesAndExit(onDone: () -> Unit) {
+        autosaveJob?.cancel()
+        isDiscarded = true
+        isDirty = false
+        viewModelScope.launch {
+            val baseline = initialOpenedNote
+            if (baseline != null && !isDiskStillAtInitialBaseline()) {
+                persist(baseline)
+            }
+            onDone()
+        }
+    }
+
     fun saveNote() {
         autosaveJob?.cancel() // 🆕 v1.9.0: manual save supersedes pending autosave
         viewModelScope.launch {
@@ -1043,6 +1314,19 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             // Navigation laufen trotzdem: ein per Autosave geschriebener PENDING-Stand soll auch
             // vom Button noch hochgeladen werden.
             flushLatestContent()
+            val curState = _uiState.value
+            val curValidItems = if (currentNoteType == NoteType.CHECKLIST) currentValidChecklistItems() else null
+            val baseline = initialOpenedNote
+            if (baseline != null && matchesInitialOpenedNote(curState.title, curState.content, curValidItems)) {
+                if (!isDiskStillAtInitialBaseline()) {
+                    persist(baseline)
+                }
+                isDirty = false
+                savedSnapshot = currentSnapshot()
+                Logger.d(TAG, "⏭️ saveNote: matches original state — preserving historical modified timestamp")
+                _events.emit(NoteEditorEvent.NavigateBack)
+                return@launch
+            }
             if (!isDirty && existingNote != null) {
                 Logger.d(TAG, "⏭️ saveNote: nothing dirty — skipping write")
             } else if (!performSave()) {
@@ -1152,6 +1436,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     @Suppress("ReturnCount", "CyclomaticComplexMethod", "LongMethod")
     fun saveOnBack(): Boolean {
         if (isDiscarded) return true // 🆕 Issue #114: verworfene Notiz nicht wieder auf Platte schreiben
+        if (_uiState.value.decryptionFailed) return true // 解密失败时严禁覆写原始密文
         if (!autosaveEnabled) {
             Logger.d(TAG, "⏭️ saveOnBack: autosave disabled — skipping")
             return true
@@ -1175,12 +1460,28 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     val content = state.content.trim()
                     if (title.isEmpty() && content.isEmpty()) return true
 
+                    // v1.1.1-heynote: 撤销/修改后若与打开时原状完全一致，严禁刷新 modified 时间戳
+                    val baseline = initialOpenedNote
+                    if (baseline != null && matchesInitialOpenedNote(title, content, null)) {
+                        if (!isDiskStillAtInitialBaseline()) {
+                            @Suppress("BlockingMethodInNonBlockingContext")
+                            runBlocking { persist(baseline) }
+                        }
+                        isDirty = false
+                        savedSnapshot = currentSnapshot()
+                        Logger.d(TAG, "⏭️ saveOnBack: restored to original state — preserving historical modified timestamp")
+                        return true
+                    }
+
                     val note = existingNote?.copy(
                         title = title,
                         content = content,
                         noteType = NoteType.TEXT,
                         checklistItems = null,
                         color = state.color, // 🆕 v2.5.0
+                        labels = state.labels.takeIf { it.isNotEmpty() },
+                        isFavorite = state.isFavorite,
+                        isPrivate = state.isPrivate,
                         updatedAt = System.currentTimeMillis(),
                         syncStatus = pendingOrLocalOnly(existingNote?.folderName)
                     )?.withContentTouched(existingNote) ?: Note(
@@ -1189,7 +1490,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                         noteType = NoteType.TEXT,
                         checklistItems = null,
                         color = state.color, // 🆕 v2.5.0
+                        labels = state.labels.takeIf { it.isNotEmpty() },
                         folderName = initialFolderName, // 🆕 v2.7.0 (Folders)
+                        isFavorite = state.isFavorite,
+                        isPrivate = state.isPrivate,
                         deviceId = DeviceIdGenerator.getDeviceId(getApplication()),
                         syncStatus = SyncStatus.LOCAL_ONLY
                     )
@@ -1207,6 +1511,20 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                         }
                     if (title.isEmpty() && validItems.isEmpty()) return true
 
+                    // v1.1.1-heynote: 清单撤销恢复原状时同样保留原始历史时间戳
+                    val baseline = initialOpenedNote
+                    if (baseline != null && matchesInitialOpenedNote(title, "", validItems)) {
+                        if (!isDiskStillAtInitialBaseline()) {
+                            @Suppress("BlockingMethodInNonBlockingContext")
+                            runBlocking { persist(baseline) }
+                        }
+                        hasUnsavedChecklistEdits = false
+                        isDirty = false
+                        savedSnapshot = currentSnapshot()
+                        Logger.d(TAG, "⏭️ saveOnBack (checklist): restored to original — preserving historical timestamp")
+                        return true
+                    }
+
                     // 🔧 v1.11.0: No-Change-Guard — kein Save wenn nur leere Items hinzugefügt
                     // wurden und sich der tatsächliche Inhalt nicht geändert hat.
                     // Verhindert fälschliches PENDING-Flag beim Verlassen der Notiz.
@@ -1214,6 +1532,9 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                         val currentNote = requireNotNull(existingNote)
                         val existingItems = currentNote.checklistItems.orEmpty()
                         val noContentChange = currentNote.title == title &&
+                            currentNote.isPrivate == state.isPrivate &&
+                            currentNote.isFavorite == state.isFavorite &&
+                            currentNote.labels.orEmpty() == state.labels &&
                             existingItems.size == validItems.size &&
                             existingItems.zip(validItems).all { (old, new) ->
                                 old.id == new.id &&
@@ -1236,6 +1557,9 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                         checklistItems = validItems,
                         checklistSortOption = _lastChecklistSortOption.value.name,
                         color = state.color, // 🆕 v2.5.0
+                        labels = state.labels.takeIf { it.isNotEmpty() },
+                        isFavorite = state.isFavorite,
+                        isPrivate = state.isPrivate,
                         updatedAt = System.currentTimeMillis(),
                         syncStatus = pendingOrLocalOnly(existingNote?.folderName)
                     )?.withContentTouched(existingNote) ?: Note(
@@ -1245,7 +1569,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                         checklistItems = validItems,
                         checklistSortOption = _lastChecklistSortOption.value.name,
                         color = state.color, // 🆕 v2.5.0
+                        labels = state.labels.takeIf { it.isNotEmpty() },
                         folderName = initialFolderName, // 🆕 v2.7.0 (Folders)
+                        isFavorite = state.isFavorite,
+                        isPrivate = state.isPrivate,
                         deviceId = DeviceIdGenerator.getDeviceId(getApplication()),
                         syncStatus = SyncStatus.LOCAL_ONLY
                     )
@@ -1289,6 +1616,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     private suspend fun writeCurrentNote(silent: Boolean): Boolean {
         val state = _uiState.value
+        if (state.decryptionFailed) return false // 解密失败时禁止覆盖原始密文
         val title = state.title.trim()
 
         when (currentNoteType) {
@@ -1300,12 +1628,27 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     return false
                 }
 
+                // v1.1.1-heynote: 撤销恢复原状时不刷新 modified 时间戳；若中途自动保存过，则回滚回原始基线
+                val baseline = initialOpenedNote
+                if (baseline != null && matchesInitialOpenedNote(title, content, null)) {
+                    if (!isDiskStillAtInitialBaseline()) {
+                        persist(baseline)
+                    }
+                    isDirty = false
+                    savedSnapshot = currentSnapshot()
+                    Logger.d(TAG, "⏭️ writeCurrentNote: matches original state — preserving historical modified timestamp")
+                    return false
+                }
+
                 val note = existingNote?.copy(
                     title = title,
                     content = content,
                     noteType = NoteType.TEXT,
                     checklistItems = null,
                     color = state.color, // 🆕 v2.5.0
+                    labels = state.labels.takeIf { it.isNotEmpty() },
+                    isFavorite = state.isFavorite,
+                    isPrivate = state.isPrivate,
                     updatedAt = System.currentTimeMillis(),
                     syncStatus = pendingOrLocalOnly(existingNote?.folderName)
                 )?.withContentTouched(existingNote) ?: Note(
@@ -1314,7 +1657,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     noteType = NoteType.TEXT,
                     checklistItems = null,
                     color = state.color, // 🆕 v2.5.0
+                    labels = state.labels.takeIf { it.isNotEmpty() },
                     folderName = initialFolderName, // 🆕 v2.7.0 (Folders)
+                    isFavorite = state.isFavorite,
+                    isPrivate = state.isPrivate,
                     deviceId = DeviceIdGenerator.getDeviceId(getApplication()),
                     syncStatus = SyncStatus.LOCAL_ONLY
                 )
@@ -1336,6 +1682,18 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     return false
                 }
 
+                val baseline = initialOpenedNote
+                if (baseline != null && matchesInitialOpenedNote(title, "", validItems)) {
+                    if (!isDiskStillAtInitialBaseline()) {
+                        persist(baseline)
+                    }
+                    hasUnsavedChecklistEdits = false
+                    isDirty = false
+                    savedSnapshot = currentSnapshot()
+                    Logger.d(TAG, "⏭️ writeCurrentNote (checklist): matches original state — preserving historical timestamp")
+                    return false
+                }
+
                 // 🔧 v1.11.0: No-Change-Guard — kein erneutes Speichern wenn sich nichts geändert hat.
                 // Verhindert falschen Autosave-Indikator wenn nur leere Items hinzugefügt wurden.
                 if (silent && existingNote != null) {
@@ -1344,6 +1702,9 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     val existingTitle = currentNote.title
                     val noContentChange = existingTitle == title &&
                         currentNote.color == state.color &&
+                        currentNote.isPrivate == state.isPrivate &&
+                        currentNote.isFavorite == state.isFavorite &&
+                        currentNote.labels.orEmpty() == state.labels &&
                         // 🆕 v2.5.x Fix: colour change must not be blocked by guard
                         existingItems.size == validItems.size &&
                         existingItems.zip(validItems).all { (old, new) ->
@@ -1366,6 +1727,9 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     checklistItems = validItems,
                     checklistSortOption = _lastChecklistSortOption.value.name, // 🆕 v1.8.1 (IMPL_03)
                     color = state.color, // 🆕 v2.5.0
+                    labels = state.labels.takeIf { it.isNotEmpty() },
+                    isFavorite = state.isFavorite,
+                    isPrivate = state.isPrivate,
                     updatedAt = System.currentTimeMillis(),
                     syncStatus = pendingOrLocalOnly(existingNote?.folderName)
                 )?.withContentTouched(existingNote) ?: Note(
@@ -1375,7 +1739,10 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                     checklistItems = validItems,
                     checklistSortOption = _lastChecklistSortOption.value.name, // 🆕 v1.8.1 (IMPL_03)
                     color = state.color, // 🆕 v2.5.0
+                    labels = state.labels.takeIf { it.isNotEmpty() },
                     folderName = initialFolderName, // 🆕 v2.7.0 (Folders)
+                    isFavorite = state.isFavorite,
+                    isPrivate = state.isPrivate,
                     deviceId = DeviceIdGenerator.getDeviceId(getApplication()),
                     syncStatus = SyncStatus.LOCAL_ONLY
                 )
@@ -1408,7 +1775,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             return@withContext
         }
         var outdated = false
-        val written = storage.updateNote(note.id) { onDisk ->
+        val written = storage.updateNote(note.id, decryptForTransform = true) { onDisk ->
             outdated = onDisk.syncStatus == SyncStatus.SYNCED && onDisk.contentDiffers(base)
             if (outdated || onDisk.syncStatus == SyncStatus.CONFLICT) note.copy(syncStatus = SyncStatus.CONFLICT) else note
         } ?: note.also { storage.saveNote(it) }
@@ -1457,7 +1824,8 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         title = _uiState.value.title,
         content = _uiState.value.content,
         checklistItems = _checklistItems.value.toList(),
-        noteType = currentNoteType
+        noteType = currentNoteType,
+        labels = _uiState.value.labels
     )
 
     private fun pushUndoSnapshot() {
@@ -1505,24 +1873,47 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
                 title = snapshot.title,
                 content = snapshot.content,
                 noteType = snapshot.noteType,
-                toolbarTitle = restoredToolbarTitle
+                toolbarTitle = restoredToolbarTitle,
+                labels = snapshot.labels
             )
         }
         _checklistItems.value = snapshot.checklistItems
 
-        // 🔧 v1.10.0: isDirty-Reset wenn Undo/Redo den gespeicherten Zustand wiederherstellt
+        // 🔧 v1.10.0 + v1.1.1-heynote + V2.0-HeyNote: 撤销回到初始基线或已保存状态时的脏标记与时间戳保护
+        val validItemsForCheck = if (snapshot.noteType == NoteType.CHECKLIST) {
+            snapshot.checklistItems
+                .nested { ChecklistNesting.withoutBlank(it) }
+                .mapIndexed { index, item -> item.toItem(order = index) }
+        } else {
+            null
+        }
+        val isBackToInitial = matchesInitialOpenedNote(snapshot.title, snapshot.content, validItemsForCheck)
         val isBackToSaved = savedSnapshot?.let { saved ->
             snapshot.title == saved.title &&
                 snapshot.content == saved.content &&
-                snapshot.checklistItems == saved.checklistItems
+                snapshot.checklistItems == saved.checklistItems &&
+                snapshot.noteType == saved.noteType &&
+                snapshot.labels == saved.labels
         } ?: false
 
-        if (isBackToSaved) {
-            isDirty = false
-            autosaveJob?.cancel() // Kein Autosave nötig — Zustand = gespeicherter Zustand
-        } else {
-            isDirty = true
-            scheduleAutosave() // Undo/Redo auf Zwischen-Stand → Autosave nötig
+        when {
+            isBackToInitial && isDiskStillAtInitialBaseline() -> {
+                isDirty = false
+                autosaveJob?.cancel() // 未落盘且已恢复原状：直接取消自动保存，不刷新时间戳
+            }
+            isBackToInitial -> {
+                // 中途自动保存曾写入新时间戳，保持 isDirty = true 并尽快执行回滚恢复原始历史时间戳
+                isDirty = true
+                scheduleAutosave()
+            }
+            isBackToSaved -> {
+                isDirty = false
+                autosaveJob?.cancel()
+            }
+            else -> {
+                isDirty = true
+                scheduleAutosave()
+            }
         }
 
         viewModelScope.launch {
@@ -1625,9 +2016,63 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
      */
     fun shareAsPdf() {
         viewModelScope.launch {
+            flushLatestContent()
             val (title, content) = exportableText() ?: return@launch
             val pdfTitle = title.ifBlank { content.take(CALENDAR_TITLE_FALLBACK_MAX_LENGTH) }
             _events.emit(NoteEditorEvent.ShareAsPdf(title = pdfTitle))
+        }
+    }
+
+    /** Step 3: 导出 Markdown (.md) 源码文件（含 YAML Frontmatter 与标签/收藏元数据）。 */
+    fun shareAsMarkdown() {
+        viewModelScope.launch {
+            flushLatestContent()
+            val (title, content) = exportableText() ?: return@launch
+            val state = _uiState.value
+            val validItems = if (state.noteType == NoteType.CHECKLIST) {
+                _checklistItems.value
+                    .nested { ChecklistNesting.withoutBlank(it) }
+                    .mapIndexed { index, item -> item.toItem(order = index) }
+            } else {
+                null
+            }
+            val now = System.currentTimeMillis()
+            val exportTitle = title.ifBlank { content.take(CALENDAR_TITLE_FALLBACK_MAX_LENGTH) }
+            val snapshot = existingNote?.copy(
+                title = state.title.trim().ifBlank { exportTitle },
+                content = if (state.noteType == NoteType.TEXT) state.content else "",
+                noteType = state.noteType,
+                checklistItems = validItems,
+                color = state.color,
+                labels = state.labels.takeIf { it.isNotEmpty() },
+                isFavorite = state.isFavorite,
+                isPrivate = state.isPrivate,
+                updatedAt = now
+            ) ?: Note(
+                title = state.title.trim().ifBlank { exportTitle },
+                content = if (state.noteType == NoteType.TEXT) state.content else "",
+                noteType = state.noteType,
+                checklistItems = validItems,
+                color = state.color,
+                labels = state.labels.takeIf { it.isNotEmpty() },
+                folderName = initialFolderName,
+                isFavorite = state.isFavorite,
+                isPrivate = state.isPrivate,
+                deviceId = DeviceIdGenerator.getDeviceId(getApplication()),
+                createdAt = now,
+                updatedAt = now
+            )
+            _events.emit(NoteEditorEvent.ShareAsMarkdown(title = exportTitle, markdown = snapshot.toMarkdown()))
+        }
+    }
+
+    /** Step 3: 生成高清长图（1080px 宽，离屏渲染）并通过系统分享图片。 */
+    fun shareAsLongImage() {
+        viewModelScope.launch {
+            flushLatestContent()
+            val (title, content) = exportableText() ?: return@launch
+            val shareTitle = title.ifBlank { content.take(CALENDAR_TITLE_FALLBACK_MAX_LENGTH) }
+            _events.emit(NoteEditorEvent.ShareAsLongImage(title = shareTitle))
         }
     }
 
@@ -1711,6 +2156,7 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
 
         viewModelScope.launch {
             val freshNote = withContext(Dispatchers.IO) { storage.loadNote(noteId) } ?: return@launch
+            if (freshNote.isPrivate && !PrivateSpaceLock.isUnlocked.value) return@launch
 
             // Nur Checklist-Items aktualisieren
             if (freshNote.noteType == NoteType.CHECKLIST) {
@@ -1743,3 +2189,4 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         syncScheduler.triggerOnSaveSync(reason = "onSave")
     }
 }
+// Version: V2.0-HeyNote

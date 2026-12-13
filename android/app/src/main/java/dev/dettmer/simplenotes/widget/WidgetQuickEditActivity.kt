@@ -1,3 +1,4 @@
+// Version: 1.0.0-heihei
 package dev.dettmer.simplenotes.widget
 
 import android.os.Bundle
@@ -52,7 +53,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.android.material.color.DynamicColors
 import dev.dettmer.simplenotes.R
-import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.ui.theme.SimpleNotesTheme
 import dev.dettmer.simplenotes.ui.theme.ThemePreferences
@@ -108,11 +108,8 @@ class WidgetQuickEditActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Screenshot-Schutz wie im Editor — aber ohne AppLock.applySecureFlag(): dessen
-        // Statusbar-/TaskDescription-Farben würden das transparente Overlay-Fenster einfärben.
-        if (AppLock.isEnabled(this)) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        // 桌面小部件仅展示普通非私密笔记，解除截图限制
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
         DynamicColors.applyToActivityIfAvailable(this)
         // Pflicht für imePadding(): erst ohne decorFitsSystemWindows kommen die IME-Insets an.
@@ -288,3 +285,4 @@ private fun QuickEditOverlay(
         }
     }
 }
+// Version: 1.0.0-heihei

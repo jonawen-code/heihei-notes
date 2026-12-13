@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.utils
 
 import android.content.Context
@@ -44,7 +45,8 @@ fun Long.toReadableTime(context: Context): String {
             context.resources.getQuantityString(R.plurals.time_days_ago, days, days)
         }
         else -> {
-            val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+            // V2.0-HeyNote: 全局日期格式统一为 yyyy.MM.dd
+            val sdf = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
             sdf.format(Date(this))
         }
     }
@@ -81,3 +83,4 @@ fun File.writeTextAtomic(text: String) {
         tmp.delete() // nach dem Umbenennen ein No-op
     }
 }
+// Version: V2.0-HeyNote

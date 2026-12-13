@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Version: V2.0-HeyNote -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ============================= -->
     <!-- APP IDENTITY                  -->
     <!-- ============================= -->
-    <string name="app_name">简单笔记</string>
+    <string name="app_name">黑笔记</string>
     <!-- ============================= -->
     <!-- MAIN SCREEN                   -->
     <!-- ============================= -->
-    <string name="main_title">简单笔记</string>
+    <string name="main_title">黑笔记</string>
     <string name="action_sync">同步</string>
     <string name="action_settings">设置</string>
     <string name="action_close_selection">关闭选择</string>
@@ -160,7 +161,7 @@
     <string name="settings_import_subtitle">从文件、服务器或 Google Keep 导入笔记</string>
     <string name="import_section_server">从 WebDAV 服务器</string>
     <string name="import_section_local">从设备</string>
-    <string name="import_info_text">导入 .md、.json、.txt 文件作为简单笔记。导入的文件会在下一次同步时进行同步。原始文件保留未更改。</string>
+    <string name="import_info_text">导入 .md、.json、.txt 文件作为黑笔记笔记。导入的文件会在下一次同步时进行同步。原始文件保留未更改。</string>
     <string name="settings_import_from_server">扫描 WebDAV 服务器</string>
     <string name="settings_import_from_file">从设备选择文件</string>
     <string name="import_dialog_scanning">正在扫描……</string>
@@ -288,7 +289,7 @@
     <string name="debug_privacy_info">隐私：日志存储在你的设备。本应用从不上传它们到任何地方；分享或发送一个日志总是通过你挑选的一个应用。日志包含同步活动用于故障排除。你可以随时删除或导出它们。导出时用占位符替换服务器地址、用户名、笔记标题、文件夹名字；保留很短的名字（三个字符之下）和笔记 ID，发送它之前检查文件。</string>
     <string name="debug_log_actions_section">日志操作</string>
     <string name="debug_export_logs">导出和分享日志</string>
-    <string name="debug_logs_subject">简单笔记同步日志</string>
+    <string name="debug_logs_subject">黑笔记同步日志</string>
     <string name="debug_logs_share_via">分享日志通过……</string>
     <string name="debug_delete_logs">删除日志</string>
     <string name="debug_delete_logs_title">删除日志？</string>
@@ -323,8 +324,8 @@
     <!-- 🆕 v1.9.0 (F05): Custom App Title -->
     <string name="custom_app_title_section">应用标题</string>
     <string name="custom_app_title_label">自定义标题</string>
-    <string name="custom_app_title_placeholder">简单笔记</string>
-    <string name="custom_app_title_info">设置主屏幕的自定义标题。留空以使用默认“简单笔记”标题。最多三十个字符。</string>
+    <string name="custom_app_title_placeholder">黑笔记</string>
+    <string name="custom_app_title_info">设置主屏幕的自定义标题。留空以使用默认“黑笔记”标题。最多三十个字符。</string>
     <string name="custom_app_title_char_count">%1$d / %2$d</string>
     <string name="autosave_section">编辑器</string>
     <string name="autosave_toggle">自动保存</string>
@@ -356,15 +357,17 @@
     <!-- SETTINGS - ABOUT              -->
     <!-- ============================= -->
     <string name="about_settings_title">关于这个应用</string>
-    <string name="about_app_name">Simple Notes Sync</string>
+    <string name="about_app_name">黑笔记</string>
+    <string name="about_app_description">面向多端私有化部署的轻量级 Markdown 记事本，支持群晖 WebDAV 双向同步、AES-256 密文私密空间、多维标签筛选、高清长图分享及跨屏自适应排版。</string>
     <string name="about_version">版本 %1$s (%2$d)</string>
     <string name="about_links_section">链接</string>
     <string name="about_github_title">GitHub 仓库</string>
-    <string name="about_github_subtitle">源代码、问题和文档</string>
-    <string name="about_developer_title">开发者</string>
-    <string name="about_developer_subtitle">GitHub 个人资料：@inventory69</string>
+    <string name="about_github_subtitle">https://github.com/jonawen-code/heihei-notes</string>
+    <string name="about_developer_title">维护者 / 开发者</string>
+    <string name="about_developer_subtitle">jonawen-code (github.com/jonawen-code)</string>
     <string name="about_license_title">许可证</string>
     <string name="about_license_subtitle">AGPL v3 许可证 - 开源</string>
+    <string name="about_upstream_attribution">基于开源项目 Simple Notes Sync（GNU AGPL v3 协议）二次开发，遵循 AGPL v3 开源协议并保留上游版权归属。</string>
     <!-- v1.8.0: Changelog Link in About -->
     <string name="about_changelog_title">更新日志</string>
     <string name="about_changelog_subtitle">完整版本历史</string>
@@ -416,7 +419,7 @@
     <string name="toast_file_logging_enabled">已启用文件记录</string>
     <string name="toast_file_logging_disabled">已禁用文件记录</string>
     <string name="battery_optimization_dialog_title">后台同步</string>
-    <string name="battery_optimization_dialog_full_message">为使应用可靠地在后台同步，必须禁用电池优化。\n\n请为简单笔记选择“不优化”。</string>
+    <string name="battery_optimization_dialog_full_message">为使应用可靠地在后台同步，必须禁用电池优化。\n\n请为黑笔记选择“不优化”。</string>
     <string name="battery_optimization_open_settings">打开设置</string>
     <string name="battery_optimization_later">稍后</string>
     <string name="error_invalid_backup_file">无效的备份文件</string>
@@ -496,7 +499,7 @@
     <!-- ============================= -->
     <!-- WIDGETS v1.8.0                -->
     <!-- ============================= -->
-    <string name="widget_name">简单笔记</string>
+    <string name="widget_name">黑笔记</string>
     <string name="widget_description">在主屏幕上显示一个笔记或清单</string>
     <string name="widget_config_title">选择笔记</string>
     <string name="widget_config_hint">点击一个笔记添加它为微件</string>
@@ -577,7 +580,7 @@
     <string name="sync_error_mkcol_failed">不能创建同步文件夹。请查证你的 WebDAV URL 包含完整路径（例如 /remote.php/dav/files/USERNAME/）。</string>
     <string name="sync_error_not_webdav">URL 不是 WebDAV 端点。请查证完整 WebDAV 路径（例如 /remote.php/dav/files/USERNAME/）。</string>
     <string name="import_zero_notes_hint">没有笔记能被导入。文件可能已经损坏或者是不支持的格式。</string>
-    <string name="battery_optimization_open_settings_failed">请在系统设置中手动为简单笔记禁用电池优化。</string>
+    <string name="battery_optimization_open_settings_failed">请在系统设置中手动为黑笔记禁用电池优化。</string>
     <string name="widget_config_load_error">不能载入之前的微件配置。请重新配置。</string>
     <string name="widget_note_not_found">未找到笔记</string>
     <string name="widget_tap_to_reconfigure">点击来重新配置</string>
@@ -599,7 +602,7 @@
     <string name="keep_import_snackbar_error">导入失败</string>
     <string name="keep_import_snackbar_retry_action">重试</string>
     <string name="keep_import_section_title">导入 Google Keep</string>
-    <string name="keep_import_section_description">导入你的 Google Takeout 导出文件作为 simple-notes-sync 笔记。</string>
+    <string name="keep_import_section_description">导入你的 Google Takeout 导出文件作为黑笔记笔记。</string>
     <string name="keep_import_section_button_pick_zip">选择 ZIP…</string>
     <string name="keep_import_config_title">从 Google Keep 导入</string>
     <string name="keep_import_config_scanning">正在分析档案内容……</string>
@@ -665,7 +668,7 @@
     <string name="toast_note_copied">文本已复制到剪贴板</string>
     <string name="share_type_append_note">附加到笔记…</string>
     <string name="share_append_picker_title">选择笔记</string>
-    <string name="action_convert_to_checklist">转换为清单</string>
+    <string name="action_convert_to_checklist">全篇转换为清单</string>
     <string name="action_convert_to_note">转换为笔记</string>
     <string name="confirm_convert_to_checklist">转换这个笔记为一个清单？每一行变成一个清单项目。带有勾选框符号 (- [ ] / - [x]) 的行保持它们的勾选状态。</string>
     <string name="confirm_convert_to_note">转换这个清单为一个笔记？每个项目变成文本中的一行，它的勾选状态保存完好。</string>
@@ -815,7 +818,7 @@
     <string name="app_lock_info">启用时，应用在显示内容之前需要生物识别认证（指纹、脸），或你的设备 PIN/图案作为备用方案。</string>
     <string name="app_lock_locked_title">应用已锁</string>
     <string name="app_lock_unlock">解锁</string>
-    <string name="app_lock_prompt_title">解锁简单笔记</string>
+    <string name="app_lock_prompt_title">解锁黑笔记</string>
     <string name="app_lock_prompt_subtitle">确认是你</string>
     <string name="app_lock_no_biometric_title">未设置锁屏</string>
     <string name="app_lock_no_biometric_message">在你的设备设置里设置一个指纹、脸或锁屏来使用应用锁。</string>
@@ -941,7 +944,7 @@
     <string name="notes_list_widget_config_hide_preview_desc">卡片只显示笔记标题，无预览文本</string>
     <string name="debug_logging_section">日志</string>
     <string name="debug_send_to_developer">发送日志到开发者</string>
-    <string name="debug_logs_mail_subject">Simple Notes Sync %1$s (%2$d) %3$s: sync log</string>
+    <string name="debug_logs_mail_subject">黑笔记 %1$s (%2$d) %3$s: 同步日志</string>
     <string name="debug_logs_mail_body">Device: %1$s\nAndroid: %2$s (API %3$d)\n\n什么出错（可选）：\n</string>
     <string name="debug_send_no_mail_app">未找到邮箱应用。使用导出日志作为代替。</string>
     <string name="about_beta_notice">测试版构建。诊断日志开启以便你可以在发送报告时附上同步日志。设置 → 调试和诊断来导出或关闭它。导出的日志会替换掉你的服务器地址、用户名和笔记标题。</string>
@@ -1028,7 +1031,7 @@
     <string name="widget_quick_edit_add_item_title">添加项目</string>
     <string name="widget_quick_edit_add_item_hint">新项目</string>
     <string name="sort_reset_default">默认</string>
-    <string name="import_error_backup_file">这是一个简单笔记备份文件。恢复它在设置 → 备份和恢复 → 从文件恢复。</string>
+    <string name="import_error_backup_file">这是一个黑笔记备份文件。恢复它在设置 → 备份和恢复 → 从文件恢复。</string>
     <string name="md_toolbar_table">表格</string>
     <string name="md_table_header_placeholder">头部</string>
     <string name="md_table_cell_placeholder">单元格</string>
@@ -1118,7 +1121,7 @@
     <string name="editor_title_field_toggle">标题字段</string>
     <string name="editor_title_field_description">在新建的和无标题的笔记上方显示空的标题。有标题的笔记始终显示它。</string>
     <string name="editor_add_title">添加标题</string>
-    <string name="editor_meta_edited">编辑了 %1$s</string>
+    <string name="editor_meta_edited">最近一次修改于 %1$s</string>
     <string name="editor_checklist_meta">%1$d 未完成 · %2$d 未完成</string>
     <string name="editor_saved">已保存</string>
     <string name="note_card_hide_checked_toggle">在预览中隐藏已完成项目</string>
@@ -1130,4 +1133,107 @@
     <string name="checklist_indent">缩进排版</string>
     <string name="checklist_outdent">伸出排版</string>
     <string name="contributors_role_ideas">想法和报告</string>
+    <!-- 私密空间（AES-256-GCM + 生物识别门禁） -->
+    <string name="private_space_title">私密空间</string>
+    <string name="private_space_entry_cd">进入私密空间</string>
+    <string name="private_space_lock_and_exit_cd">锁定并退出私密空间</string>
+    <string name="private_space_prompt_title">解锁私密空间</string>
+    <string name="private_space_prompt_subtitle">请验证指纹、面容或锁屏密码以访问私密笔记</string>
+    <string name="private_space_locked_title">私密空间已锁定</string>
+    <string name="private_space_locked_subtitle">该笔记受 AES-256 加密保护，验证身份后方可解密查看。</string>
+    <string name="private_space_unlock_action">立即解锁</string>
+    <string name="private_space_banner_unlocked">私密空间已解锁 · AES-256 加密存储 · 切后台自动锁定</string>
+    <string name="private_space_empty_title">私密空间暂无笔记</string>
+    <string name="private_space_empty_message">点击右下角新建加密笔记，或在编辑器右上角菜单中将笔记移入私密空间。</string>
+    <string name="private_space_unavailable_title">需要开启系统锁屏保护</string>
+    <string name="private_space_unavailable_message">使用私密空间前，请先在系统安全设置中开启指纹、面容或锁屏密码。</string>
+    <string name="editor_move_to_private">移入私密空间</string>
+    <string name="editor_remove_from_private">移出私密空间</string>
+    <string name="editor_private_badge">私密加密</string>
+    <string name="editor_moved_to_private">已加密并移入私密空间</string>
+    <string name="editor_removed_from_private">已解密并移出私密空间</string>
+    <string name="editor_private_decrypt_failed">无法在当前设备解密该私密笔记（主密钥不匹配或密文损坏），已锁定编辑以防覆盖原始密文。</string>
+    <string name="editor_private_remove_blocked">当前密文无法解密，禁止直接移出私密空间。</string>
+    <string name="editor_private_prompt_remove_subtitle">验证身份以解密并将该笔记移出私密空间</string>
+    <string name="editor_private_prompt_move_subtitle">验证身份以加密并将该笔记移入私密空间</string>
+    <!-- Step 3: 多标签管理、星标收藏与长图/Markdown 分享导出 -->
+    <string name="filter_favorites">收藏</string>
+    <string name="action_toggle_favorite">切换星标收藏</string>
+    <string name="editor_favorite_added">已加入星标收藏</string>
+    <string name="editor_favorite_removed">已取消星标收藏</string>
+    <string name="editor_add_label">添加标签</string>
+    <string name="editor_remove_label_cd">移除标签 %1$s</string>
+    <string name="editor_label_dialog_title">管理标签</string>
+    <string name="editor_label_input_hint">输入新标签名称</string>
+    <string name="editor_label_existing_section">已有标签（点击快速勾选）</string>
+    <string name="editor_label_add_action">添加</string>
+    <string name="share_as_markdown">导出 Markdown (.md)</string>
+    <string name="share_as_long_image">生成长图分享</string>
+    <string name="share_long_image_error">生成高清长图失败</string>
+    <string name="share_markdown_error">导出 Markdown 文件失败</string>
+    <string name="note_card_favorite_cd">星标收藏</string>
+    <!-- Step 4: 四端字号与平板双栏 -->
+    <string name="font_size_compact">紧凑</string>
+    <string name="tablet_detail_empty_title">选择一条笔记开始阅读或编辑</string>
+    <string name="tablet_detail_private_empty_title">选择一条私密笔记</string>
+    <string name="tablet_detail_empty_subtitle">点击左侧任意笔记即可在右侧展开阅读，或直接新建一条笔记。</string>
+    <!-- v1.1.0-heynote: 同步模式、荧光笔工具栏与顶部新建菜单 -->
+    <string name="sync_section_mode">同步模式与覆盖策略</string>
+    <string name="sync_mode_two_way_title">双向同步</string>
+    <string name="sync_mode_two_way_desc">正常的本地与服务器双向增量合并同步（默认）。</string>
+    <string name="sync_mode_upload_only_title">仅上传</string>
+    <string name="sync_mode_upload_only_desc">仅将本地笔记和附件推送到 WebDAV 服务器，绝不从服务器拉取或删除本地笔记。</string>
+    <string name="sync_mode_download_only_title">仅下载</string>
+    <string name="sync_mode_download_only_desc">仅从 WebDAV 服务器拉取笔记和附件到本地，绝不向服务器上传或删除远端文件。</string>
+    <string name="sync_upload_overwrite_title">覆盖服务器同名文件</string>
+    <string name="sync_upload_overwrite_subtitle_off">关闭：仅上传服务器不存在的新文件，防止误覆盖远端。</string>
+    <string name="sync_upload_overwrite_subtitle_on">开启：强制用本地版本覆盖服务器同名文件。</string>
+    <string name="sync_download_overwrite_title">覆盖本地同名文件（并清理本地多余笔记）</string>
+    <string name="sync_download_overwrite_subtitle_off">关闭：仅下载本地不存在的新笔记，保护本地修改。</string>
+    <string name="sync_download_overwrite_subtitle_on">开启：强制以服务器为准覆盖本地内容，并清理本地多余笔记。</string>
+    <string name="md_toolbar_highlight">荧光笔高亮</string>
+    <string name="editor_embedded_images_title">正文内嵌图片（%1$d）</string>
+    <string name="top_bar_create_menu_cd">更多新建选项</string>
+    <!-- V2.0-HeyNote: 同步静默反馈、顶部标签下拉、快捷工具栏、批量操作、二次确认与存储统计 -->
+    <plurals name="sync_cloud_updates_downloaded">
+        <item quantity="other">已同步 %1$d 条云端更新</item>
+    </plurals>
+    <string name="label_filter_menu_cd">按标签筛选</string>
+    <string name="label_filter_short">标签</string>
+    <string name="label_filter_unlabeled_short">无标签</string>
+    <string name="label_filter_all_notes">全部笔记</string>
+    <string name="label_filter_unlabeled_notes">无标签笔记</string>
+    <string name="quickbar_sort">排序</string>
+    <string name="quickbar_layout_grid">双列</string>
+    <string name="quickbar_layout_list">单列</string>
+    <string name="quickbar_preview_multiline">多行摘要</string>
+    <string name="quickbar_preview_compact">紧凑单行</string>
+    <string name="quickbar_preview_title_only">仅标题</string>
+    <string name="quickbar_todo">待办</string>
+    <string name="quickbar_favorites">收藏</string>
+    <string name="quickbar_color">颜色</string>
+    <string name="quickbar_more">更多</string>
+    <string name="action_batch_label">贴标签</string>
+    <string name="action_batch_move_to_private">移入私密空间</string>
+    <string name="batch_label_dialog_title">批量贴标签（已选 %1$d 条）</string>
+    <string name="batch_label_hint">点击标签切换：追加（+）/ 移除（-）/ 不改动，也可在上方输入新标签。</string>
+    <string name="batch_labels_updated">已更新 %1$d 条笔记的标签</string>
+    <string name="batch_moved_to_private">已将 %1$d 条笔记 AES-256 加密移入私密空间</string>
+    <string name="batch_private_prompt_subtitle">请验证身份以将选中笔记批量加密移入私密空间</string>
+    <string name="editor_delete_confirm_title">删除笔记</string>
+    <string name="editor_delete_confirm_message">确定要删除这条笔记并移入回收站吗？</string>
+    <string name="editor_unsaved_confirm_title">是否保存更改？</string>
+    <string name="editor_unsaved_confirm_message">当前笔记已修改，离开前请选择保存更改、放弃更改或继续编辑。</string>
+    <string name="editor_unsaved_save">保存更改</string>
+    <string name="editor_unsaved_discard">放弃更改</string>
+    <string name="editor_unsaved_continue">继续编辑</string>
+    <string name="settings_storage_stats_title">本地笔记存储统计</string>
+    <string name="settings_storage_stats_loading">正在统计本地笔记与附件…</string>
+    <string name="settings_storage_total_notes">笔记总数</string>
+    <string name="settings_storage_notes_breakdown">普通 %1$d · 私密 %2$d</string>
+    <string name="settings_storage_notes_with_images">含图片笔记</string>
+    <string name="settings_storage_image_count">图片附件总数</string>
+    <string name="settings_storage_total_size">本地总占用</string>
+    <string name="settings_storage_size_caption">含笔记与图片附件</string>
 </resources>
+<!-- Version: V2.0-HeyNote -->

@@ -696,24 +696,17 @@ private fun NotePreviewLengthSelector(currentLength: NotePreviewLength, onLength
 
 @Composable
 private fun FontSizeSelector(currentScale: FontSizeScale, onScaleSelected: (FontSizeScale) -> Unit) {
-    // S2: „System“ als Wort, die festen Stufen als „Aa“ in ihrer Größe; der Name der Wahl steht darunter.
+    // 四档本机字号缩放（0.9x 紧凑 / 1.0x 标准 / 1.15x 大字 / 1.3x 特大，仅本机生效不同步）
     SettingsSegmentedRow(options = FontSizeScale.entries, selected = currentScale, onSelect = onScaleSelected) { scale ->
-        val multiplier = scale.multiplier
-        if (multiplier == null) {
-            SegmentLabel(stringResource(scale.displayNameResId))
-        } else {
-            val name = stringResource(scale.displayNameResId)
-            Text(
-                text = "Aa",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = MaterialTheme.typography.labelLarge.fontSize * multiplier
-                ),
-                maxLines = 1,
-                // TalkBack liest sonst fünfmal „Aa“.
-                modifier = Modifier.semantics { contentDescription = name }
-            )
-        }
+        val name = stringResource(scale.displayNameResId)
+        Text(
+            text = scale.scaleTag,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            modifier = Modifier.semantics { contentDescription = "$name ${scale.scaleTag}" }
+        )
     }
-    // „System“ steht schon im Segment; die festen Stufen zeigen nur „Aa“, ihr Name steht darunter.
-    if (currentScale.multiplier != null) SettingsHint(text = stringResource(currentScale.displayNameResId))
+    SettingsHint(text = "${stringResource(currentScale.displayNameResId)} (${currentScale.scaleTag})")
 }

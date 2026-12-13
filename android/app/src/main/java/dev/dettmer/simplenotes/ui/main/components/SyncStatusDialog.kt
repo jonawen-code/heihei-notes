@@ -1,5 +1,7 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.ui.main.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +43,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -64,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.sync.ExportProblems
 import dev.dettmer.simplenotes.sync.NoteRef
+import dev.dettmer.simplenotes.sync.SyncMode
+import dev.dettmer.simplenotes.sync.SyncPolicyConfig
 import dev.dettmer.simplenotes.sync.SyncStatusSummary
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.theme.Dimensions
@@ -80,6 +87,10 @@ import dev.dettmer.simplenotes.utils.toReadableTime
 fun SyncStatusDialog(
     summary: SyncStatusSummary,
     isSyncing: Boolean,
+    syncPolicy: SyncPolicyConfig = SyncPolicyConfig(),
+    onSyncModeChange: (SyncMode) -> Unit = {},
+    onUploadOverwriteChange: (Boolean) -> Unit = {},
+    onDownloadOverwriteChange: (Boolean) -> Unit = {},
     onRetry: () -> Unit,
     onOpenNote: (String) -> Unit,
     onOpenSettings: (String) -> Unit,
@@ -97,6 +108,15 @@ fun SyncStatusDialog(
         summary.lastError?.let { ErrorCard(it, stale = summary.state == SyncStatusSummary.State.STALE) }
         if (summary.conflicts.isNotEmpty()) ConflictCard(summary.conflicts, onOpenNote)
         summary.exportProblems?.let { ExportCard(it, summary.markdownNotes, onOpenNote) }
+        if (summary.state != SyncStatusSummary.State.BLOCKED) {
+            SyncModePolicyCard(
+                policy = syncPolicy,
+                enabled = !isSyncing,
+                onModeSelected = onSyncModeChange,
+                onUploadOverwriteChange = onUploadOverwriteChange,
+                onDownloadOverwriteChange = onDownloadOverwriteChange
+            )
+        }
         Actions(summary, isSyncing, onRetry, onOpenSettings)
         // 🆕 v2.20.0: Gesperrt erklären die Notiz-Symbole nichts, die Karte sagt alles.
         if (summary.state != SyncStatusSummary.State.BLOCKED) {
@@ -317,7 +337,8 @@ private fun Actions(
     // BLOCKED: „Erneut versuchen" prüft den Marker neu, die Sperre zählt als ungesyncte Änderung.
     val canRetry = summary.lastError != null || export != null || summary.state == SyncStatusSummary.State.BLOCKED
     // UI-Beta: die Wolke ersetzt den Sync-Knopf der Leiste, das Sheet bietet den Sync deshalb immer an.
-    val offerSync = canRetry || LocalNewDesign.current
+    // v1.1.0-heynote: 同步触发弹窗始终提供“立即同步”按钮以配合模式切换执行
+    val offerSync = true
     if (!offerSync) return
     Column(verticalArrangement = Arrangement.spacedBy(Dimensions.SpacingMedium)) {
         RetryButton(isSyncing, if (canRetry) R.string.sync_status_retry else R.string.sync_now, onRetry)
@@ -495,6 +516,150 @@ private fun LegendContent() {
 }
 
 /**
+ * v1.1.0-heynote: 同步触发弹窗内的模式与覆盖策略选择卡片（高对比度，严禁淡紫选中背景）。
+ */
+@Composable
+private fun SyncModePolicyCard(
+    policy: SyncPolicyConfig,
+    enabled: Boolean,
+    onModeSelected: (SyncMode) -> Unit,
+    onUploadOverwriteChange: (Boolean) -> Unit,
+    onDownloadOverwriteChange: (Boolean) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val selectedBorder = if (isDark) Color(0xFFE2E8F0) else Color(0xFF141C24)
+    val unselectedBorder = MaterialTheme.colorScheme.outlineVariant
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(Dimensions.SpacingMediumLarge),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimensions.SpacingLarge),
+            verticalArrangement = Arrangement.spacedBy(Dimensions.SpacingSmall)
+        ) {
+            Text(
+                text = stringResource(R.string.sync_section_mode),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val modes = listOf(
+                Triple(SyncMode.TWO_WAY, R.string.sync_mode_two_way_title, R.string.sync_mode_two_way_desc),
+                Triple(SyncMode.UPLOAD_ONLY, R.string.sync_mode_upload_only_title, R.string.sync_mode_upload_only_desc),
+                Triple(SyncMode.DOWNLOAD_ONLY, R.string.sync_mode_download_only_title, R.string.sync_mode_download_only_desc)
+            )
+            modes.forEach { (mode, titleRes, descRes) ->
+                val selected = policy.mode == mode
+                Surface(
+                    onClick = { if (enabled) onModeSelected(mode) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) {
+                        if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9)
+                    } else {
+                        Color.Transparent
+                    },
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) selectedBorder else unselectedBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = if (enabled) ({ onModeSelected(mode) }) else null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(titleRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(descRes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            if (policy.mode == SyncMode.UPLOAD_ONLY) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.sync_upload_overwrite_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                if (policy.uploadOverwriteServer) {
+                                    R.string.sync_upload_overwrite_subtitle_on
+                                } else {
+                                    R.string.sync_upload_overwrite_subtitle_off
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = policy.uploadOverwriteServer,
+                        onCheckedChange = onUploadOverwriteChange,
+                        enabled = enabled
+                    )
+                }
+            }
+            if (policy.mode == SyncMode.DOWNLOAD_ONLY) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.sync_download_overwrite_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                if (policy.downloadOverwriteLocal) {
+                                    R.string.sync_download_overwrite_subtitle_on
+                                } else {
+                                    R.string.sync_download_overwrite_subtitle_off
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = policy.downloadOverwriteLocal,
+                        onCheckedChange = onDownloadOverwriteChange,
+                        enabled = enabled
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Single row in the sync status legend
  * Shows icon + label + description
  */
@@ -527,3 +692,4 @@ private fun LegendRow(icon: ImageVector, tint: Color, label: String, description
         }
     }
 }
+// Version: 1.1.0-heynote

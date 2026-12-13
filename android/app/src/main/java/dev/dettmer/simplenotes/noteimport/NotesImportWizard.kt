@@ -1,3 +1,4 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.noteimport
 
 import android.content.Context
@@ -312,7 +313,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                 }
                 is ConflictResolver.Resolution.Replace -> {
                     Logger.d(TAG, "↻ Replace: '${candidate.name}' existingId=${resolution.existing.id}")
-                    Pair(resolution.applyTo(note, System.currentTimeMillis()), "")
+                    Pair(resolution.applyTo(note, note.updatedAt), "")
                 }
                 is ConflictResolver.Resolution.Create -> {
                     // UUID-Kollisions-Schutz: falls die geparste ID bereits belegt ist,
@@ -342,7 +343,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                 }
                 strategy == ConflictStrategy.REPLACE -> {
                     Logger.d(TAG, "↻ Replace (webdav): '${candidate.name}' id=${existingNote.id}")
-                    Pair(ConflictResolver.Resolution.Replace(existingNote).applyTo(note, System.currentTimeMillis()), "")
+                    Pair(ConflictResolver.Resolution.Replace(existingNote).applyTo(note, note.updatedAt), "")
                 }
                 else -> {
                     // SKIP (default)
@@ -376,9 +377,9 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
         // Literal \n normalisieren (z.B. von echo ohne -e erstellt)
         val normalizedContent = content.replace("\\n", "\n")
 
-        // Versuch 1: Simple-Notes-Frontmatter vorhanden → Standard-Parser
-        Note.fromMarkdown(normalizedContent)?.let { note ->
-            Logger.d(TAG, "   📝 ${candidate.name}: Parsed with frontmatter (id=${note.id})")
+        // Versuch 1: Simple-Notes-Frontmatter vorhanden → Standard-Parser（优先保留 YAML created/modified 与 labels 数组）
+        Note.fromMarkdown(normalizedContent, candidate.modified)?.let { note ->
+            Logger.d(TAG, "   📝 ${candidate.name}: Parsed with frontmatter (id=${note.id}, labels=${note.labels?.size ?: 0})")
             return note
         }
 
@@ -630,7 +631,7 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
                     val value = prim.asLong
                     if (value < UNIX_SECONDS_THRESHOLD) value * MILLIS_PER_SECOND else value
                 }
-                prim.isString -> Note.parseISO8601(prim.asString).takeIf { it > 0L }
+                prim.isString -> Note.parseISO8601OrNull(prim.asString)
                 else -> null
             }
         } catch (e: Exception) {
@@ -639,3 +640,4 @@ class NotesImportWizard(private val storage: NotesStorage, private val context: 
         }
     }
 }
+// Version: 1.1.0-heynote

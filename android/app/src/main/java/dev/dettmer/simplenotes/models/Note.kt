@@ -1,4 +1,7 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.models
+
+import android.os.Build
 
 import androidx.compose.runtime.Immutable
 import com.google.gson.stream.JsonReader
@@ -63,7 +66,11 @@ data class Note(
     // das gerade erhöhte updatedAt zurück. Alte Clients verwerfen das Feld, dann greift der Fallback.
     // Bewusst nullable: Backups (`BackupData`) deserialisiert Gson, das Kotlin-Defaults ignoriert. Ein
     // Long bekäme dort 0 (Anzeige 1970), null fällt über [editedAt] auf updatedAt zurück.
-    val contentUpdatedAt: Long? = updatedAt
+    val contentUpdatedAt: Long? = updatedAt,
+    // 星标收藏标记，独立于原有的 isPinned 置顶字段。默认 false，兼容旧 JSON/YAML 缺失该字段的场景。
+    val isFavorite: Boolean = false,
+    // 私密区隔离标记。默认 false，兼容旧 JSON/YAML 缺失该字段的场景。
+    val isPrivate: Boolean = false
 ) {
     /** v2.9.0 (Trash): true, wenn die Notiz im Papierkorb liegt. */
     val isTrashed: Boolean get() = trashedAt != null
@@ -170,21 +177,31 @@ data class Note(
         // Ältere App-Versionen (<v2.5.0) ignorieren unbekannte YAML-Keys (siehe fromMarkdown Z. 312-320).
         val importedLine = importedAt?.let { "\nimported: $it" }.orEmpty()
         val labelsLine = labels?.takeIf { it.isNotEmpty() }
-            ?.joinToString(prefix = "\nlabels: [", separator = ", ", postfix = "]")
+            ?.joinToString(prefix = "\nlabels: [", separator = ", ", postfix = "]") { label ->
+                if (label.contains(',') || label.contains(':') || label.contains('"')) {
+                    "\"${label.replace("\"", "\\\"")}\""
+                } else {
+                    label
+                }
+            }
             .orEmpty()
         val colorLine = color?.let { "\ncolor: \"$it\"" }.orEmpty()
         val pinnedLine = isPinned?.let { "\npinned: $it" }.orEmpty()
         val folderLine = folderName?.let { "\nfolder: \"$it\"" }.orEmpty()
         // 🆕 v2.11.0 (Archive): wie `imported` als ms-epoch, nur wenn != null.
         val archivedLine = archivedAt?.let { "\narchived: $it" }.orEmpty()
+        val favoriteLine = if (isFavorite) "\nfavorite: true" else ""
+        val privateLine = if (isPrivate) "\nprivate: true" else ""
 
+        val updatedIso = formatISO8601(updatedAt)
         val header = """
 ---
 id: $id
 created: ${formatISO8601(createdAt)}
-updated: ${formatISO8601(updatedAt)}
+updated: $updatedIso
+modified: $updatedIso
 device: $deviceId
-type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pinnedLine$folderLine$archivedLine
+type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pinnedLine$folderLine$archivedLine$favoriteLine$privateLine
 ---
 
 # $title
@@ -293,7 +310,9 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     trashedAt = fields.trashedAt,
                     archivedAt = fields.archivedAt, // 🆕 v2.11.0 (Archive) — fehlendes Feld → null
                     // 🆕 v2.21.0: fehlt bei alten Notizen und alten Clients → updatedAt
-                    contentUpdatedAt = fields.contentUpdatedAt ?: fields.updatedAt
+                    contentUpdatedAt = fields.contentUpdatedAt ?: fields.updatedAt,
+                    isFavorite = fields.isFavorite,
+                    isPrivate = fields.isPrivate
                 )
             } catch (e: Exception) {
                 Logger.w(TAG, "Failed to parse JSON: ${e.message}")
@@ -308,6 +327,18 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
             } catch (e: Exception) {
                 Logger.w(TAG, "Unknown noteType, defaulting to TEXT: ${e.message}")
                 NoteType.TEXT
+            }
+        }
+
+        private fun parseYamlBoolean(raw: String?, keyName: String): Boolean {
+            val trimmed = raw?.trim()?.removeSurrounding("\"") ?: return false
+            return when (trimmed.lowercase()) {
+                "true" -> true
+                "false" -> false
+                else -> {
+                    Logger.w(TAG, "Invalid '$keyName' YAML value '$trimmed', defaulting to false")
+                    false
+                }
             }
         }
 
@@ -368,6 +399,8 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
             var trashedAt: Long? = null
             var archivedAt: Long? = null
             var contentUpdatedAt: Long? = null
+            var isFavorite: Boolean = false
+            var isPrivate: Boolean = false
             var checklistItems: MutableList<ChecklistItem>? = null
         }
 
@@ -405,6 +438,8 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 "trashedAt" -> fields.trashedAt = nextLongOrNull()
                 "archivedAt" -> fields.archivedAt = nextLongOrNull()
                 "contentUpdatedAt" -> fields.contentUpdatedAt = nextLongOrNull()
+                "isFavorite" -> fields.isFavorite = nextBooleanOrNull() ?: false
+                "isPrivate" -> fields.isPrivate = nextBooleanOrNull() ?: false
                 "checklistItems" -> fields.checklistItems = nextChecklistItemsOrNull()
                 else -> skipValue()
             }
@@ -449,11 +484,118 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
          * @return Note-Objekt oder null bei Parse-Fehler
          */
         // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
+        private data class ParsedYamlFrontmatter(
+            val scalars: Map<String, String>,
+            val lists: Map<String, List<String>>
+        )
+
+        /**
+         * 解析 YAML Frontmatter，完整支持：
+         * - 标量键值对（如 `created: "2022-04-06T22:03:00+08:00"`、`modified: ...`）
+         * - 行内数组（如 `labels: [Field Coach, UGO, 健康]`）
+         * - 多行 YAML 数组（如 `labels:\n  - Field Coach\n  - UGO\n  - 健康\n  - 通话记录\n  - 纯图片笔记`）
+         */
+        private fun parseYamlFrontmatter(yamlBlock: String): ParsedYamlFrontmatter {
+            val scalars = linkedMapOf<String, String>()
+            val lists = linkedMapOf<String, MutableList<String>>()
+            var currentListKey: String? = null
+
+            for (rawLine in yamlBlock.lines()) {
+                val trimmed = rawLine.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+
+                // 多行数组条目：`- item`
+                if (currentListKey != null && Regex("""^\s*-\s+(.*)$""").matches(rawLine)) {
+                    val item = rawLine.substringAfter("-").trim().unquoteYaml()
+                    if (item.isNotEmpty()) {
+                        lists.getOrPut(currentListKey) { mutableListOf() }.add(item)
+                    }
+                    continue
+                }
+
+                val colonIdx = rawLine.indexOf(':')
+                if (colonIdx > 0 && !rawLine.startsWith(" ") && !rawLine.startsWith("\t")) {
+                    val key = rawLine.substring(0, colonIdx).trim()
+                    val value = rawLine.substring(colonIdx + 1).trim()
+                    if (value.isEmpty()) {
+                        // 后续缩进行可能是 YAML 块数组
+                        currentListKey = key
+                        scalars[key] = ""
+                    } else {
+                        currentListKey = null
+                        scalars[key] = value
+                    }
+                } else {
+                    currentListKey = null
+                }
+            }
+            return ParsedYamlFrontmatter(scalars = scalars, lists = lists)
+        }
+
+        private fun String.unquoteYaml(): String {
+            val t = trim()
+            return when {
+                t.length >= 2 && t.startsWith("\"") && t.endsWith("\"") ->
+                    t.substring(1, t.length - 1).replace("\\\"", "\"")
+                t.length >= 2 && t.startsWith("'") && t.endsWith("'") ->
+                    t.substring(1, t.length - 1).replace("''", "'")
+                else -> t
+            }
+        }
+
+        private fun parseYamlLabels(frontmatter: ParsedYamlFrontmatter): List<String>? {
+            val blockItems = frontmatter.lists["labels"]?.takeIf { it.isNotEmpty() }
+                ?: frontmatter.lists["tags"]?.takeIf { it.isNotEmpty() }
+            if (blockItems != null) {
+                return blockItems.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { null }
+            }
+            val rawScalar = frontmatter.scalars["labels"]?.takeIf { it.isNotBlank() }
+                ?: frontmatter.scalars["tags"]?.takeIf { it.isNotBlank() }
+                ?: return null
+            val trimmed = rawScalar.trim()
+            if (trimmed == "[]") return null
+            val inner = if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                trimmed.substring(1, trimmed.length - 1).trim()
+            } else {
+                trimmed
+            }
+            if (inner.isEmpty()) return null
+            // 支持带引号与包含空格/中文的标签项，例如 [Field Coach, UGO, "健康", '通话记录']
+            val result = mutableListOf<String>()
+            val current = StringBuilder()
+            var quoteChar: Char? = null
+            var i = 0
+            while (i < inner.length) {
+                val c = inner[i]
+                when {
+                    quoteChar != null -> {
+                        if (c == '\\' && i + 1 < inner.length) {
+                            current.append(inner[i + 1])
+                            i++
+                        } else if (c == quoteChar) {
+                            quoteChar = null
+                        } else {
+                            current.append(c)
+                        }
+                    }
+                    c == '"' || c == '\'' -> quoteChar = c
+                    c == ',' -> {
+                        current.toString().trim().takeIf { it.isNotEmpty() }?.let { result.add(it) }
+                        current.clear()
+                    }
+                    else -> current.append(c)
+                }
+                i++
+            }
+            current.toString().trim().takeIf { it.isNotEmpty() }?.let { result.add(it) }
+            return result.distinct().ifEmpty { null }
+        }
+
         @Suppress("CyclomaticComplexMethod", "LongMethod")
         fun fromMarkdown(md: String, serverModifiedTime: Long? = null): Note? {
             return try {
-                // FIX-06 (v2.2.0): Normalisiere Zeilenumbrüche vor Regex-Matching
-                val normalizedMd = md.replace("\r\n", "\n").replace("\r", "\n")
+                // FIX-06 (v2.2.0): Normalisiere Zeilenumbrüche und optionales UTF-8 BOM vor Regex-Matching
+                val normalizedMd = md.removePrefix("\uFEFF").replace("\r\n", "\n").replace("\r", "\n")
 
                 // Parse YAML Frontmatter + Markdown Content
                 val frontmatterRegex = Regex("^---\\n(.+?)\\n---\\n(.*)$", RegexOption.DOT_MATCHES_ALL)
@@ -462,21 +604,15 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 val yamlBlock = match.groupValues[1]
                 val contentBlock = match.groupValues[2]
 
-                // Parse YAML (einfach per String-Split für MVP)
-                val metadata = yamlBlock.lines()
-                    .mapNotNull { line ->
-                        val parts = line.split(":", limit = 2)
-                        if (parts.size == 2) {
-                            parts[0].trim() to parts[1].trim()
-                        } else {
-                            null
-                        }
-                    }.toMap()
+                val frontmatter = parseYamlFrontmatter(yamlBlock)
+                val metadata = frontmatter.scalars
 
-                // Extract title from first # heading
+                // Extract title from first # heading, fallback to YAML title or "Untitled"
                 var title = contentBlock.lines()
                     .firstOrNull { it.startsWith("# ") }
-                    ?.removePrefix("# ")?.trim() ?: "Untitled"
+                    ?.removePrefix("# ")?.trim()
+                    ?: metadata["title"]?.unquoteYaml()?.takeIf { it.isNotBlank() }
+                    ?: "Untitled"
 
                 // FIX-02 (v2.2.0): Titel-Korrektur wenn Checklist-Pattern im Titel
                 // Bug: fehlende Leerzeile in toMarkdown() führte zu "Titel- [ ] Item" als Titelzeile
@@ -489,31 +625,20 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 }
 
                 // v1.4.0: Prüfe ob type: checklist im Frontmatter
-                val noteTypeStr = metadata["type"]?.lowercase() ?: "text"
+                val noteTypeStr = metadata["type"]?.unquoteYaml()?.lowercase() ?: "text"
                 val noteType = when (noteTypeStr) {
                     "checklist" -> NoteType.CHECKLIST
                     else -> NoteType.TEXT
                 }
 
                 // 🆕 v1.8.1 (IMPL_03): Gespeicherte Sortierung aus YAML laden
-                val checklistSortOption = metadata["sort"]
+                val checklistSortOption = metadata["sort"]?.unquoteYaml()?.takeIf { it.isNotEmpty() }
 
-                // 🆕 v2.5.0: vier optionale Felder aus YAML laden. Alle Reads defensiv (null bei Fehler).
-                val importedAt: Long? = metadata["imported"]?.trim()?.toLongOrNull()
-                val labels: List<String>? = metadata["labels"]?.let { raw ->
-                    // Inline-Liste "[a, b, c]" parsen. Auch leere Liste oder fehlende Brackets tolerieren.
-                    val trimmed = raw.trim().removePrefix("[").removeSuffix("]").trim()
-                    if (trimmed.isEmpty()) {
-                        null
-                    } else {
-                        trimmed.split(",").map { it.trim().removeSurrounding("\"") }
-                            .filter { it.isNotEmpty() }
-                            .ifEmpty { null }
-                    }
-                }
-                val color: String? = metadata["color"]?.trim()?.removeSurrounding("\"")
-                    ?.takeIf { it.isNotEmpty() }
-                val isPinned: Boolean? = metadata["pinned"]?.trim()?.let { v ->
+                // 🆕 v2.5.0 + v1.1.0-heynote: 完整解析内联与多行 YAML labels 数组
+                val importedAt: Long? = metadata["imported"]?.unquoteYaml()?.toLongOrNull()
+                val labels: List<String>? = parseYamlLabels(frontmatter)
+                val color: String? = metadata["color"]?.unquoteYaml()?.takeIf { it.isNotEmpty() }
+                val isPinned: Boolean? = metadata["pinned"]?.unquoteYaml()?.let { v ->
                     when (v.lowercase()) {
                         "true" -> true
                         "false" -> false
@@ -524,10 +649,17 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     }
                 }
                 // 🆕 v2.7.0 (Folders): optionaler Ordnername aus YAML.
-                val folderName: String? = metadata["folder"]?.trim()?.removeSurrounding("\"")
-                    ?.takeIf { it.isNotEmpty() }
+                val folderName: String? = metadata["folder"]?.unquoteYaml()?.takeIf { it.isNotEmpty() }
                 // 🆕 v2.11.0 (Archive): optionaler ms-epoch-Timestamp aus YAML (wie `imported`).
-                val archivedAt: Long? = metadata["archived"]?.trim()?.toLongOrNull()
+                val archivedAt: Long? = metadata["archived"]?.unquoteYaml()?.toLongOrNull()
+                val isFavorite: Boolean = parseYamlBoolean(
+                    raw = metadata["favorite"] ?: metadata["isFavorite"],
+                    keyName = "favorite"
+                )
+                val isPrivate: Boolean = parseYamlBoolean(
+                    raw = metadata["private"] ?: metadata["isPrivate"],
+                    keyName = "private"
+                )
 
                 // v1.4.0: Parse Content basierend auf Typ
                 // FIX: Robusteres Parsing - suche nach dem Titel-Header und extrahiere den Rest
@@ -578,35 +710,38 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     checklistItems = null
                 }
 
-                // 🔧 v1.8.2 (IMPL_025): YAML-Timestamp ist autoritativ
-                // Server mtime nur verwenden wenn YAML-Timestamp fehlt/ungültig (= 0)
-                // IMPL_014-Logik entfernt: Server mtime nach eigenem Export ist immer "jetzt",
-                // was zu Feedback Loop führt (IMPL_025). Externe Editoren (Obsidian etc.)
-                // aktualisieren den YAML-Header zuverlässig.
-                val yamlUpdatedAt = parseISO8601(metadata["updated"].orEmpty())
+                // 🆕 v1.1.0-heynote: 优先解析 YAML 头部的 created 与 modified（兼容 updated）真实历史时间戳，
+                // 严禁使用同步拉取时的系统当前时间覆盖历史时间。
+                val yamlCreatedAt = parseISO8601OrNull(metadata["created"].orEmpty())
+                val yamlModifiedAt = parseISO8601OrNull(metadata["modified"].orEmpty())
+                    ?: parseISO8601OrNull(metadata["updated"].orEmpty())
                 val effectiveUpdatedAt = when {
-                    yamlUpdatedAt <= 0L && serverModifiedTime != null && serverModifiedTime > 0L -> {
-                        Logger.d(TAG, "YAML timestamp missing/invalid, using server mtime: $serverModifiedTime")
-                        serverModifiedTime
-                    }
-                    else -> {
-                        if (serverModifiedTime != null && serverModifiedTime > yamlUpdatedAt) {
+                    yamlModifiedAt != null -> {
+                        if (serverModifiedTime != null && serverModifiedTime > yamlModifiedAt) {
                             Logger.d(
                                 TAG,
-                                "Ignoring server mtime ($serverModifiedTime) — using YAML ($yamlUpdatedAt) to prevent loop"
+                                "Preserving YAML modified/updated ($yamlModifiedAt) over server mtime ($serverModifiedTime)"
                             )
                         }
-                        yamlUpdatedAt
+                        yamlModifiedAt
                     }
+                    serverModifiedTime != null && serverModifiedTime > 0L -> {
+                        Logger.d(TAG, "YAML modified/updated missing, using server mtime: $serverModifiedTime")
+                        serverModifiedTime
+                    }
+                    yamlCreatedAt != null -> yamlCreatedAt
+                    else -> System.currentTimeMillis()
                 }
+                val effectiveCreatedAt = yamlCreatedAt ?: effectiveUpdatedAt
 
                 Note(
-                    id = metadata["id"] ?: UUID.randomUUID().toString(),
+                    id = metadata["id"]?.unquoteYaml()?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     title = title,
                     content = content,
-                    createdAt = parseISO8601(metadata["created"].orEmpty()),
+                    createdAt = effectiveCreatedAt,
                     updatedAt = effectiveUpdatedAt,
-                    deviceId = metadata["device"] ?: "desktop",
+                    contentUpdatedAt = effectiveUpdatedAt,
+                    deviceId = metadata["device"]?.unquoteYaml()?.takeIf { it.isNotBlank() } ?: "desktop",
                     syncStatus = SyncStatus.SYNCED, // Annahme: Vom Server importiert
                     noteType = noteType,
                     checklistItems = checklistItems,
@@ -617,7 +752,9 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     color = color,
                     isPinned = isPinned,
                     folderName = folderName,
-                    archivedAt = archivedAt // 🆕 v2.11.0 (Archive)
+                    archivedAt = archivedAt, // 🆕 v2.11.0 (Archive)
+                    isFavorite = isFavorite,
+                    isPrivate = isPrivate
                 )
             } catch (e: Exception) {
                 Logger.w(TAG, "Failed to parse Markdown: ${e.message}")
@@ -636,54 +773,54 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
         }
 
         /**
-         * 🔧 v1.7.2 (IMPL_002): Robustes ISO8601 Parsing mit Multi-Format Unterstützung
-         *
-         * Unterstützte Formate (in Prioritätsreihenfolge):
-         * 1. 2024-12-21T18:00:00Z (UTC mit Z)
-         * 2. 2024-12-21T18:00:00+01:00 (mit Offset)
-         * 3. 2024-12-21T18:00:00+0100 (Offset ohne Doppelpunkt)
-         * 4. 2024-12-21T18:00:00.123Z (mit Millisekunden)
-         * 5. 2024-12-21T18:00:00.123+01:00 (Millisekunden + Offset)
-         * 6. 2024-12-21 18:00:00 (Leerzeichen statt T)
-         *
-         * Fallback: Aktueller Timestamp bei Fehler
-         *
-         * @param dateString ISO8601 Datum-String
-         * @return Unix Timestamp in Millisekunden
+         * 🆕 v1.1.0-heynote: 解析 ISO-8601 时间戳（支持带引号、带时区偏移如 `"2022-04-06T22:03:00+08:00"`、
+         * Z、毫秒、空格分隔或纯日期）；解析失败时返回 `null`，避免静默覆盖为系统当前时间。
          */
-        internal fun parseISO8601(dateString: String): Long {
-            if (dateString.isBlank()) {
-                return System.currentTimeMillis()
+        internal fun parseISO8601OrNull(dateString: String): Long? {
+            val unquoted = dateString.unquoteYaml()
+            if (unquoted.isBlank()) return null
+
+            // 纯数字时间戳兜底（秒或毫秒）
+            if (unquoted.all { it.isDigit() }) {
+                val numeric = unquoted.toLongOrNull() ?: return null
+                return if (numeric < 10_000_000_000L) numeric * 1000L else numeric
             }
 
             // Normalisiere: Leerzeichen → T
-            val normalized = dateString.trim().replace(' ', 'T')
+            val normalized = unquoted.replace(' ', 'T')
 
-            // Format-Patterns in Prioritätsreihenfolge
+            // API 26+ 优先使用 java.time，完整准确支持 +08:00 等任意 ISO-8601 时区偏移
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { java.time.OffsetDateTime.parse(normalized).toInstant().toEpochMilli() }
+                    .getOrNull()?.let { return it }
+                runCatching { java.time.Instant.parse(normalized).toEpochMilli() }
+                    .getOrNull()?.let { return it }
+            }
+
+            // Format-Patterns in Prioritätsreihenfolge（API 24-25 兼容与无时区回退）
             val patterns = listOf(
+                // Mit Offset XXX (+08:00)
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mmXXX",
                 // Mit Timezone Z
                 "yyyy-MM-dd'T'HH:mm:ss'Z'",
                 "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                // Mit Offset XXX (+01:00)
-                "yyyy-MM-dd'T'HH:mm:ssXXX",
-                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-                // Mit Offset ohne Doppelpunkt (+0100)
+                "yyyy-MM-dd'T'HH:mm'Z'",
+                // Mit Offset ohne Doppelpunkt (+0800)
                 "yyyy-MM-dd'T'HH:mm:ssZ",
                 "yyyy-MM-dd'T'HH:mm:ss.SSSZ",
                 // Ohne Timezone (interpretiere als UTC)
                 "yyyy-MM-dd'T'HH:mm:ss",
-                "yyyy-MM-dd'T'HH:mm:ss.SSS"
+                "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd'T'HH:mm",
+                "yyyy-MM-dd"
             )
 
-            // Versuche alle Patterns nacheinander
             for (pattern in patterns) {
-                @Suppress("SwallowedException") // Intentional: try all patterns before logging
+                @Suppress("SwallowedException")
                 try {
                     val sdf = SimpleDateFormat(pattern, Locale.US)
-                    // 🔧 v1.8.2 (IMPL_025): UTC für alle Patterns OHNE echtes Timezone-Token
-                    // 'Z' (literal/quoted) ist KEIN Timezone-Token — nur unquoted Z und XXX sind es.
-                    // Bug: pattern.contains("Z") matchte auch 'Z' (literal),
-                    // wodurch UTC nicht gesetzt wurde → 1h Drift pro Sync-Zyklus (CET=UTC+1)
                     val hasRealTimezoneToken = pattern.contains("XXX") ||
                         (pattern.contains("Z") && !pattern.contains("'Z'"))
                     if (!hasRealTimezoneToken) {
@@ -693,17 +830,17 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     if (parsed != null) {
                         return parsed.time
                     }
-                } catch (e: Exception) {
-                    // 🔇 Exception intentionally swallowed - try next pattern
-                    // Only log if no pattern matches (see fallback below)
+                } catch (_: Exception) {
                     continue
                 }
             }
 
-            // Fallback wenn kein Pattern passt
-            Logger.w(TAG, "Failed to parse ISO8601 date '$dateString' with any pattern, using current time")
-            return System.currentTimeMillis()
+            Logger.w(TAG, "Failed to parse ISO8601 date '$dateString' with any pattern")
+            return null
         }
+
+        internal fun parseISO8601(dateString: String): Long =
+            parseISO8601OrNull(dateString) ?: System.currentTimeMillis()
     }
 }
 
@@ -856,3 +993,4 @@ private fun JsonReader.nextChecklistItem(): ChecklistItem {
         indentationLevel = indentationLevel
     )
 }
+// Version: 1.1.0-heynote

@@ -1,7 +1,10 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.settings
 
 import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.sync.SyncMode
+import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +21,16 @@ class SyncSettings(private val ctx: SettingsContext) {
 
     private val _syncInterval = MutableStateFlow(readSyncInterval())
     val syncInterval: StateFlow<Long> = _syncInterval.asStateFlow()
+
+    // 🆕 v1.1.0-heynote: 服务器同步模式与单向覆盖策略
+    private val _syncMode = MutableStateFlow(readSyncMode())
+    val syncMode: StateFlow<SyncMode> = _syncMode.asStateFlow()
+
+    private val uploadOverwrite = BoolPref(prefs, Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, false)
+    val syncUploadOverwriteServer: StateFlow<Boolean> = uploadOverwrite.flow
+
+    private val downloadOverwrite = BoolPref(prefs, Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, false)
+    val syncDownloadOverwriteLocal: StateFlow<Boolean> = downloadOverwrite.flow
 
     // 🔧 v1.9.0: eine Einstellung für Downloads und Uploads
     private val _maxParallelConnections = MutableStateFlow(readMaxParallelConnections())
@@ -54,7 +67,35 @@ class SyncSettings(private val ctx: SettingsContext) {
         BoolPref(prefs, Constants.KEY_NOTIFICATIONS_SERVER_WARNING, Constants.DEFAULT_NOTIFICATIONS_SERVER_WARNING)
     val notificationsServerWarning: StateFlow<Boolean> = serverWarning.flow
 
-    private val bools = listOf(onSave, onResume, wifiConnect, periodic, boot, wifiOnly, notifications, errorsOnly, serverWarning)
+    private val bools = listOf(
+        onSave,
+        onResume,
+        wifiConnect,
+        periodic,
+        boot,
+        wifiOnly,
+        notifications,
+        errorsOnly,
+        serverWarning,
+        uploadOverwrite,
+        downloadOverwrite
+    )
+
+    fun setSyncMode(mode: SyncMode) {
+        val previous = readSyncMode()
+        prefs.edit { putString(Constants.KEY_SYNC_MODE, mode.prefValue) }
+        if (previous != SyncMode.TWO_WAY && mode == SyncMode.TWO_WAY) {
+            WebDavSyncService.resetSyncCursorForModeSwitch(prefs)
+        }
+        _syncMode.value = mode
+        Logger.d(TAG, "🔄 Sync mode: ${previous.prefValue} -> ${mode.prefValue}")
+    }
+
+    fun setSyncUploadOverwriteServer(enabled: Boolean) =
+        set(uploadOverwrite, enabled, "Upload overwrite server")
+
+    fun setSyncDownloadOverwriteLocal(enabled: Boolean) =
+        set(downloadOverwrite, enabled, "Download overwrite local")
 
     fun setSyncInterval(minutes: Long) {
         prefs.edit { putLong(Constants.PREF_SYNC_INTERVAL_MINUTES, minutes) }
@@ -102,6 +143,7 @@ class SyncSettings(private val ctx: SettingsContext) {
 
     /** v1.9.0: Nach einem Restore mit App-Einstellungen alles aus den Prefs neu lesen. */
     fun reloadFromPrefs() {
+        _syncMode.value = readSyncMode()
         _syncInterval.value = readSyncInterval()
         _maxParallelConnections.value = readMaxParallelConnections()
         bools.forEach { it.reload() }
@@ -111,6 +153,8 @@ class SyncSettings(private val ctx: SettingsContext) {
         pref.set(enabled)
         Logger.d(TAG, "$label: $enabled")
     }
+
+    private fun readSyncMode() = SyncMode.fromPref(prefs.getString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue))
 
     private fun readSyncInterval() = prefs.getLong(Constants.PREF_SYNC_INTERVAL_MINUTES, Constants.DEFAULT_SYNC_INTERVAL_MINUTES)
 
@@ -122,3 +166,4 @@ class SyncSettings(private val ctx: SettingsContext) {
         const val TAG = "SyncSettings"
     }
 }
+// Version: V2.0-HeyNote

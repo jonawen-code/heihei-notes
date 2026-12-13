@@ -1,3 +1,4 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.utils
 
 object Constants {
@@ -46,6 +47,11 @@ object Constants {
     // 🔥 v1.3.0: Performance & Multi-Device Sync
     const val KEY_ALWAYS_CHECK_SERVER = "always_check_server"
     const val KEY_ALWAYS_DELETE_FROM_SERVER = "always_delete_from_server"
+
+    // 🆕 v1.1.0-heynote: 服务器同步模式与单向覆盖策略
+    const val KEY_SYNC_MODE = "sync_mode"
+    const val KEY_SYNC_UPLOAD_OVERWRITE_SERVER = "sync_upload_overwrite_server"
+    const val KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL = "sync_download_overwrite_local"
 
     // 🔥 v1.3.1: Debug & Logging
     const val KEY_FILE_LOGGING_ENABLED = "file_logging_enabled"
@@ -144,10 +150,9 @@ object Constants {
     const val KEY_AUTOSAVE_ENABLED = "autosave_enabled"
     const val DEFAULT_AUTOSAVE_ENABLED = true
 
-    // 🆕 v2.8.0: Default open mode for existing text notes
-    // 🔄 v2.12.0: Default auf true (Vorschau) — Beta-Feedback: Lesen ist der häufigere Einstieg
+    // v1.1.0-heynote: 升级为 WYSIWYG 所见即所得富文本编辑器，默认直接进入富文本编辑态
     const val KEY_DEFAULT_START_IN_PREVIEW_MODE = "default_start_in_preview_mode"
-    const val DEFAULT_START_IN_PREVIEW_MODE = true
+    const val DEFAULT_START_IN_PREVIEW_MODE = false
 
     // UI-Beta (#131): neues Design für Editor und Übersicht, Default in Debug/Beta an (siehe ThemePreferences)
     const val KEY_NEW_DESIGN = "new_design_beta"
@@ -338,3 +343,4 @@ object Constants {
 fun android.content.SharedPreferences.trashRetentionDays(): Int =
     getInt(Constants.KEY_TRASH_RETENTION_DAYS, Constants.DEFAULT_TRASH_RETENTION_DAYS)
         .coerceIn(Constants.MIN_TRASH_RETENTION_DAYS, Constants.MAX_TRASH_RETENTION_DAYS)
+// Version: 1.1.0-heynote

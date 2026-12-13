@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Version: 1.1.1-heynote -->
 <resources>
-    <!-- Adaptive Icon Background -->
-    <color name="ic_launcher_background">#f9e9c8</color>
+    <!-- Adaptive Icon Background: 黑笔记 HeyNote 极简深纯黑 -->
+    <color name="ic_launcher_background">#121212</color>
     
     <!-- Material 3 Light Theme Colors -->
     <color name="md_theme_light_primary">#6750A4</color>
@@ -69,3 +70,4 @@
     <color name="widget_preview_text">@color/md_theme_light_onSurface</color>
     <color name="widget_preview_text_secondary">@color/md_theme_light_onSurfaceVariant</color>
 </resources>
+<!-- Version: 1.1.1-heynote -->

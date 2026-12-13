@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import android.Manifest
@@ -7,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,7 +33,6 @@ import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SyncStatus
-import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.security.AppLockGate
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.SyncEvent
@@ -117,7 +119,7 @@ class ComposeMainActivity : FragmentActivity() {
     // v2.0.0: Theme state — initialized in onCreate, refreshed in onResume after returning from Settings
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var colorTheme by mutableStateOf(ColorTheme.DYNAMIC)
-    private var fontSizeScale by mutableStateOf(FontSizeScale.SYSTEM)
+    private var fontSizeScale by mutableStateOf(FontSizeScale.NORMAL)
 
     // 🆕 v1.10.0: Separate Job for banner auto-hide — survives collect re-emissions
     private var bannerAutoHideJob: kotlinx.coroutines.Job? = null
@@ -163,9 +165,8 @@ class ComposeMainActivity : FragmentActivity() {
         // Enable edge-to-edge display
         enableEdgeToEdge()
 
-        // Must run after enableEdgeToEdge(): it sets window bar colors last so the
-        // Recents secure-placeholder color isn't clobbered by edge-to-edge's own colors.
-        AppLock.applySecureFlag(this)
+        // 解除普通主页截图限制（仅在进入私密空间或打开私密笔记时由界面动态添加 FLAG_SECURE）
+        window.clearFlags(FLAG_SECURE)
 
         // Initialize Logger and enable file logging if configured
         Logger.init(this)
@@ -248,14 +249,13 @@ class ComposeMainActivity : FragmentActivity() {
                         viewModel = viewModel,
                         onOpenNote = { noteId -> openNoteEditor(noteId) },
                         onOpenSettings = { route -> openSettings(route) },
-                        onCreateNote = { noteType, folder -> createNote(noteType, folder) }
+                        onCreateNote = { noteType, folder, isPrivate -> createNote(noteType, folder, isPrivate) }
                     )
 
-                    // v1.8.0: Post-Update Changelog (shows once after update)
-                    UpdateChangelogSheet(
-                        onViewChangelog = { openSettings(SettingsRoute.Changelog.route) },
-                        onDismissed = { viewModel.onChangelogDismissed() } // 🆕 unlocks the section-reorder hint gate
-                    )
+                    // V2.0-HeyNote: 需求 13——彻底移除上游原作者首次启动的 v2.5 版本升级弹窗，直接放行内部提示门控
+                    LaunchedEffect(Unit) {
+                        viewModel.onChangelogDismissed()
+                    }
                 } // AppLockGate
             }
         }
@@ -272,11 +272,12 @@ class ComposeMainActivity : FragmentActivity() {
 
         Logger.d(TAG, "📱 ComposeMainActivity.onResume()")
 
-        // Re-sync FLAG_SECURE + Recents placeholder color: covers the case where the
-        // lock setting was toggled on a sibling activity (Settings) while this one was
-        // paused in the back stack — onCreate/onStop alone would miss that until the
-        // NEXT backgrounding, leaking real content in Recents in the meantime.
-        AppLock.applySecureFlag(this)
+        // 返回普通主页时确保解除截图限制；仍处于私密空间则维持保护
+        if (viewModel.inPrivateSpace.value) {
+            window.addFlags(FLAG_SECURE)
+        } else {
+            window.clearFlags(FLAG_SECURE)
+        }
 
         // v2.0.0: Refresh theme state when returning from Settings
         themeMode = ThemePreferences.getThemeMode(prefs)
@@ -343,7 +344,9 @@ class ComposeMainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        AppLock.applySecureFlag(this)
+        if (!viewModel.inPrivateSpace.value) {
+            window.clearFlags(FLAG_SECURE)
+        }
         // 🆕 v1.9.0 (F09): Refresh widgets when the user leaves the app.
         // cameFromEditor is true when navigating to the editor (in-app); the
         // editor already updates widgets on save — skip here to avoid double-update.
@@ -422,11 +425,12 @@ class ComposeMainActivity : FragmentActivity() {
         editorLauncher.launch(intent, options)
     }
 
-    private fun createNote(noteType: NoteType, folderName: String? = null) {
+    private fun createNote(noteType: NoteType, folderName: String? = null, isPrivate: Boolean = false) {
         cameFromEditor = true
         val intent = Intent(this, ComposeNoteEditorActivity::class.java)
         intent.putExtra(ComposeNoteEditorActivity.EXTRA_NOTE_TYPE, noteType.name)
         folderName?.let { intent.putExtra(ComposeNoteEditorActivity.EXTRA_FOLDER, it) } // 🆕 v2.7.0 (Folders)
+        if (isPrivate) intent.putExtra(ComposeNoteEditorActivity.EXTRA_IS_PRIVATE, true)
         val options = ActivityOptionsCompat.makeCustomAnimation(
             this,
             dev.dettmer.simplenotes.R.anim.editor_open_enter,
@@ -550,3 +554,4 @@ class ComposeMainActivity : FragmentActivity() {
         showBatteryOptDialog = true
     }
 }
+// Version: V2.0-HeyNote

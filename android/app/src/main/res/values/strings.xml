@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Version: V2.0-HeyNote -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ============================= -->
     <!-- APP IDENTITY                  -->
     <!-- ============================= -->
-    <string name="app_name">Simple Notes</string>
+    <string name="app_name">HeyNote</string>
     <!-- ============================= -->
     <!-- MAIN SCREEN                   -->
     <!-- ============================= -->
-    <string name="main_title">Simple Notes</string>
+    <string name="main_title">HeyNote</string>
     <string name="action_sync">Sync</string>
     <string name="action_settings">Settings</string>
     <string name="action_close_selection">Close selection</string>
@@ -395,7 +396,7 @@
     <string name="settings_import_subtitle">Import notes from files, server, or Google Keep</string>
     <string name="import_section_server">From WebDAV Server</string>
     <string name="import_section_local">From Device</string>
-    <string name="import_info_text">Import .md, .json, or .txt files as Simple Notes. Imported notes will be synced on next synchronization. Original files remain unchanged.</string>
+    <string name="import_info_text">Import .md, .json, or .txt files as HeyNote. Imported notes will be synced on next synchronization. Original files remain unchanged.</string>
     <string name="settings_import_from_server">Scan WebDAV Server</string>
     <string name="settings_import_from_file">Select Files from Device</string>
     <string name="import_dialog_scanning">Scanning…</string>
@@ -404,7 +405,7 @@
     <string name="import_no_files_found">No importable files found</string>
     <string name="import_dialog_complete">%1$d imported, %2$d skipped, %3$d failed</string>
     <string name="import_zero_notes_hint">No notes could be imported. The file may be corrupted or in an unsupported format.</string>
-    <string name="import_error_backup_file">This is a Simple Notes backup file. Restore it under Settings \u2192 Backup &amp; Restore \u2192 Restore from File.</string>
+    <string name="import_error_backup_file">This is a HeyNote backup file. Restore it under Settings \u2192 Backup &amp; Restore \u2192 Restore from File.</string>
     <string name="import_server_info">Scans your WebDAV server for importable note files in all subfolders. JSON files with matching note IDs will be synced directly.</string>
     <string name="import_local_info">Select .md, .json, or .txt files directly from your device storage.</string>
     <string name="import_conflict_label">Conflict strategy</string>
@@ -578,7 +579,7 @@
     <string name="debug_sync_debug_logging_subtitle">Records sync triggers and outcomes for diagnosing background sync issues.</string>
     <string name="debug_privacy_info">Privacy: Logs are stored locally on your device. The app never uploads them anywhere; sharing or sending one always goes through an app you pick. Logs contain sync activities for troubleshooting. You can delete or export them at any time. Exporting replaces your server address, user name, note titles and folder names with placeholders. Very short names (under three characters) and note IDs remain, check the file before you send it.</string>
     <string name="debug_send_to_developer">Send log to developer</string>
-    <string name="debug_logs_mail_subject">Simple Notes Sync %1$s (%2$d) %3$s: sync log</string>
+    <string name="debug_logs_mail_subject">HeyNote %1$s (%2$d) %3$s: sync log</string>
     <string name="debug_logs_mail_body">Device: %1$s\nAndroid: %2$s (API %3$d)\n\nWhat went wrong (optional):\n</string>
     <string name="debug_send_no_mail_app">No email app found. Use "Export logs" instead.</string>
     <string name="debug_log_actions_section">Log Actions</string>
@@ -680,8 +681,8 @@
     <!-- 🆕 v1.9.0 (F05): Custom App Title -->
     <string name="custom_app_title_section">App Title</string>
     <string name="custom_app_title_label">Custom title</string>
-    <string name="custom_app_title_placeholder">Simple Notes</string>
-    <string name="custom_app_title_info">Set a custom title for the main screen. Leave empty to use the default \"Simple Notes\" title. Maximum 30 characters.</string>
+    <string name="custom_app_title_placeholder">HeyNote</string>
+    <string name="custom_app_title_info">Set a custom title for the main screen. Leave empty to use the default \"HeyNote\" title. Maximum 30 characters.</string>
     <string name="custom_app_title_char_count">%1$d / %2$d</string>
     <!-- 🆕 v1.9.0: Autosave -->
     <string name="settings_subtitle_autosave_on">Auto-save</string>
@@ -828,20 +829,22 @@
     <!-- SETTINGS - ABOUT              -->
     <!-- ============================= -->
     <string name="about_settings_title">About this App</string>
-    <string name="about_app_name">Simple Notes Sync</string>
+    <string name="about_app_name">HeyNote</string>
+    <string name="about_app_description">A lightweight Markdown notebook for private multi-device deployment, supporting Synology WebDAV two-way sync, AES-256 encrypted Private Space, multi-label filtering, HD long-image sharing, and responsive cross-screen layouts.</string>
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="about_build_info">Build: %1$s · %2$s</string>
     <string name="about_beta_notice">Beta build. Diagnostic logging is on so you can send a sync log with a report. Settings → Debug &amp; Diagnostics to export or switch it off. Exported logs have your server address, user name and note titles replaced.</string>
     <string name="about_links_section">Links</string>
     <string name="about_app_section">App</string>
     <string name="about_github_title">GitHub Repository</string>
-    <string name="about_github_subtitle">Source code, issues &amp; documentation</string>
-    <string name="about_developer_title">Developer</string>
-    <string name="about_developer_subtitle">GitHub Profile: @inventory69</string>
+    <string name="about_github_subtitle">https://github.com/jonawen-code/heihei-notes</string>
+    <string name="about_developer_title">Maintainer / Developer</string>
+    <string name="about_developer_subtitle">jonawen-code (github.com/jonawen-code)</string>
     <string name="about_donate_title">Donate</string>
     <string name="about_donate_subtitle">Support development on Liberapay</string>
     <string name="about_license_title">License</string>
     <string name="about_license_subtitle">AGPL v3 License - Open Source</string>
+    <string name="about_upstream_attribution">Derived from the open-source project Simple Notes Sync (GNU AGPL v3.0). Upstream copyright and AGPL v3 license terms are preserved.</string>
     <!-- v1.8.0: Changelog Link in About -->
     <string name="about_changelog_title">Changelog</string>
     <string name="about_changelog_subtitle">Full version history</string>
@@ -923,10 +926,10 @@
     <string name="toast_file_logging_enabled">File logging enabled</string>
     <string name="toast_file_logging_disabled">File logging disabled</string>
     <string name="battery_optimization_dialog_title">Background Synchronization</string>
-    <string name="battery_optimization_dialog_full_message">For the app to sync reliably in the background, battery optimization must be disabled.\n\nPlease select \'Not optimized\' for Simple Notes.</string>
+    <string name="battery_optimization_dialog_full_message">For the app to sync reliably in the background, battery optimization must be disabled.\n\nPlease select \'Not optimized\' for HeyNote.</string>
     <string name="battery_optimization_open_settings">Open Settings</string>
     <string name="battery_optimization_later">Later</string>
-    <string name="battery_optimization_open_settings_failed">Please disable battery optimization for Simple Notes manually in system settings.</string>
+    <string name="battery_optimization_open_settings_failed">Please disable battery optimization for HeyNote manually in system settings.</string>
     <string name="content_description_back">Back</string>
     <string name="error_invalid_backup_file">Invalid backup file</string>
     <string name="error_backup_version_unsupported">Backup version not supported (v%1$d requires v%2$d+)</string>
@@ -1007,7 +1010,7 @@
     <string name="keep_import_snackbar_retry_action">Retry</string>
     <!-- 🆕 v2.5.0: Google Keep Import — full UI strings -->
     <string name="keep_import_section_title">Google Keep import</string>
-    <string name="keep_import_section_description">Import your Google Takeout export as simple-notes-sync notes.</string>
+    <string name="keep_import_section_description">Import your Google Takeout export as HeyNote.</string>
     <string name="keep_import_section_button_pick_zip">Choose ZIP…</string>
     <string name="keep_import_config_title">Import from Google Keep</string>
     <string name="keep_import_config_scanning">Analysing archive contents…</string>
@@ -1074,7 +1077,7 @@
     <!-- ============================= -->
     <!-- WIDGETS v1.8.0                -->
     <!-- ============================= -->
-    <string name="widget_name">Simple Notes</string>
+    <string name="widget_name">HeyNote</string>
     <string name="widget_description">Display a note or checklist on your home screen</string>
     <!-- v2.2.0: New Note Shortcut Widget -->
     <string name="new_note_widget_name">New Note</string>
@@ -1236,11 +1239,114 @@
     <string name="app_lock_info">When enabled, the app requires biometric authentication (fingerprint, face) or your device PIN / pattern as a fallback before content is shown.</string>
     <string name="app_lock_locked_title">App locked</string>
     <string name="app_lock_unlock">Unlock</string>
-    <string name="app_lock_prompt_title">Unlock Simple Notes</string>
+    <string name="app_lock_prompt_title">Unlock HeyNote</string>
     <string name="app_lock_prompt_subtitle">Confirm that it\'s you</string>
     <string name="app_lock_no_biometric_title">No lock screen set up</string>
     <string name="app_lock_no_biometric_message">Set up a fingerprint, face, or screen lock in your device settings to use app lock.</string>
     <string name="app_lock_open_settings">Open Settings</string>
+    <!-- Private Space (AES-256-GCM + Biometric Gate) -->
+    <string name="private_space_title">Private Space</string>
+    <string name="private_space_entry_cd">Open Private Space</string>
+    <string name="private_space_lock_and_exit_cd">Lock and exit Private Space</string>
+    <string name="private_space_prompt_title">Unlock Private Space</string>
+    <string name="private_space_prompt_subtitle">Authenticate to view encrypted private notes</string>
+    <string name="private_space_locked_title">Private Space Locked</string>
+    <string name="private_space_locked_subtitle">This note is protected with AES-256 encryption. Authenticate to decrypt and view.</string>
+    <string name="private_space_unlock_action">Unlock Now</string>
+    <string name="private_space_banner_unlocked">Private Space unlocked · AES-256 encrypted · Auto-locks in background</string>
+    <string name="private_space_empty_title">No private notes yet</string>
+    <string name="private_space_empty_message">Tap + to create an encrypted note, or move any note here from the editor menu.</string>
+    <string name="private_space_unavailable_title">Screen lock required</string>
+    <string name="private_space_unavailable_message">Set up a fingerprint, face unlock, or screen lock PIN in system settings before accessing Private Space.</string>
+    <string name="editor_move_to_private">Move to Private Space</string>
+    <string name="editor_remove_from_private">Remove from Private Space</string>
+    <string name="editor_private_badge">Private · Encrypted</string>
+    <string name="editor_moved_to_private">Encrypted and moved to Private Space</string>
+    <string name="editor_removed_from_private">Decrypted and moved out of Private Space</string>
+    <string name="editor_private_decrypt_failed">Unable to decrypt private content on this device (master key mismatch or corrupted ciphertext). Editing is disabled to protect your data.</string>
+    <string name="editor_private_remove_blocked">Cannot move out of Private Space while content cannot be decrypted.</string>
+    <string name="editor_private_prompt_remove_subtitle">Verify your identity to decrypt and move this note to regular notes</string>
+    <string name="editor_private_prompt_move_subtitle">Verify your identity to encrypt and move this note to Private Space</string>
+    <!-- Step 3: Multi-Label, Favorites & HD Long Image / Markdown Export -->
+    <string name="filter_favorites">Favorites</string>
+    <string name="action_toggle_favorite">Toggle favorite</string>
+    <string name="editor_favorite_added">Added to favorites</string>
+    <string name="editor_favorite_removed">Removed from favorites</string>
+    <string name="editor_add_label">Add tag</string>
+    <string name="editor_remove_label_cd">Remove tag %1$s</string>
+    <string name="editor_label_dialog_title">Manage Tags</string>
+    <string name="editor_label_input_hint">Enter a new tag</string>
+    <string name="editor_label_existing_section">Existing tags</string>
+    <string name="editor_label_add_action">Add</string>
+    <string name="share_as_markdown">Export Markdown (.md)</string>
+    <string name="share_as_long_image">Share as HD Long Image</string>
+    <string name="share_long_image_error">Failed to generate long image</string>
+    <string name="share_markdown_error">Failed to export Markdown file</string>
+    <string name="note_card_favorite_cd">Favorite</string>
+    <!-- Step 4: Font Scale & Tablet Dual-Pane -->
+    <string name="font_size_compact">Compact</string>
+    <string name="tablet_detail_empty_title">Select a note to read or edit</string>
+    <string name="tablet_detail_private_empty_title">Select a private note</string>
+    <string name="tablet_detail_empty_subtitle">Choose any note on the left, or create a new one here.</string>
+    <!-- v1.1.0-heynote: Sync Modes, WYSIWYG Highlight & TopBar Create Menu -->
+    <string name="sync_section_mode">Sync Mode &amp; Overwrite Policy</string>
+    <string name="sync_mode_two_way_title">Two-Way Sync</string>
+    <string name="sync_mode_two_way_desc">Incremental merge between local notes and WebDAV server (default).</string>
+    <string name="sync_mode_upload_only_title">Upload Only</string>
+    <string name="sync_mode_upload_only_desc">Push local notes and attachments to server only. Never pulls or deletes local notes.</string>
+    <string name="sync_mode_download_only_title">Download Only</string>
+    <string name="sync_mode_download_only_desc">Pull notes and attachments from server only. Never uploads or deletes remote files.</string>
+    <string name="sync_upload_overwrite_title">Overwrite same-name files on server</string>
+    <string name="sync_upload_overwrite_subtitle_off">Off: only upload new files that do not exist on server.</string>
+    <string name="sync_upload_overwrite_subtitle_on">On: force local notes to overwrite matching files on server.</string>
+    <string name="sync_download_overwrite_title">Overwrite local files (and prune extra local notes)</string>
+    <string name="sync_download_overwrite_subtitle_off">Off: only download new notes that do not exist locally.</string>
+    <string name="sync_download_overwrite_subtitle_on">On: force server version to overwrite local notes and remove extra local notes.</string>
+    <string name="md_toolbar_highlight">Highlight</string>
+    <string name="editor_embedded_images_title">Attached images (%1$d)</string>
+    <string name="top_bar_create_menu_cd">More create options</string>
+    <!-- V2.0-HeyNote: Silent Sync Feedback, Label Dropdown, Quick Bar, Batch Actions, Confirm Dialogs & Storage Stats -->
+    <plurals name="sync_cloud_updates_downloaded">
+        <item quantity="one">Synced %1$d cloud update</item>
+        <item quantity="other">Synced %1$d cloud updates</item>
+    </plurals>
+    <string name="label_filter_menu_cd">Filter by tag</string>
+    <string name="label_filter_short">Tags</string>
+    <string name="label_filter_unlabeled_short">Untagged</string>
+    <string name="label_filter_all_notes">All notes</string>
+    <string name="label_filter_unlabeled_notes">Untagged notes</string>
+    <string name="quickbar_sort">Sort</string>
+    <string name="quickbar_layout_grid">Grid</string>
+    <string name="quickbar_layout_list">List</string>
+    <string name="quickbar_preview_multiline">Multi-line</string>
+    <string name="quickbar_preview_compact">Compact</string>
+    <string name="quickbar_preview_title_only">Title only</string>
+    <string name="quickbar_todo">Tasks</string>
+    <string name="quickbar_favorites">Favorites</string>
+    <string name="quickbar_color">Color</string>
+    <string name="quickbar_more">More</string>
+    <string name="action_batch_label">Add tags</string>
+    <string name="action_batch_move_to_private">Move to Private Space</string>
+    <string name="batch_label_dialog_title">Batch tags (%1$d selected)</string>
+    <string name="batch_label_hint">Tap a tag to cycle: Add (+) / Remove (-) / Unchanged, or enter a new tag above.</string>
+    <string name="batch_labels_updated">Updated tags for %1$d notes</string>
+    <string name="batch_moved_to_private">Encrypted and moved %1$d notes to Private Space</string>
+    <string name="batch_private_prompt_subtitle">Authenticate to encrypt and move selected notes to Private Space</string>
+    <string name="editor_delete_confirm_title">Delete note</string>
+    <string name="editor_delete_confirm_message">Move this note to the trash?</string>
+    <string name="editor_unsaved_confirm_title">Save changes?</string>
+    <string name="editor_unsaved_confirm_message">You have edited this note. Save changes, discard changes, or continue editing?</string>
+    <string name="editor_unsaved_save">Save changes</string>
+    <string name="editor_unsaved_discard">Discard</string>
+    <string name="editor_unsaved_continue">Continue editing</string>
+    <string name="settings_storage_stats_title">Local Storage Statistics</string>
+    <string name="settings_storage_stats_loading">Calculating local notes and attachments…</string>
+    <string name="settings_storage_total_notes">Total notes</string>
+    <string name="settings_storage_notes_breakdown">Regular %1$d · Private %2$d</string>
+    <string name="settings_storage_notes_with_images">Notes with images</string>
+    <string name="settings_storage_image_count">Image attachments</string>
+    <string name="settings_storage_total_size">Total storage</string>
+    <string name="settings_storage_size_caption">Notes &amp; image attachments</string>
     <!-- Preview placeholder strings (not shown to users) -->
     <string name="notes_list_widget_preview_title_1">Shopping list</string>
     <string name="notes_list_widget_preview_content_1">• Milk\n• Bread\n• Eggs</string>
@@ -1249,3 +1355,4 @@
     <string name="notes_list_widget_preview_title_3">Ideas</string>
     <string name="notes_list_widget_preview_content_3">New feature concepts for next sprint</string>
 </resources>
+<!-- Version: V2.0-HeyNote -->

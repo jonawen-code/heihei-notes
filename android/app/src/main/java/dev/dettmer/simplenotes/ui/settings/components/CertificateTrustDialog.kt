@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.settings.components
 
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 /**
  * 🆕 v2.21.0: Zertifikat aus dem Verbindungstest zum Vertrauen anbieten. Der Fingerabdruck ist
@@ -31,7 +33,7 @@ fun CertificateTrustDialog(
     onCancel: () -> Unit
 ) {
     val cert = prompt.certificate
-    val dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
+    val dateFormat = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.cert_dialog_title)) },
@@ -88,3 +90,4 @@ private fun CertificateField(label: String, value: String, monospace: Boolean = 
         }
     }
 }
+// Version: V2.0-HeyNote

@@ -132,10 +132,13 @@ fun applyFilterAndSort(
     sortOption: SortOption,
     sortDirection: SortDirection
 ): List<Note> {
+    // 桌面小组件强制过滤私密笔记，防止锁屏或主屏信息泄露
+    val publicNotes = notes.filter { !it.isPrivate }
     val filtered = when (filter) {
-        NoteFilter.ALL -> notes
-        NoteFilter.TEXT_ONLY -> notes.filter { it.noteType == NoteType.TEXT }
-        NoteFilter.CHECKLIST_ONLY -> notes.filter { it.noteType == NoteType.CHECKLIST }
+        NoteFilter.ALL -> publicNotes
+        NoteFilter.TEXT_ONLY -> publicNotes.filter { it.noteType == NoteType.TEXT }
+        NoteFilter.CHECKLIST_ONLY -> publicNotes.filter { it.noteType == NoteType.CHECKLIST }
+        NoteFilter.FAVORITES_ONLY -> publicNotes.filter { it.isFavorite }
     }
 
     // SortOption.COLOR is skipped — no color palette reference in widget; falls back to UPDATED_AT.

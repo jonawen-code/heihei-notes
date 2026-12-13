@@ -1,3 +1,4 @@
+<!-- Version: V2.0-HeyNote -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.SimpleNotes" parent="Theme.Material3.DayNight.NoActionBar">
@@ -49,10 +50,12 @@
          static, PackageManager-cached resource that Android also uses as the Recents/task-switcher
          fallback for ComposeMainActivity when no snapshot is available (e.g. behind FLAG_SECURE) —
          runtime TaskDescription/statusBarColor calls in AppLock.applySecureFlag() cannot override it. -->
+    <!-- V2.0-HeyNote: 纯粹单色窗口启动页背景，移除颜色异常的默认启动图标图案 -->
     <style name="Theme.SimpleNotes.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/md_theme_light_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-        <item name="windowSplashScreenAnimationDuration">500</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_transparent_icon</item>
+        <item name="windowSplashScreenAnimationDuration">0</item>
         <item name="postSplashScreenTheme">@style/Theme.SimpleNotes</item>
     </style>
 </resources>
+<!-- Version: V2.0-HeyNote -->

@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import android.content.SharedPreferences
@@ -69,6 +70,25 @@ class MainDisplaySettings(
         _customAppTitle.value = readCustomAppTitle()
     }
 
+    /** V2.0-HeyNote: 首页快捷栏一键切换双列瀑布流（grid）与单列列表（list），立即生效并持久化。 */
+    fun toggleDisplayMode() {
+        val next = if (_displayMode.value == "grid") "list" else "grid"
+        prefs.edit { putString(Constants.KEY_DISPLAY_MODE, next) }
+        _displayMode.value = next
+    }
+
+    /** V2.0-HeyNote: 首页快捷栏循环切换摘要行数：多行摘要 (STANDARD) → 紧凑单行 (COMPACT) → 仅标题 (TITLE_ONLY)。 */
+    fun cycleNotePreviewLength(): NotePreviewLength {
+        val next = when (_notePreviewLength.value) {
+            NotePreviewLength.STANDARD, NotePreviewLength.LONG, NotePreviewLength.EXTRA_LONG -> NotePreviewLength.COMPACT
+            NotePreviewLength.COMPACT -> NotePreviewLength.TITLE_ONLY
+            NotePreviewLength.TITLE_ONLY -> NotePreviewLength.STANDARD
+        }
+        ThemePreferences.setNotePreviewLength(prefs, next)
+        _notePreviewLength.value = next
+        return next
+    }
+
     /** Tauscht die Positionen zweier Abschnitte. No-op bei unbekanntem oder fehlendem Schlüssel. */
     fun swapSections(sectionA: String, sectionB: String?) {
         if (sectionB == null || sectionA == sectionB) return
@@ -138,3 +158,4 @@ class MainDisplaySettings(
         val DEFAULT_SECTION_ORDER = listOf(SECTION_PINNED, SECTION_FOLDERS, SECTION_NOTES)
     }
 }
+// Version: V2.0-HeyNote

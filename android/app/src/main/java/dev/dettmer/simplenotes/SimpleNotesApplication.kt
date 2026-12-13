@@ -13,6 +13,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.size.Precision
 import dev.dettmer.simplenotes.security.AppLock
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.ConnectionManager
 import dev.dettmer.simplenotes.sync.NetworkMonitor
@@ -76,6 +77,7 @@ class SimpleNotesApplication : Application(), SingletonImageLoader.Factory {
         ComposeFoundationFlags.isSkipItemPlacementAnimationFixEnabled = false
 
         AppLock.init(this)
+        PrivateSpaceLock.init()
 
         // 🆕 v2.20.1: App im Hintergrund → Leerlauf-Verbindungen schließen (siehe ConnectionManager.sharedPool)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

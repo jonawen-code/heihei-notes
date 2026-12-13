@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.app.Application
@@ -134,6 +135,7 @@ class ActivityLogViewModel(application: Application) : AndroidViewModel(applicat
     }
 }
 
-/** Locale-formatiertes Datum für einen Tages-Header (z. B. "26. Juli 2026"). */
+/** V2.0-HeyNote: 全局日期格式统一为 yyyy.MM.dd */
 fun formatDayHeader(dayStartMs: Long): String =
-    DateFormat.getDateInstance(DateFormat.LONG, Locale.getDefault()).format(Date(dayStartMs))
+    SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(dayStartMs))
+// Version: V2.0-HeyNote

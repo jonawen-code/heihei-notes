@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.foundation.horizontalScroll
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.input.insert
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DataObject
@@ -34,7 +36,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -59,6 +63,7 @@ private const val FLOATING_ELEVATION = 6
 fun MarkdownToolbar(
     textFieldState: TextFieldState,
     modifier: Modifier = Modifier,
+    onBeforeAction: () -> Unit = {},
     onImageClick: () -> Unit = {},
     isAttachingImage: Boolean = false,
     floating: Boolean = false // UI-Beta (E6): abgerundeter Balken mit Schatten statt Leiste
@@ -86,58 +91,104 @@ fun MarkdownToolbar(
             ToolbarButton(
                 icon = Icons.Filled.FormatBold,
                 contentDescription = stringResource(R.string.md_toolbar_bold),
-                onClick = { toggleMarker(textFieldState, "**") }
+                onClick = {
+                    onBeforeAction()
+                    toggleMarker(textFieldState, "**")
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.FormatItalic,
                 contentDescription = stringResource(R.string.md_toolbar_italic),
-                onClick = { toggleMarker(textFieldState, "*") }
+                onClick = {
+                    onBeforeAction()
+                    toggleMarker(textFieldState, "*")
+                }
+            )
+            val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            ToolbarButton(
+                icon = Icons.Filled.BorderColor,
+                contentDescription = stringResource(R.string.md_toolbar_highlight),
+                tint = if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706),
+                onClick = {
+                    onBeforeAction()
+                    toggleMarker(textFieldState, "==")
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.FormatStrikethrough,
                 contentDescription = stringResource(R.string.md_toolbar_strikethrough),
-                onClick = { toggleMarker(textFieldState, "~~") }
+                onClick = {
+                    onBeforeAction()
+                    toggleMarker(textFieldState, "~~")
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.Title,
                 contentDescription = stringResource(R.string.md_toolbar_heading),
-                onClick = { insertHeading(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertHeading(textFieldState)
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.Code,
                 contentDescription = stringResource(R.string.md_toolbar_code),
-                onClick = { toggleMarker(textFieldState, "`") }
+                onClick = {
+                    onBeforeAction()
+                    toggleMarker(textFieldState, "`")
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.DataObject,
                 contentDescription = stringResource(R.string.md_toolbar_code_block),
-                onClick = { insertCodeBlock(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertCodeBlock(textFieldState)
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.InsertLink,
                 contentDescription = stringResource(R.string.md_toolbar_link),
-                onClick = { insertLink(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertLink(textFieldState)
+                }
             )
-            ImageToolbarButton(isAttachingImage, onImageClick)
+            ImageToolbarButton(isAttachingImage) {
+                onBeforeAction()
+                onImageClick()
+            }
             ToolbarButton(
                 icon = Icons.AutoMirrored.Filled.FormatListBulleted,
                 contentDescription = stringResource(R.string.md_toolbar_list),
-                onClick = { insertListItem(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertListItem(textFieldState)
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.Checklist,
                 contentDescription = stringResource(R.string.md_toolbar_checklist),
-                onClick = { insertChecklistItem(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertChecklistItem(textFieldState)
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.HorizontalRule,
                 contentDescription = stringResource(R.string.md_toolbar_rule),
-                onClick = { insertHorizontalRule(textFieldState) }
+                onClick = {
+                    onBeforeAction()
+                    insertHorizontalRule(textFieldState)
+                }
             )
             ToolbarButton(
                 icon = Icons.Filled.TableChart,
                 contentDescription = stringResource(R.string.md_toolbar_table),
-                onClick = { insertTable(textFieldState, tableHeader, tableCell) }
+                onClick = {
+                    onBeforeAction()
+                    insertTable(textFieldState, tableHeader, tableCell)
+                }
             )
         }
     }
@@ -161,11 +212,16 @@ private fun ImageToolbarButton(isAttaching: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolbarButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+private fun ToolbarButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
     IconButton(
         onClick = onClick,
         colors = IconButtonDefaults.iconButtonColors(
-            contentColor = MaterialTheme.colorScheme.onSurface
+            contentColor = tint
         )
     ) {
         Icon(
@@ -179,11 +235,23 @@ private fun ToolbarButton(icon: ImageVector, contentDescription: String, onClick
 /**
  * Wraps the current selection with [marker] (cursor between two markers if nothing is selected).
  * #179: already wrapped, a second tap removes the markers instead of stacking them.
+ * v1.1.0-heynote: 在 WYSIWYG 隐藏控制符模式下，同时识别“选中内容两端已包含控制符”的情形，实现一键添加/取消高亮或加粗。
  */
 internal fun toggleMarker(state: TextFieldState, marker: String) {
     state.edit {
         val sel = selection
         val text = toString()
+        val selectedText = if (!sel.collapsed) text.substring(sel.min, sel.max) else ""
+        if (!sel.collapsed &&
+            selectedText.length > marker.length * 2 &&
+            selectedText.startsWith(marker) &&
+            selectedText.endsWith(marker)
+        ) {
+            delete(sel.max - marker.length, sel.max)
+            delete(sel.min, sel.min + marker.length)
+            selection = TextRange(sel.min, sel.max - marker.length * 2)
+            return@edit
+        }
         // Läufe zählen statt vergleichen: in „**fett**“ ist das innere „*“ kein Kursiv. 3 = fett und kursiv.
         val before = text.take(sel.min).takeLastWhile { it == marker[0] }.length
         val after = text.drop(sel.max).takeWhile { it == marker[0] }.length
@@ -372,37 +440,49 @@ private fun insertCodeBlock(state: TextFieldState) {
 }
 
 /**
- * 🆕 v2.2.0: Inserts `- [ ] ` at the start of the current line for Markdown checklist syntax.
- * Toggles through states:
- * - No prefix → `- [ ] ` (unchecked checklist)
- * - `- [ ] ` → remove prefix (toggle off)
- * - `- [x] ` / `- [X] ` → remove prefix (toggle off)
- * - `- ` (list) → `- [ ] ` (convert list to checklist)
+ * V2.0-HeyNote: 局部待办切换——仅对当前光标行或选中范围内的所有行切换 `- [ ] ` 前缀，
+ * 支持图文与局部待办混排；若目标行均已是待办项则取消待办前缀恢复为普通行。
  */
+private val CHECKBOX_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+\[[ xX]\]\s?""")
+private val BULLET_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+""")
+
 private fun insertChecklistItem(state: TextFieldState) {
     state.edit {
         val text = toString()
-        val cursorPos = selection.min
-        val lineStart = text.lastIndexOf('\n', cursorPos - 1) + 1
+        val selStart = selection.min.coerceIn(0, text.length)
+        val selEnd = selection.max.coerceIn(selStart, text.length)
 
-        val checkboxCharIdx = 3 // offset of [ ]'s inner char within "- [ ] "
-        when {
-            text.startsWith("- [x] ", lineStart) || text.startsWith("- [X] ", lineStart) -> {
-                // Checked → unchecked (toggle state, keep prefix)
-                replace(lineStart + checkboxCharIdx, lineStart + checkboxCharIdx + 1, " ")
-            }
-            text.startsWith("- [ ] ", lineStart) -> {
-                // Unchecked → checked (toggle state, keep prefix)
-                replace(lineStart + checkboxCharIdx, lineStart + checkboxCharIdx + 1, "x")
-            }
-            text.startsWith("- ", lineStart) -> {
-                // Einfache Liste → zu Checklist konvertieren
-                insert(lineStart + "- ".length, "[ ] ")
-            }
-            else -> {
-                // Kein Prefix → Checklist einfügen
-                insert(lineStart, "- [ ] ")
+        val blockStart = text.lastIndexOf('\n', (selStart - 1).coerceAtLeast(0))
+            .let { if (it < 0 || selStart == 0) 0 else it + 1 }
+        val effectiveEndProbe = if (selEnd > selStart && selEnd > 0 && text[selEnd - 1] == '\n') {
+            selEnd - 1
+        } else {
+            selEnd
+        }
+        val blockEnd = text.indexOf('\n', effectiveEndProbe).let { if (it < 0) text.length else it }
+
+        val blockText = text.substring(blockStart, blockEnd)
+        val lines = blockText.split('\n')
+        val candidateLines = lines.filter { it.isNotBlank() }.ifEmpty { lines }
+        val allAlreadyTodo = candidateLines.all { CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(it) }
+
+        val transformed = lines.joinToString("\n") { line ->
+            when {
+                allAlreadyTodo -> CHECKBOX_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                lines.size > 1 && line.isBlank() -> line
+                CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(line) -> line
+                BULLET_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                    BULLET_LINE_PREFIX_REGEX.replaceFirst(line, "$1- [ ] ")
+                else -> {
+                    val indent = line.takeWhile { it == ' ' || it == '\t' }
+                    "$indent- [ ] ${line.drop(indent.length)}"
+                }
             }
         }
+
+        replace(blockStart, blockEnd, transformed)
+        val newEnd = blockStart + transformed.length
+        selection = if (selection.collapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
     }
 }
+// Version: V2.0-HeyNote

@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.content.ActivityNotFoundException
@@ -5,10 +6,19 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BugReport
@@ -21,15 +31,23 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.dettmer.simplenotes.BuildConfig
@@ -75,10 +93,13 @@ fun SettingsMainScreen(
     // 🆕 v1.12.0: Notification state for settings overview summary
     val notificationsEnabled by viewModel.sync.notificationsEnabled.collectAsState()
     val notificationsErrorsOnly by viewModel.sync.notificationsErrorsOnly.collectAsState()
+    // V2.0-HeyNote: 需求 15——本地存储实时统计状态
+    val storageStats by viewModel.storageStats.collectAsState()
 
-    // Check server status on first load
+    // Check server status & calculate local storage stats on load
     LaunchedEffect(Unit) {
         viewModel.connection.checkServerStatus()
+        viewModel.refreshStorageStats()
     }
 
     // Get current language for display (no remember - always fresh value after activity recreate)
@@ -101,6 +122,14 @@ fun SettingsMainScreen(
                 .padding(paddingValues),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
+            // V2.0-HeyNote: 需求 15——本地笔记存储统计面板
+            item {
+                LocalStorageStatsCard(
+                    stats = storageStats,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
             item { GroupHeader(stringResource(R.string.settings_group_app)) }
 
             // Language Settings
@@ -347,3 +376,150 @@ fun SettingsMainScreen(
         }
     }
 }
+
+/**
+ * V2.0-HeyNote: 需求 15——设置页本地笔记存储统计面板卡片。
+ * 实时展示：笔记总数（含普通笔记与私密空间笔记数）、含图片笔记数、图片附件总张数、总占用空间（XX.XX MB）。
+ */
+@Composable
+private fun LocalStorageStatsCard(
+    stats: SettingsViewModel.LocalStorageStats,
+    modifier: Modifier = Modifier
+) {
+    val valueStyle = MaterialTheme.typography.titleMedium.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.settings_storage_stats_title),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (stats.isLoading) {
+                Text(
+                    text = stringResource(R.string.settings_storage_stats_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StorageStatCell(
+                        label = stringResource(R.string.settings_storage_total_notes),
+                        value = stats.totalNotes.toString(),
+                        subtext = stringResource(
+                            R.string.settings_storage_notes_breakdown,
+                            stats.regularNotes,
+                            stats.privateNotes
+                        ),
+                        valueStyle = valueStyle,
+                        labelStyle = labelStyle,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StorageStatCell(
+                        label = stringResource(R.string.settings_storage_total_size),
+                        value = stats.totalSizeMbFormatted,
+                        subtext = stringResource(R.string.settings_storage_size_caption),
+                        valueStyle = valueStyle,
+                        labelStyle = labelStyle,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    StorageStatCell(
+                        label = stringResource(R.string.settings_storage_notes_with_images),
+                        value = stats.notesWithImages.toString(),
+                        subtext = null,
+                        valueStyle = valueStyle,
+                        labelStyle = labelStyle,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StorageStatCell(
+                        label = stringResource(R.string.settings_storage_image_count),
+                        value = stats.imageAttachmentCount.toString(),
+                        subtext = null,
+                        valueStyle = valueStyle,
+                        labelStyle = labelStyle,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageStatCell(
+    label: String,
+    value: String,
+    subtext: String?,
+    valueStyle: androidx.compose.ui.text.TextStyle,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = labelStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = valueStyle,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (!subtext.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtext,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = "tnum",
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+// Version: V2.0-HeyNote

@@ -5,11 +5,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +27,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -43,6 +49,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -166,6 +174,7 @@ fun NoteCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        NoteCardFavoriteMark(isFavorite = note.isFavorite, isDark = isDark)
                         NewDesignPinMark(isPinned = note.isPinned == true)
                         // 🆕 Discussion #110: ohne Vorschauzeilen hat das Sync-Icon keinen Text
                         // mehr zum Anhängen — es rückt neben den Titel statt zu verschwinden.
@@ -196,6 +205,8 @@ fun NoteCard(
                         hideChecked = hideCheckedInPreview
                     )
                 }
+
+                NoteCardLabelsRow(labels = note.labels, isDark = isDark)
 
                 NoteCardMeta(
                     note = note,
@@ -516,6 +527,10 @@ private fun NoteCardIconLeadingPreview(
             icon = if (hasRemainingLines) null else cornerSyncIcon,
             modifier = Modifier.weight(1f)
         )
+        NoteCardFavoriteMark(
+            isFavorite = note.isFavorite,
+            isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        )
         NewDesignPinMark(isPinned = isPinned)
     }
 
@@ -544,4 +559,83 @@ internal fun NewDesignPinMark(isPinned: Boolean) {
             .padding(start = 4.dp)
             .size(14.dp)
     )
+}
+
+/** Step 3: 星标收藏标记（高对比度琥珀金实心星，与置顶图钉图标明确区分）。 */
+@Composable
+internal fun NoteCardFavoriteMark(isFavorite: Boolean, isDark: Boolean) {
+    if (!isFavorite) return
+    Icon(
+        imageVector = Icons.Filled.Star,
+        contentDescription = stringResource(R.string.note_card_favorite_cd),
+        tint = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706),
+        modifier = Modifier
+            .padding(start = 4.dp)
+            .size(15.dp)
+    )
+}
+
+/** Step 3: 卡片内精简多标签展示（高对比度，最多展示 3 枚 + 溢出计数）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NoteCardLabelsRow(labels: List<String>?, isDark: Boolean) {
+    val clean = labels.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
+    if (clean.isEmpty()) return
+    val visible = clean.take(3)
+    val overflow = clean.size - visible.size
+    val chipBg = if (isDark) Color(0xFF1E293B) else Color(0xFF141C24)
+    val chipFg = Color.White
+    val chipBorder = if (isDark) Color(0xFF475569) else Color(0xFF141C24)
+    val textStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Medium,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        visible.forEach { tag ->
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = chipBg,
+                contentColor = chipFg,
+                border = BorderStroke(0.8.dp, chipBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "#$tag",
+                        style = textStyle,
+                        color = chipFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (overflow > 0) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = chipBg,
+                contentColor = chipFg,
+                border = BorderStroke(0.8.dp, chipBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "+$overflow",
+                        style = textStyle,
+                        color = chipFg,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
 }

@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.sync
 
 /**
@@ -10,6 +11,8 @@ package dev.dettmer.simplenotes.sync
 data class SyncResult(
     val isSuccess: Boolean,
     val syncedCount: Int = 0,
+    // V2.0-HeyNote: 实际从云端拉取/更新到本地的笔记数量（用于 onResume 静默同步轻量反馈）
+    val downloadedCount: Int = 0,
     val conflictCount: Int = 0,
     val deletedOnServerCount: Int = 0, // 🆕 v1.8.0
     val purgedFromServerCount: Int = 0, // 🆕 v2.9.x (Trash): via „Papierkorb leeren" ausgelöste Server-Löschungen
@@ -41,3 +44,4 @@ data class SyncResult(
     /** 🆕 v2.19.0: Warn-Banner statt Erfolgs-Stil — Notizen synchron, aber etwas braucht Aufmerksamkeit. */
     val isWarning: Boolean get() = hasConflicts || hasExportProblems || uploadFailedCount > 0
 }
+// Version: V2.0-HeyNote

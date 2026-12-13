@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.markdown
 
 import android.content.ClipData
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
@@ -551,6 +553,22 @@ private fun ImagePlaceholder(altText: String, modifier: Modifier = Modifier) {
     }
 }
 
+// 荧光笔高亮配色（浅色模式明黄底+深炭字，深色模式暖琥珀底+亮白字，高对比度防刺眼）
+internal val HighlightBackgroundLight = Color(0xFFFFF176)
+internal val HighlightContentLight = Color(0xFF111827)
+internal val HighlightBackgroundDark = Color(0xFF785600)
+internal val HighlightContentDark = Color(0xFFFFFBEB)
+
+@Composable
+internal fun rememberHighlightColors(): Pair<Color, Color> {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return if (isDark) {
+        HighlightBackgroundDark to HighlightContentDark
+    } else {
+        HighlightBackgroundLight to HighlightContentLight
+    }
+}
+
 /**
  * Parses inline Markdown formatting into a Compose [AnnotatedString].
  *
@@ -558,6 +576,7 @@ private fun ImagePlaceholder(altText: String, modifier: Modifier = Modifier) {
  * - `**bold**` → Bold
  * - `*italic*` or `_italic_` → Italic
  * - `~~strikethrough~~` → Strikethrough
+ * - `==highlight==` → Fluorescent highlighter background (light/dark adaptive)
  * - `` `inline code` `` → Monospace with surface variant background
  * - `[text](url)` → Clickable link
  *
@@ -568,21 +587,31 @@ fun parseInlineFormatting(text: String): AnnotatedString {
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
-    return parseInlineFormattingWithColors(text, linkColor, codeBackground, codeColor)
+    val (highlightBackground, highlightColor) = rememberHighlightColors()
+    return parseInlineFormattingWithColors(
+        text = text,
+        linkColor = linkColor,
+        codeBackground = codeBackground,
+        codeColor = codeColor,
+        highlightBackground = highlightBackground,
+        highlightColor = highlightColor
+    )
 }
 
 internal fun parseInlineFormattingWithColors(
     text: String,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    highlightBackground: Color = HighlightBackgroundLight,
+    highlightColor: Color = HighlightContentLight
 ): AnnotatedString = buildAnnotatedString {
     var pos = 0
     for (match in INLINE_COMBINED_REGEX.findAll(text)) {
         if (match.range.first > pos) {
             append(text.substring(pos, match.range.first))
         }
-        appendFormattedMatch(match, linkColor, codeBackground, codeColor)
+        appendFormattedMatch(match, linkColor, codeBackground, codeColor, highlightBackground, highlightColor)
         pos = match.range.last + 1
     }
     if (pos < text.length) append(text.substring(pos))
@@ -598,7 +627,9 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
     match: MatchResult,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    highlightBackground: Color = HighlightBackgroundLight,
+    highlightColor: Color = HighlightContentLight
 ) {
     when {
         match.groups[INLINE_GROUP_BOLD_ITALIC_ASTERISK] != null -> {
@@ -614,7 +645,23 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
         }
 
         match.groups[INLINE_GROUP_BOLD_ASTERISK] != null -> {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(match.groupValues[INLINE_GROUP_BOLD_ASTERISK]) }
+            val inner = match.groupValues[INLINE_GROUP_BOLD_ASTERISK]
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                if (inner.contains("==")) {
+                    append(
+                        parseInlineFormattingWithColors(
+                            inner,
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            highlightBackground,
+                            highlightColor
+                        )
+                    )
+                } else {
+                    append(inner)
+                }
+            }
         }
 
         match.groups[INLINE_GROUP_BOLD_UNDERSCORE] != null -> {
@@ -666,6 +713,31 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
             // 🖼-Präfix wie beim Block-Bild/InlineTextContent-Fallback — sonst verschwindet ein
             // Inline-Bild ohne Alt-Text hier spurlos (leerer String statt sichtbarem Platzhalter).
             append("🖼 ${parseImageAlt(match.groupValues[INLINE_GROUP_IMAGE_ALT]).cleanAlt}".trim())
+        }
+
+        match.groups[INLINE_GROUP_HIGHLIGHT] != null -> {
+            val inner = match.groupValues[INLINE_GROUP_HIGHLIGHT]
+            withStyle(
+                SpanStyle(
+                    background = highlightBackground,
+                    color = highlightColor
+                )
+            ) {
+                if (inner.contains("**") || inner.contains("__") || inner.contains("*")) {
+                    append(
+                        parseInlineFormattingWithColors(
+                            inner,
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            highlightBackground,
+                            highlightColor
+                        )
+                    )
+                } else {
+                    append(inner)
+                }
+            }
         }
 
         else -> {
@@ -735,6 +807,7 @@ private fun ParagraphBlock(
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val (highlightBackground, highlightColor) = rememberHighlightColors()
 
     // Ein remember(text) statt remember(assetName) pro Bild: vermeidet das Compose-Footgun von
     // remember()-Aufrufen in variabel langen Schleifen, bleibt aber genauso "billig" (Bounds-only).
@@ -745,12 +818,23 @@ private fun ParagraphBlock(
         }
     }
 
-    val (annotated, inlineContent) = remember(context, text, linkColor, codeBackground, codeColor, aspects) {
+    val (annotated, inlineContent) = remember(
+        context,
+        text,
+        linkColor,
+        codeBackground,
+        codeColor,
+        highlightBackground,
+        highlightColor,
+        aspects
+    ) {
         buildParagraphInlineContent(
             text,
             linkColor,
             codeBackground,
             codeColor,
+            highlightBackground,
+            highlightColor,
             context,
             aspects,
             startOrdinal,
@@ -773,6 +857,8 @@ private fun buildParagraphInlineContent(
     linkColor: Color,
     codeBackground: Color,
     codeColor: Color,
+    highlightBackground: Color,
+    highlightColor: Color,
     context: Context,
     aspects: Map<String, Float?>,
     startOrdinal: Int,
@@ -844,7 +930,7 @@ private fun buildParagraphInlineContent(
                     append("🖼 $cleanAlt".trim())
                 }
             } else {
-                appendFormattedMatch(match, linkColor, codeBackground, codeColor)
+                appendFormattedMatch(match, linkColor, codeBackground, codeColor, highlightBackground, highlightColor)
             }
             pos = match.range.last + 1
         }
@@ -857,7 +943,9 @@ internal fun buildMarkdownCardPreview(
     blocks: List<MarkdownBlock>,
     linkColor: Color,
     codeBackground: Color,
-    codeColor: Color
+    codeColor: Color,
+    highlightBackground: Color = HighlightBackgroundLight,
+    highlightColor: Color = HighlightContentLight
 ): AnnotatedString = buildAnnotatedString {
     // 🆕 v2.16.0 (Issue #140): Leerzeilen fliegen aus der Kartenvorschau — die zeigt ohnehin
     // nur 3–4 Zeilen, eine davon an eine gewollte Lücke zu verlieren hilft niemandem.
@@ -867,11 +955,32 @@ internal fun buildMarkdownCardPreview(
         append(separators[i])
         when (block) {
             is MarkdownBlock.Heading -> {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(block.text) }
+                // V2.0-HeyNote: 首页列表卡片中标题行同样解析 **加粗** 与 ==高亮==，不显示原始星号或等号
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(
+                        parseInlineFormattingWithColors(
+                            block.text,
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            highlightBackground,
+                            highlightColor
+                        )
+                    )
+                }
             }
 
             is MarkdownBlock.Paragraph -> {
-                append(parseInlineFormattingWithColors(block.text, linkColor, codeBackground, codeColor))
+                append(
+                    parseInlineFormattingWithColors(
+                        block.text,
+                        linkColor,
+                        codeBackground,
+                        codeColor,
+                        highlightBackground,
+                        highlightColor
+                    )
+                )
             }
 
             is MarkdownBlock.TaskList -> {
@@ -879,7 +988,14 @@ internal fun buildMarkdownCardPreview(
                     if (j > 0) append("\n")
                     append(PREVIEW_INDENT.repeat(item.level))
                     append(if (item.isChecked) "☑ " else "☐ ")
-                    val itemText = parseInlineFormattingWithColors(item.text, linkColor, codeBackground, codeColor)
+                    val itemText = parseInlineFormattingWithColors(
+                        item.text,
+                        linkColor,
+                        codeBackground,
+                        codeColor,
+                        highlightBackground,
+                        highlightColor
+                    )
                     if (item.isChecked) {
                         withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(itemText) }
                     } else {
@@ -892,7 +1008,16 @@ internal fun buildMarkdownCardPreview(
                 block.items.forEachIndexed { j, itemText ->
                     if (j > 0) append("\n")
                     append("  •  ")
-                    append(parseInlineFormattingWithColors(itemText, linkColor, codeBackground, codeColor))
+                    append(
+                        parseInlineFormattingWithColors(
+                            itemText,
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            highlightBackground,
+                            highlightColor
+                        )
+                    )
                 }
             }
 
@@ -912,7 +1037,16 @@ internal fun buildMarkdownCardPreview(
             // nicht — jede Zeile wird zu ` · `-Klartext, die Trennzeile entfällt.
             is MarkdownBlock.Table -> {
                 val text = MarkdownEngine.plainLines(block).joinToString("\n")
-                append(parseInlineFormattingWithColors(text, linkColor, codeBackground, codeColor))
+                append(
+                    parseInlineFormattingWithColors(
+                        text,
+                        linkColor,
+                        codeBackground,
+                        codeColor,
+                        highlightBackground,
+                        highlightColor
+                    )
+                )
             }
 
             MarkdownBlock.HorizontalRule -> Unit
@@ -936,10 +1070,11 @@ internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val (highlightBackground, highlightColor) = rememberHighlightColors()
     val truncated = content.truncate(NOTE_PREVIEW_CHAR_LIMIT)
-    return remember(truncated, linkColor, codeBackground, codeColor) {
+    return remember(truncated, linkColor, codeBackground, codeColor, highlightBackground, highlightColor) {
         val blocks = MarkdownEngine.parse(truncated)
-        buildMarkdownCardPreview(blocks, linkColor, codeBackground, codeColor)
+        buildMarkdownCardPreview(blocks, linkColor, codeBackground, codeColor, highlightBackground, highlightColor)
     }
 }
 
@@ -966,6 +1101,7 @@ internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
  * 10 = link URL
  * 11 = image alt (raw, mit Tokens) (![…](.assets/…))
  * 12 = image asset name
+ * 13 = highlight content        (==…==)
  *
  * Die Bild-Alternative steht bewusst am Ende: an der Position eines `!` scheitern alle
  * vorherigen Alternativen (auch die Link-Alternative — die beginnt mit `[`, nicht `!`), sodass
@@ -976,7 +1112,8 @@ internal val INLINE_COMBINED_REGEX = Regex(
     """\*\*\*(.+?)\*\*\*|___(.+?)___|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|""" +
         """\*(.+?)\*|(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])|""" +
         """`([^`]+)`|https?://[^\s<>"')\]!]+|\[([^\]]+)\]\(([^)]+)\)|""" +
-        """!\[([^\]]*)]\(\.assets/([A-Za-z0-9][A-Za-z0-9._-]*)\)"""
+        """!\[([^\]]*)]\(\.assets/([A-Za-z0-9][A-Za-z0-9._-]*)\)|""" +
+        """(?<!=)==(?!=)((?:[^\n=]|=(?!=))+?)=="""
 )
 
 internal const val INLINE_GROUP_BOLD_ITALIC_ASTERISK = 1
@@ -991,6 +1128,7 @@ internal const val INLINE_GROUP_LINK_TEXT = 9
 internal const val INLINE_GROUP_LINK_URL = 10
 internal const val INLINE_GROUP_IMAGE_ALT = 11
 internal const val INLINE_GROUP_IMAGE_ASSET = 12
+internal const val INLINE_GROUP_HIGHLIGHT = 13
 
 /**
  * Strips inline Markdown delimiters from [text], returning plain readable text.
@@ -1012,6 +1150,7 @@ internal fun stripInlineFormatting(text: String): String =
             match.groups[INLINE_GROUP_LINK_TEXT] != null -> match.groupValues[INLINE_GROUP_LINK_TEXT]
             match.groups[INLINE_GROUP_IMAGE_ASSET] != null ->
                 parseImageAlt(match.groupValues[INLINE_GROUP_IMAGE_ALT]).cleanAlt
+            match.groups[INLINE_GROUP_HIGHLIGHT] != null -> match.groupValues[INLINE_GROUP_HIGHLIGHT]
             else -> match.value // bare URL — keep as-is
         }
     }
@@ -1067,6 +1206,9 @@ internal fun markdownInlineToHtml(text: String): String = buildString {
                 append("🖼 $cleanAlt".trim().escapeHtml())
             }
 
+            match.groups[INLINE_GROUP_HIGHLIGHT] != null ->
+                append("<mark>${match.groupValues[INLINE_GROUP_HIGHLIGHT].escapeHtml()}</mark>")
+
             else -> append(match.value.escapeHtml()) // bare URL — keep as plain text
         }
         pos = match.range.last + 1
@@ -1106,3 +1248,4 @@ data class TapAnchor(
         }
     }
 }
+// Version: V2.0-HeyNote

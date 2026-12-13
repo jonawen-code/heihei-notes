@@ -1,3 +1,4 @@
+// Version: 1.0.0-heihei
 package dev.dettmer.simplenotes.ui.editor
 
 import android.content.ActivityNotFoundException
@@ -9,6 +10,7 @@ import android.os.SystemClock
 import android.provider.CalendarContract
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -53,8 +57,10 @@ import com.google.android.material.color.DynamicColors
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
-import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.security.AppLockGate
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
+import dev.dettmer.simplenotes.security.PrivateSpaceLockOverlay
+import dev.dettmer.simplenotes.security.showPrivateSpacePrompt
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.ui.main.ComposeMainActivity
 import dev.dettmer.simplenotes.ui.theme.ColorTheme
@@ -64,8 +70,10 @@ import dev.dettmer.simplenotes.ui.theme.ThemeMode
 import dev.dettmer.simplenotes.ui.theme.ThemePreferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
+import dev.dettmer.simplenotes.utils.LongImageExporter
 import dev.dettmer.simplenotes.utils.NoteShareHelper
 import dev.dettmer.simplenotes.utils.PdfExporter
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +94,7 @@ class ComposeNoteEditorActivity : FragmentActivity() {
         const val EXTRA_NOTE_ID = "extra_note_id"
         const val EXTRA_NOTE_TYPE = "extra_note_type"
         const val EXTRA_FOLDER = "extra_folder"
+        const val EXTRA_IS_PRIVATE = "extra_is_private"
 
         // Issue #117: Markiert, dass der Editor aus einem Widget-Tap gestartet wurde —
         // steuert die Back-Pfade (Up zur Notizliste statt in den bestehenden Task).
@@ -128,6 +137,7 @@ class ComposeNoteEditorActivity : FragmentActivity() {
                 handle[NoteEditorViewModel.ARG_NOTE_TYPE] =
                     intent.getStringExtra(EXTRA_NOTE_TYPE) ?: NoteType.TEXT.name
                 handle[NoteEditorViewModel.ARG_FOLDER] = intent.getStringExtra(EXTRA_FOLDER)
+                handle[NoteEditorViewModel.ARG_IS_PRIVATE] = intent.getBooleanExtra(EXTRA_IS_PRIVATE, false)
 
                 // 🆕 v2.2.0: Share Intent — Text aus anderen Apps empfangen
                 if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
@@ -155,7 +165,7 @@ class ComposeNoteEditorActivity : FragmentActivity() {
     private val editorPrefs by lazy { getSharedPreferences(Constants.PREFS_NAME, MODE_PRIVATE) }
     private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var colorTheme by mutableStateOf(ColorTheme.DYNAMIC)
-    private var fontSizeScale by mutableStateOf(FontSizeScale.SYSTEM)
+    private var fontSizeScale by mutableStateOf(FontSizeScale.NORMAL)
 
     // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
     @Suppress("LongMethod")
@@ -175,9 +185,12 @@ class ComposeNoteEditorActivity : FragmentActivity() {
 
         enableEdgeToEdge()
 
-        // Must run after enableEdgeToEdge(): it sets window bar colors last so the
-        // Recents secure-placeholder color isn't clobbered by edge-to-edge's own colors.
-        AppLock.applySecureFlag(this)
+        // 仅打开私密笔记时动态添加 FLAG_SECURE；普通笔记立即 clearFlags 解除截图限制
+        if (intent.getBooleanExtra(EXTRA_IS_PRIVATE, false)) {
+            window.addFlags(FLAG_SECURE)
+        } else {
+            window.clearFlags(FLAG_SECURE)
+        }
 
         // v2.0.0: Register both OPEN and CLOSE transitions for consistent animation on all back paths
         // (arrow button + swipe gesture). Editor öffnet nach vorn (Zoom), die Übersicht darunter steht still.
@@ -253,12 +266,38 @@ class ComposeNoteEditorActivity : FragmentActivity() {
                             )
                         }
                         else -> {
-                            NoteEditorScreen(
-                                viewModel = viewModel,
-                                onNavigateBack = {
-                                    if (fromWidget) navigateUpToNotesList() else finishWithTransition()
+                            val editorUiState by viewModel.uiState.collectAsState()
+                            val privateUnlocked by PrivateSpaceLock.isUnlocked.collectAsState()
+                            LaunchedEffect(editorUiState.isPrivate) {
+                                if (editorUiState.isPrivate) {
+                                    window.addFlags(FLAG_SECURE)
+                                } else {
+                                    window.clearFlags(FLAG_SECURE)
                                 }
-                            )
+                            }
+                            if (editorUiState.isPrivate && !privateUnlocked) {
+                                PrivateSpaceLockOverlay(
+                                    onUnlockClick = {
+                                        showPrivateSpacePrompt(
+                                            activity = this@ComposeNoteEditorActivity,
+                                            onSuccess = {
+                                                PrivateSpaceLock.unlock()
+                                                viewModel.onPrivateSpaceUnlocked()
+                                            }
+                                        )
+                                    },
+                                    onBackClick = {
+                                        if (fromWidget) navigateUpToNotesList() else finishWithTransition()
+                                    }
+                                )
+                            } else {
+                                NoteEditorScreen(
+                                    viewModel = viewModel,
+                                    onNavigateBack = {
+                                        if (fromWidget) navigateUpToNotesList() else finishWithTransition()
+                                    }
+                                )
+                            }
                         }
                     }
                 } // AppLockGate
@@ -291,8 +330,16 @@ class ComposeNoteEditorActivity : FragmentActivity() {
      */
     override fun onResume() {
         super.onResume()
-        // Re-sync FLAG_SECURE + Recents placeholder color (see ComposeMainActivity.onResume).
-        AppLock.applySecureFlag(this)
+        val isPrivateNote = if (isShareTypeChosen) {
+            viewModel.uiState.value.isPrivate
+        } else {
+            intent.getBooleanExtra(EXTRA_IS_PRIVATE, false)
+        }
+        if (isPrivateNote) {
+            window.addFlags(FLAG_SECURE)
+        } else {
+            window.clearFlags(FLAG_SECURE)
+        }
         // v2.0.0: Refresh theme in case user returned from Settings
         themeMode = ThemePreferences.getThemeMode(editorPrefs)
         colorTheme = ThemePreferences.getColorTheme(editorPrefs)
@@ -305,7 +352,15 @@ class ComposeNoteEditorActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        AppLock.applySecureFlag(this)
+        val isPrivateNote = isShareTypeChosen && viewModel.uiState.value.isPrivate
+        if (!isPrivateNote) {
+            window.clearFlags(FLAG_SECURE)
+        }
+    }
+
+    override fun onDestroy() {
+        window.clearFlags(FLAG_SECURE)
+        super.onDestroy()
     }
 
     // v2.0.0: Save unsaved changes when activity pauses (Back gesture, Home, task switch).
@@ -332,6 +387,8 @@ class ComposeNoteEditorActivity : FragmentActivity() {
                 when (event) {
                     is NoteEditorEvent.OpenCalendar -> handleCalendarExport(event)
                     is NoteEditorEvent.ShareAsText -> handleShareAsText(event)
+                    is NoteEditorEvent.ShareAsMarkdown -> handleShareAsMarkdown(event)
+                    is NoteEditorEvent.ShareAsLongImage -> handleShareAsLongImage(event)
                     is NoteEditorEvent.ShareAsPdf -> handleShareAsPdf(event)
                     is NoteEditorEvent.NoteDeleteRequested -> {
                         val resultIntent = Intent().apply {
@@ -531,6 +588,95 @@ class ComposeNoteEditorActivity : FragmentActivity() {
             viewModel.emitSnackbar(getString(R.string.share_error))
         }
     }
+
+    /**
+     * Step 3: 导出 Markdown (.md) 源码文件至缓存目录，通过 FileProvider 调起系统分享。
+     */
+    private fun handleShareAsMarkdown(event: NoteEditorEvent.ShareAsMarkdown) {
+        lifecycleScope.launch {
+            val mdFile = withContext(Dispatchers.IO) {
+                try {
+                    val outDir = File(cacheDir, "shared_markdown").apply { mkdirs() }
+                    outDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(10)?.forEach { it.delete() }
+                    val safeName = event.title
+                        .replace(Regex("[<>:\"/\\\\|?*\\s]+"), "_")
+                        .trim('_')
+                        .take(48)
+                        .ifBlank { "note" }
+                    File(outDir, "$safeName.md").apply { writeText(event.markdown, Charsets.UTF_8) }
+                } catch (e: Exception) {
+                    Logger.e(TAG, "Failed to write markdown export file", e)
+                    null
+                }
+            }
+            if (mdFile == null || !mdFile.exists()) {
+                viewModel.emitSnackbar(getString(R.string.share_markdown_error))
+                return@launch
+            }
+            val uri = FileProvider.getUriForFile(
+                this@ComposeNoteEditorActivity,
+                "${applicationInfo.packageName}.fileprovider",
+                mdFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/markdown"
+                putExtra(Intent.EXTRA_SUBJECT, event.title)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, event.title, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                startActivity(Intent.createChooser(shareIntent, getString(R.string.share_chooser_title)))
+            } catch (e: ActivityNotFoundException) {
+                Logger.w(TAG, "No Markdown share target found: ${e.message}")
+                viewModel.emitSnackbar(getString(R.string.share_error))
+            }
+        }
+    }
+
+    /**
+     * Step 3: 离屏渲染高清长图（1080px 宽，左右安全留白 64px）并通过 FileProvider 调起系统图片分享。
+     */
+    private fun handleShareAsLongImage(event: NoteEditorEvent.ShareAsLongImage) {
+        val state = viewModel.uiState.value
+        val checklistItems = viewModel.checklistItems.value
+        val editedAt = viewModel.lastEditedAt.value ?: System.currentTimeMillis()
+        lifecycleScope.launch {
+            val imageFile = withContext(Dispatchers.IO) {
+                LongImageExporter.generateLongImage(
+                    context = this@ComposeNoteEditorActivity,
+                    title = state.title.trim().ifBlank { event.title },
+                    timestampMs = editedAt,
+                    labels = state.labels,
+                    noteType = state.noteType,
+                    textContent = state.content,
+                    checklistItems = checklistItems
+                )
+            }
+            if (imageFile == null || !imageFile.exists()) {
+                viewModel.emitSnackbar(getString(R.string.share_long_image_error))
+                return@launch
+            }
+            val uri = FileProvider.getUriForFile(
+                this@ComposeNoteEditorActivity,
+                "${applicationInfo.packageName}.fileprovider",
+                imageFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_SUBJECT, event.title)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, event.title, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                startActivity(Intent.createChooser(shareIntent, getString(R.string.share_chooser_title)))
+            } catch (e: ActivityNotFoundException) {
+                Logger.w(TAG, "No image share target found: ${e.message}")
+                viewModel.emitSnackbar(getString(R.string.share_error))
+            }
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -656,3 +802,4 @@ private fun ShareNotePickerCard(note: Note, onClick: () -> Unit) {
         }
     }
 }
+// Version: 1.0.0-heihei

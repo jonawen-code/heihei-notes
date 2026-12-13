@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -7,6 +8,7 @@ import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.models.holdsLocalEdit
+import dev.dettmer.simplenotes.security.PrivateNoteCipher
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
@@ -76,7 +78,14 @@ internal class MarkdownSyncManager(
      * 🔧 v1.9.0 (Opt 1): markdownDirExists-Parameter eliminiert redundanten exists()-Call
      * 🔧 v1.9.0 (Opt 6): MD-Content-Hash-Cache für Skip bei unverändertem Inhalt
      */
-    fun exportSingle(webdav: WebDavClient, serverUrl: String, note: Note, markdownDirExists: Boolean = true) {
+    fun exportSingle(
+        webdav: WebDavClient,
+        serverUrl: String,
+        note: Note,
+        markdownDirExists: Boolean = true,
+        forceExport: Boolean = false,
+        skipIfExistsOnServer: Boolean = false
+    ) {
         // 🆕 v2.7.0 (Folders): Basis-md-Ordner sicherstellen, danach ggf. das Subdir der Notiz.
         val mdRootUrl = urlBuilder.getMarkdownUrl(serverUrl)
         if (!markdownDirExists) {
@@ -99,7 +108,9 @@ internal class MarkdownSyncManager(
         val noteUrlByTitle = "${mdUrl.trimEnd('/')}/$baseFilename.md"
 
         // 🆕 v1.9.0 (Opt 6): MD-Content-Hash berechnen und mit Cache vergleichen
-        val mdContentStr = rewriteAssetLinksForMdMirror(note.toMarkdown(), note.folderName)
+        // 私密笔记写入 .md 镜像前强制确保正文已加密（ENC_V1:），严禁明文同步至 NAS
+        val noteToExport = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
+        val mdContentStr = rewriteAssetLinksForMdMirror(noteToExport.toMarkdown(), noteToExport.folderName)
         val mdContentBytes = mdContentStr.toByteArray()
         val mdHash = MessageDigest.getInstance("SHA-256")
             .digest(mdContentBytes)
@@ -107,12 +118,23 @@ internal class MarkdownSyncManager(
         val cachedMdHash = prefs.getString("content_hash_md_${note.id}", null)
         val cachedMdETag = eTagCache.getMdETag(note.id)
 
-        if (mdHash == cachedMdHash && cachedMdETag != null) {
+        if (!forceExport && mdHash == cachedMdHash && cachedMdETag != null) {
             Logger.d(TAG, "   ⏭️ MD skip: ${note.title} (content unchanged)")
             return
         }
 
         val noteUrl = resolveExportUrl(webdav, note, mdUrl, baseFilename, noteUrlByTitle)
+        if (skipIfExistsOnServer) {
+            val alreadyExists = try {
+                webdav.exists(noteUrl)
+            } catch (_: Exception) {
+                false
+            }
+            if (alreadyExists) {
+                Logger.d(TAG, "   ⏭️ MD upload-only (new only): skipping existing $noteUrl")
+                return
+            }
+        }
 
         // Upload
         val putETag = putMarkdown(webdav, noteUrl, mdContentBytes)
@@ -128,6 +150,7 @@ internal class MarkdownSyncManager(
                 if (mdETag != null) {
                     putString("etag_md_${note.id}", mdETag)
                 }
+                putString(mdUrlMetaKey(noteUrl), buildServerMetaSignature(mdETag, mdContentBytes.size.toLong()))
             }
             Logger.d(TAG, "   ⚡ MD E-Tag cached: ${mdETag?.takeLast(ETAG_PREVIEW_LENGTH)}")
         } catch (e: Exception) {
@@ -305,13 +328,18 @@ internal class MarkdownSyncManager(
                     // 🔧 v1.8.2 (IMPL_025): trimEnd('/') verhindert Double-Slash
                     val noteUrl = "${folderUrl.trimEnd('/')}/$filename"
 
-                    // Konvertiere zu Markdown
-                    val mdContent = rewriteAssetLinksForMdMirror(note.toMarkdown(), note.folderName).toByteArray()
+                    // Konvertiere zu Markdown（私密笔记导出前强制确保密文）
+                    val noteToExport = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
+                    val mdContent = rewriteAssetLinksForMdMirror(noteToExport.toMarkdown(), noteToExport.folderName).toByteArray()
 
                     // Upload (überschreibt falls vorhanden)
                     // 🆕 v2.19.0: PUT-ETag merken — sonst erkennt importAll den eigenen Spiegel nicht.
-                    webdav.put(noteUrl, mdContent, "text/markdown")?.let { etag ->
-                        prefs.edit { putString("etag_md_${note.id}", etag) }
+                    val putEtag = webdav.put(noteUrl, mdContent, "text/markdown")
+                    prefs.edit {
+                        if (putEtag != null) {
+                            putString("etag_md_${note.id}", putEtag)
+                        }
+                        putString(mdUrlMetaKey(noteUrl), buildServerMetaSignature(putEtag, mdContent.size.toLong()))
                     }
                     replacePreviousCopy(webdav, serverUrl, note.id, noteUrl)
 
@@ -350,10 +378,33 @@ internal class MarkdownSyncManager(
      * 🆕 v1.11.0: excludeNoteIds verhindert Re-Import von soeben exportierten Dateien.
      */
     // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
+    internal data class MdImportResult(
+        val importedCount: Int,
+        val serverNoteIds: Set<String> = emptySet()
+    )
+
     @Suppress("NestedBlockDepth", "LoopWithTooManyJumpStatements", "CyclomaticComplexMethod", "LongMethod")
-    suspend fun importAll(webdav: WebDavClient, serverUrl: String, excludeNoteIds: Set<String> = emptySet()): Int {
+    suspend fun importAll(
+        webdav: WebDavClient,
+        serverUrl: String,
+        excludeNoteIds: Set<String> = emptySet()
+    ): Int = importAllWithPolicy(
+        webdav = webdav,
+        serverUrl = serverUrl,
+        excludeNoteIds = excludeNoteIds
+    ).importedCount
+
+    @Suppress("NestedBlockDepth", "LoopWithTooManyJumpStatements", "CyclomaticComplexMethod", "LongMethod")
+    suspend fun importAllWithPolicy(
+        webdav: WebDavClient,
+        serverUrl: String,
+        excludeNoteIds: Set<String> = emptySet(),
+        readOnlyServer: Boolean = false,
+        newOnly: Boolean = false,
+        forceOverwriteLocal: Boolean = false
+    ): MdImportResult {
         return try {
-            Logger.d(TAG, "📝 Importing Markdown files...")
+            Logger.d(TAG, "📝 Importing Markdown files (readOnly=$readOnlyServer, newOnly=$newOnly, forceOverwrite=$forceOverwriteLocal)...")
 
             val mdUrl = urlBuilder.getMarkdownUrl(serverUrl)
 
@@ -362,41 +413,29 @@ internal class MarkdownSyncManager(
             // beim folgenden list() auf und heilt das Flag dort.
             if (!connectionManager.markdownDirEnsured && !webdav.exists(mdUrl)) {
                 Logger.d(TAG, "   ⚠️ notes-md/ directory not found - skipping")
-                return 0
+                return MdImportResult(0)
             }
 
             // 🆕 v2.14.0: Einmal pro Server-Config statt bei jedem Import — spart ein PROPFIND
             // auf das komplette WebDAV-Root. Siehe [ConnectionManager.staleRootCleaned].
-            if (!connectionManager.staleRootCleaned) {
+            if (!readOnlyServer && !connectionManager.staleRootCleaned) {
                 cleanupStaleRoot(webdav, serverUrl)
                 connectionManager.staleRootCleaned = true
             }
 
             val mdItems = collectMdItems(webdav, serverUrl)
             val mdResources = mdItems.map { it.resource } // für bestehende Logs/Counts
+            val seenMdNoteIds = mutableSetOf<String>()
 
             var importedCount = 0
             var skippedCount = 0
 
             Logger.d(TAG, "   📂 Found ${mdResources.size} markdown files")
 
-            // ⚡ v1.3.1: Performance-Optimierung - Letzten Sync-Zeitpunkt holen
+            // V2.0-HeyNote: 彻底移除基于本地手机时钟的 `serverModifiedTime <= lastSyncTime` 整批/单文件 Fast-Path 拦截，
+            // 改以服务端 ETag 与文件大小 (Content-Length) 组合签名判断变更，消除手机与 NAS 时钟偏移导致的漏拉更新。
             val lastSyncTime = timestampManager.getLast()
-            Logger.d(TAG, "   📅 Last sync: ${Date(lastSyncTime)}")
-
-            // 🔧 v1.11.0: Fast-Path — wenn alle Dateien älter als letzter Sync sind,
-            // überspringe die gesamte Schleife und zeige keine IMPORTING_MARKDOWN-Phase.
-            if (lastSyncTime > 0) {
-                val allUnchanged = mdResources.all { resource ->
-                    val serverModifiedTime = resource.modified?.time ?: 0L
-                    serverModifiedTime <= lastSyncTime
-                }
-                if (allUnchanged) {
-                    Logger.d(TAG, "   ⏭️ All ${mdResources.size} markdown files unchanged since last sync (fast-path)")
-                    Logger.d(TAG, "   📊 Markdown import complete: 0 imported, ${mdResources.size} skipped (fast-path)")
-                    return 0
-                }
-            }
+            Logger.d(TAG, "   📅 Last sync: ${Date(lastSyncTime)} (change detection via server ETag + Content-Length)")
 
             var processedCount = 0
             var importPhaseStarted = false
@@ -405,11 +444,15 @@ internal class MarkdownSyncManager(
                 processedCount++
                 try {
                     val serverModifiedTime = resource.modified?.time ?: 0L
+                    val metaKey = mdUrlMetaKey(mdItem.fileUrl)
+                    val hasServerMeta = !resource.etag.isNullOrBlank() || resource.contentLength >= 0L
+                    val serverMetaSig = buildServerMetaSignature(resource.etag, resource.contentLength)
+                    val cachedMetaSig = prefs.getString(metaKey, null)
 
-                    // ⚡ v1.3.1: PERFORMANCE - Skip wenn Datei seit letztem Sync nicht geändert wurde
-                    if (lastSyncTime > 0 && serverModifiedTime <= lastSyncTime) {
+                    // V2.0-HeyNote: 仅当服务端提供了 ETag 或文件大小，且与上次已同步的 ETag + Content-Length 完全一致时才跳过
+                    if (!newOnly && !forceOverwriteLocal && hasServerMeta && cachedMetaSig == serverMetaSig) {
                         skippedCount++
-                        Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: not modified since last sync")
+                        Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: ETag + Content-Length unchanged")
                         continue
                     }
 
@@ -417,6 +460,7 @@ internal class MarkdownSyncManager(
                     // Die ID-Prüfung gegen excludeNoteIds weiter unten bleibt als zweite
                     // Verteidigungslinie (greift, wenn eine Titeländerung den Pfad verschoben hat).
                     if (mdItem.fileUrl in exportedThisCycle) {
+                        if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                         skippedCount++
                         Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: just exported in this sync cycle")
                         continue
@@ -437,6 +481,7 @@ internal class MarkdownSyncManager(
                         Logger.w(TAG, "      ⚠️ Failed to parse ${resource.path} - fromMarkdown returned null")
                         continue
                     }
+                    seenMdNoteIds.add(mdNote.id)
 
                     // FIX-05 (v2.2.0): Checklist-Import-Logging + Korruptions-Warnung
                     if (mdNote.noteType == NoteType.CHECKLIST) {
@@ -451,6 +496,7 @@ internal class MarkdownSyncManager(
 
                     // 🆕 v1.11.0: Skip Markdown files whose note ID was just exported in this sync cycle.
                     if (mdNote.id in excludeNoteIds) {
+                        if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                         skippedCount++
                         Logger.d(
                             TAG,
@@ -464,14 +510,16 @@ internal class MarkdownSyncManager(
                     // externe Änderung. Der mtime-Filter oben vergleicht Server- mit Geräte-Uhr und
                     // lässt ihn bei Uhrenversatz durch; ohne diese Prüfung überschrieb er eine
                     // neuere Server-JSON (Force-Zweig + Re-Upload).
-                    if (etagsMatch(resource.etag, eTagCache.getMdETag(mdNote.id))) {
+                    if (!forceOverwriteLocal && etagsMatch(resource.etag, eTagCache.getMdETag(mdNote.id))) {
+                        if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                         skippedCount++
                         Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: own mirror, unchanged since export (E-Tag match)")
                         continue
                     }
 
                     // v1.4.0 FIX: Validierung - leere TEXT-Notizen nicht importieren wenn lokal Content existiert
-                    val localNote = storage.loadNote(mdNote.id)
+                    // 同步层对比使用磁盘原始密文形态，避免与服务端加密 .md 误判内容差异
+                    val localNote = storage.loadNote(mdNote.id, decryptPrivate = false)
                     // Unterpunkte: flache Datei übernimmt die Struktur der lokalen JSON (ChecklistNesting.withLevelsFrom)
                     val mdChecklist = ChecklistNesting.withLevelsFrom(mdNote.checklistItems, localNote?.checklistItems)
                     // 🆕 v2.7.0 (Folders): Verzeichnis ist autoritativ für folderName.
@@ -527,17 +575,23 @@ internal class MarkdownSyncManager(
                         }
                     }
 
+                    val labelsChanged = localNote != null &&
+                        mdNote.labels.orEmpty() != localNote.labels.orEmpty()
+
                     // 🔧 v1.8.2 (IMPL_025 Edit 25.8): Für Checklisten NUR checklistItems vergleichen!
                     val contentChanged = localNote != null &&
-                        when (mdNote.noteType) {
-                            NoteType.CHECKLIST -> {
-                                mdNote.title != localNote.title || !checklistContentEqual
-                            }
-                            else -> {
-                                mdNote.content.trim() != localNote.content.trim() ||
-                                    mdNote.title != localNote.title
-                            }
-                        }
+                        (
+                            labelsChanged ||
+                                when (mdNote.noteType) {
+                                    NoteType.CHECKLIST -> {
+                                        mdNote.title != localNote.title || !checklistContentEqual
+                                    }
+                                    else -> {
+                                        mdNote.content.trim() != localNote.content.trim() ||
+                                            mdNote.title != localNote.title
+                                    }
+                                }
+                            )
 
                     if (contentChanged) {
                         Logger.d(TAG, "      📝 Content differs from local!")
@@ -551,14 +605,27 @@ internal class MarkdownSyncManager(
                         currentFileName = resource.name
                     )
 
+                    val importedStatus = if (readOnlyServer) SyncStatus.SYNCED else SyncStatus.PENDING
+
                     // 🆕 v2.19.0: Neue und per LWW übernommene MD-Fassungen als PENDING speichern, nur
                     // dann bringt der Re-Upload (Step 6) die JSON auf den Server. Mit SYNCED trashte der
                     // nächste Sync eine neue Notiz bzw. die Editor-Änderung erreichte die JSON nie.
                     when {
+                        newOnly && localNote != null -> {
+                            skippedCount++
+                            Logger.d(TAG, "   ⏭️ MD download-only (new only): skipping existing local ${mdNote.id}")
+                        }
                         localNote == null -> {
-                            storage.saveNote(mdNoteFoldered.copy(syncStatus = SyncStatus.PENDING))
+                            // 完整保留 YAML Frontmatter 解析出的 created/modified 历史时间戳与 labels 数组
+                            storage.saveNote(mdNoteFoldered.copy(syncStatus = importedStatus))
                             eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
-                            writeBackId(webdav, mdItem.fileUrl, mdContent, mdNote.id)
+                            prefs.edit {
+                                resource.etag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
+                                if (hasServerMeta) putString(metaKey, serverMetaSig)
+                            }
+                            if (!readOnlyServer) {
+                                writeBackId(webdav, mdItem.fileUrl, mdContent, mdNote.id)
+                            }
                             importedCount++
                             Logger.d(TAG, "   ✅ Imported new from Markdown: ${mdNote.title}")
                             ActivityLog.log(
@@ -570,9 +637,21 @@ internal class MarkdownSyncManager(
                                 why = "markdown_import"
                             )
                         }
+                        forceOverwriteLocal -> {
+                            // 仅下载强制覆盖模式：完全以远端 .md 的内容、标签及 YAML 历史时间戳为准
+                            storage.saveNote(mdNoteFoldered.copy(syncStatus = importedStatus))
+                            eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
+                            prefs.edit {
+                                resource.etag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
+                                if (hasServerMeta) putString(metaKey, serverMetaSig)
+                            }
+                            importedCount++
+                            Logger.d(TAG, "   ♻️ Overwritten local from Markdown: ${mdNote.title}")
+                        }
                         localNote.syncStatus == SyncStatus.SYNCED &&
                             !contentChanged &&
                             localNote.updatedAt >= mdNote.updatedAt -> {
+                            if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                             skippedCount++
                             Logger.d(
                                 TAG,
@@ -582,59 +661,79 @@ internal class MarkdownSyncManager(
                         }
                         // 🆕 v2.9.0 (Trash): trashedAt == null guarden — sonst würde eine veraltete
                         // MD-Datei eine getrashte Notiz über diesen Force-Import-Pfad wiederbeleben.
-                        // Ein echt neuerer MD-Import (nächster Branch, LWW) darf bewusst un-trashen.
-                        // 🆕 v2.19.0: Ohne Sync-Basis (lastSync == 0 nach Restore/Cache-Räumung, dann
-                        // fehlt auch der MD-E-Tag) ist eine externe Änderung nicht von einem veralteten
-                        // Spiegel zu unterscheiden → nicht erzwingen, der LWW-Zweig entscheidet.
+                        // V2.0-HeyNote: 移除对 lastSyncTime > 0 的依赖；只要本地处于 SYNCED（无未上传改动）
+                        // 且远端 .md 内容确实变化（且未被 JSON 采用排除、ETag 未匹配旧镜像），即直接采纳远端版本。
                         contentChanged &&
-                            lastSyncTime > 0 &&
                             localNote.syncStatus == SyncStatus.SYNCED &&
                             localNote.trashedAt == null -> {
-                            // 🔧 Force-import of changed MD content fires regardless of timestamp.
-                            // When the MD timestamp is tied with (or older than) local, the JSON hash
-                            // stays unchanged → the uploader skips the re-upload → endless import loop.
-                            // Bump updatedAt so the re-upload actually happens and the note converges.
-                            // (A genuinely newer MD keeps its own timestamp.)
-                            val mergedUpdatedAt = if (mdNote.updatedAt > localNote.updatedAt) {
-                                mdNote.updatedAt
-                            } else {
-                                System.currentTimeMillis()
-                            }
+                            // 保留 YAML 头部解析的真实历史 modified 时间作为 contentUpdatedAt，禁止用当前系统时间覆盖历史修改时间
+                            val historicalModified = mdNote.editedAt
                             val merged = mdNoteFoldered.copy(
-                                syncStatus = SyncStatus.PENDING,
-                                updatedAt = mergedUpdatedAt,
-                                contentUpdatedAt = mergedUpdatedAt, // 🆕 v2.21.0: Inhalt hat sich geändert
+                                syncStatus = importedStatus,
+                                createdAt = mdNote.createdAt,
+                                updatedAt = mdNote.updatedAt,
+                                contentUpdatedAt = historicalModified,
                                 isPinned = mdNote.isPinned ?: localNote.isPinned,
                                 color = mdNote.color ?: localNote.color,
-                                archivedAt = mdNote.archivedAt ?: localNote.archivedAt // 🆕 v2.11.0 (Archive)
+                                archivedAt = mdNote.archivedAt ?: localNote.archivedAt, // 🆕 v2.11.0 (Archive)
+                                isFavorite = if (hasFrontmatterKey(mdContent, "favorite", "isFavorite")) {
+                                    mdNote.isFavorite
+                                } else {
+                                    localNote.isFavorite
+                                },
+                                isPrivate = if (hasFrontmatterKey(mdContent, "private", "isPrivate")) {
+                                    mdNote.isPrivate
+                                } else {
+                                    localNote.isPrivate
+                                }
                             )
                             storage.saveNote(merged)
                             eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
+                            prefs.edit {
+                                resource.etag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
+                                if (hasServerMeta) putString(metaKey, serverMetaSig)
+                            }
                             importedCount++
                             Logger.d(
                                 TAG,
-                                "   ✅ Imported changed content (marked PENDING for JSON sync): ${mdNote.title}"
+                                "   ✅ Imported changed content (status=$importedStatus): ${mdNote.title}"
                             )
                         }
                         mdNote.updatedAt > localNote.updatedAt -> {
                             Logger.d(TAG, "      Decision: Markdown has newer timestamp!")
-                            if (localNote.syncStatus.holdsLocalEdit) {
+                            if (!readOnlyServer && localNote.syncStatus.holdsLocalEdit) {
                                 storage.saveNote(localNote.copy(syncStatus = SyncStatus.CONFLICT))
                                 Logger.w(TAG, "   ⚠️ Conflict: Markdown vs local pending: ${mdNote.id}")
                             } else {
-                                // 🆕 v2.21.0: Neuer kann die MD-Fassung auch nur durch Verschieben/Pin am
-                                // Desktop sein. Dann bleibt die Inhaltszeit, sonst überschriebe der
-                                // PENDING-Re-Upload sie am Server für alle Clients.
-                                val contentUpdatedAt = if (contentChanged) mdNote.updatedAt else localNote.editedAt
+                                val contentUpdatedAt = if (contentChanged) mdNote.editedAt else localNote.editedAt
                                 storage.saveNote(
-                                    mdNoteFoldered.copy(syncStatus = SyncStatus.PENDING, contentUpdatedAt = contentUpdatedAt)
+                                    mdNoteFoldered.copy(
+                                        syncStatus = importedStatus,
+                                        createdAt = mdNote.createdAt,
+                                        contentUpdatedAt = contentUpdatedAt,
+                                        isFavorite = if (hasFrontmatterKey(mdContent, "favorite", "isFavorite")) {
+                                            mdNote.isFavorite
+                                        } else {
+                                            localNote.isFavorite
+                                        },
+                                        isPrivate = if (hasFrontmatterKey(mdContent, "private", "isPrivate")) {
+                                            mdNote.isPrivate
+                                        } else {
+                                            localNote.isPrivate
+                                        }
+                                    )
                                 )
                                 eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
+                                prefs.edit {
+                                    resource.etag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
+                                    if (hasServerMeta) putString(metaKey, serverMetaSig)
+                                }
                                 importedCount++
                                 Logger.d(TAG, "   ✅ Updated from Markdown (newer timestamp): ${mdNote.title}")
                             }
                         }
                         else -> {
+                            if (hasServerMeta && !contentChanged) prefs.edit { putString(metaKey, serverMetaSig) }
                             skippedCount++
                             Logger.d(
                                 TAG,
@@ -650,10 +749,10 @@ internal class MarkdownSyncManager(
             }
 
             Logger.d(TAG, "   📊 Markdown import complete: $importedCount imported, $skippedCount skipped (unchanged)")
-            importedCount
+            MdImportResult(importedCount = importedCount, serverNoteIds = seenMdNoteIds)
         } catch (e: Exception) {
             Logger.e(TAG, "❌ Markdown import failed", e)
-            0
+            MdImportResult(0)
         }
     }
 
@@ -862,6 +961,15 @@ internal class MarkdownSyncManager(
     internal fun frontmatterId(content: String): String? =
         FRONTMATTER_ID.find(content)?.groupValues?.get(1)
 
+    /** Prüft, ob im YAML-Frontmatter einer MD-Datei einer der angegebenen Schlüssel vorkommt. */
+    private fun hasFrontmatterKey(content: String, vararg keys: String): Boolean {
+        val open = FRONTMATTER_OPEN.find(content) ?: return false
+        val yaml = content.substring(open.range.last + 1).substringBefore("\n---")
+        return yaml.lineSequence().any { line ->
+            line.substringBefore(":", "").trim() in keys
+        }
+    }
+
     /**
      * Sanitize Filename für sichere Dateinamen.
      * Entfernt Windows/Linux-verbotene Zeichen, begrenzt Länge.
@@ -953,6 +1061,21 @@ internal class MarkdownSyncManager(
     // Private helpers
     // ─────────────────────────────────────────────────────────────
 
+    /** V2.0-HeyNote: 基于 URL 哈希生成 MD 元数据缓存键（带 etag_md_ 前缀，自动随模式切换与换服清理）。 */
+    private fun mdUrlMetaKey(fileUrl: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(fileUrl.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        return "etag_md_meta_$digest"
+    }
+
+    /** V2.0-HeyNote: 组合规范化 ETag 与 Content-Length 作为服务端变更检测指纹。 */
+    private fun buildServerMetaSignature(etag: String?, contentLength: Long): String {
+        val normEtag = etag?.trim()?.removePrefix("W/")?.removePrefix("w/")?.trim('"').orEmpty()
+        return "$normEtag|$contentLength"
+    }
+
     private fun ensureMarkdownDirExists(webdav: WebDavClient, serverUrl: String) {
         if (connectionManager.markdownDirEnsured) return
 
@@ -984,3 +1107,4 @@ internal class MarkdownSyncManager(
         }
     }
 }
+// Version: V2.0-HeyNote

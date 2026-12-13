@@ -1,7 +1,9 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import android.app.Application
 import android.content.Context
+import androidx.core.content.edit
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.FolderStore
@@ -11,13 +13,16 @@ import dev.dettmer.simplenotes.sync.ExportProblems
 import dev.dettmer.simplenotes.sync.PendingServerDeletions
 import dev.dettmer.simplenotes.sync.Reachability
 import dev.dettmer.simplenotes.sync.SyncExceptionMapper
+import dev.dettmer.simplenotes.sync.SyncMode
 import dev.dettmer.simplenotes.sync.SyncPhase
+import dev.dettmer.simplenotes.sync.SyncPolicyConfig
 import dev.dettmer.simplenotes.sync.SyncProgress
 import dev.dettmer.simplenotes.sync.SyncResult
 import dev.dettmer.simplenotes.sync.SyncStateManager
 import dev.dettmer.simplenotes.sync.SyncStatusSummary
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.sync.buildSilentDownloadBanner
 import dev.dettmer.simplenotes.sync.buildSyncResultBanner
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
@@ -72,6 +77,29 @@ class MainSyncController(
     private val _showSyncStatus = MutableStateFlow(false)
     val showSyncStatus: StateFlow<Boolean> = _showSyncStatus.asStateFlow()
 
+    // 🆕 v1.1.0-heynote: 同步触发弹窗中的同步模式与覆盖策略状态
+    private val _syncPolicy = MutableStateFlow(SyncPolicyConfig.fromPrefs(prefs))
+    val syncPolicy: StateFlow<SyncPolicyConfig> = _syncPolicy.asStateFlow()
+
+    fun setSyncMode(mode: SyncMode) {
+        val previous = SyncMode.fromPref(prefs.getString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue))
+        prefs.edit { putString(Constants.KEY_SYNC_MODE, mode.prefValue) }
+        if (previous != SyncMode.TWO_WAY && mode == SyncMode.TWO_WAY) {
+            WebDavSyncService.resetSyncCursorForModeSwitch(prefs)
+        }
+        _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
+    }
+
+    fun setUploadOverwriteServer(enabled: Boolean) {
+        prefs.edit { putBoolean(Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, enabled) }
+        _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
+    }
+
+    fun setDownloadOverwriteLocal(enabled: Boolean) {
+        prefs.edit { putBoolean(Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, enabled) }
+        _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
+    }
+
     // 🆕 v1.9.0 (F13): Scroll-to-top nach einem manuellen Sync
     private val _syncCompletedScrollToTop = MutableStateFlow(false)
     val syncCompletedScrollToTop: StateFlow<Boolean> = _syncCompletedScrollToTop.asStateFlow()
@@ -87,6 +115,7 @@ class MainSyncController(
     }
 
     fun refreshSyncStatus() {
+        _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
         scope.launch(ioDispatcher) {
             _syncStatusSummary.value = SyncStatusSummary.from(
                 // Ungefiltert wie unresolvedConflictCount: Ein Ordner- oder Suchfilter darf nichts verstecken.
@@ -257,6 +286,17 @@ class MainSyncController(
 
     private suspend fun onAutoSyncResult(source: String, result: SyncResult) {
         when {
+            result.isSuccess && result.downloadedCount > 0 -> {
+                Logger.d(TAG, "✅ Auto-sync downloaded ($source): ${result.downloadedCount} cloud updates (total=${result.syncedCount})")
+                // V2.0-HeyNote: 后台静默同步实际拉取到云端更新时弹出轻量提示，避免用户误以为未生效
+                SyncStateManager.promoteToVisible()
+                SyncStateManager.markCompleted(
+                    buildSilentDownloadBanner(app, result.downloadedCount),
+                    result.isWarning
+                )
+                reloadNotes()
+                reloadFolders()
+            }
             result.isSuccess && result.syncedCount > 0 -> {
                 Logger.d(TAG, "✅ Auto-sync successful ($source): ${result.syncedCount} notes")
                 // 🆕 v2.19.0: completionBanner enthält toast_sync_success plus Konflikte/Export-Probleme
@@ -411,3 +451,4 @@ class MainSyncController(
         const val TAG = "MainSyncController"
     }
 }
+// Version: V2.0-HeyNote

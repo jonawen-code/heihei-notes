@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor
 
 import dev.dettmer.simplenotes.models.NoteType
@@ -89,5 +90,7 @@ data class EditorSnapshot(
     val title: String,
     val content: String,
     val checklistItems: List<ChecklistItemState>,
-    val noteType: NoteType = NoteType.TEXT
+    val noteType: NoteType = NoteType.TEXT,
+    val labels: List<String> = emptyList()
 )
+// Version: V2.0-HeyNote

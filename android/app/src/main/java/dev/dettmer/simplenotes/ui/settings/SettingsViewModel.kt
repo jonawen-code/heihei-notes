@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.app.Application
@@ -9,12 +10,17 @@ import androidx.lifecycle.viewModelScope
 import dev.dettmer.simplenotes.noteimport.NotesImportWizard
 import dev.dettmer.simplenotes.noteimport.keep.conflict.ConflictStrategy
 import dev.dettmer.simplenotes.security.AppLock
+import dev.dettmer.simplenotes.security.PrivateNoteCipher
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
+import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.CertificateInfo
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.utils.AssetReferences
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +39,59 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
     private val notesStorage = NotesStorage(application)
+    private val assetStore = AssetStore(application)
+
+    // V2.0-HeyNote: 需求 15——本地笔记与附件存储实时统计数据
+    data class LocalStorageStats(
+        val totalNotes: Int = 0,
+        val regularNotes: Int = 0,
+        val privateNotes: Int = 0,
+        val notesWithImages: Int = 0,
+        val imageAttachmentCount: Int = 0,
+        val totalSizeBytes: Long = 0L,
+        val isLoading: Boolean = true
+    ) {
+        val totalSizeMbFormatted: String
+            get() = String.format(java.util.Locale.US, "%.2f MB", totalSizeBytes / (1024.0 * 1024.0))
+    }
+
+    private val _storageStats = MutableStateFlow(LocalStorageStats())
+    val storageStats: StateFlow<LocalStorageStats> = _storageStats.asStateFlow()
+
+    fun refreshStorageStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val allNotes = notesStorage.loadAllNotes(forceReload = true)
+                val nonTrashed = allNotes.filter { it.trashedAt == null }
+                val regularCount = nonTrashed.count { !it.isPrivate }
+                val privateCount = nonTrashed.count { it.isPrivate }
+                val unlocked = PrivateSpaceLock.isUnlocked.value
+                val notesWithImagesCount = nonTrashed.count { note ->
+                    val inspectContent = if (note.isPrivate && unlocked) {
+                        PrivateNoteCipher.decryptNoteForDisplay(note, isUnlocked = true).note.content
+                    } else {
+                        note.content
+                    }
+                    AssetReferences.extractAssetNames(inspectContent).isNotEmpty()
+                }
+                val assetFiles = assetStore.listAssets().filter { it.isFile }
+                val notesFiles = notesStorage.getNotesDir().listFiles()?.filter { it.isFile }.orEmpty()
+                val totalBytes = notesFiles.sumOf { it.length() } + assetFiles.sumOf { it.length() }
+                _storageStats.value = LocalStorageStats(
+                    totalNotes = nonTrashed.size,
+                    regularNotes = regularCount,
+                    privateNotes = privateCount,
+                    notesWithImages = notesWithImagesCount,
+                    imageAttachmentCount = assetFiles.size,
+                    totalSizeBytes = totalBytes,
+                    isLoading = false
+                )
+            } catch (e: Exception) {
+                Logger.w(TAG, "Failed to calculate local storage stats: ${e.message}")
+                _storageStats.value = _storageStats.value.copy(isLoading = false)
+            }
+        }
+    }
 
     private val _events = MutableSharedFlow<SettingsEvent>()
     val events: SharedFlow<SettingsEvent> = _events.asSharedFlow()
@@ -185,3 +244,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val TAG = "SettingsViewModel"
     }
 }
+// Version: V2.0-HeyNote

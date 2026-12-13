@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
@@ -125,13 +126,32 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         fun clearServerCaches(prefs: SharedPreferences, storage: NotesStorage) {
             prefs.edit {
                 prefs.all.keys.filter {
-                    it.startsWith("etag_json_") || it.startsWith("etag_md_") || it.startsWith("content_hash_")
+                    it.startsWith("etag_json_") ||
+                        it.startsWith("etag_md_") ||
+                        it.startsWith("content_hash_") ||
+                        it.startsWith("size_json_")
                 }.forEach { key -> remove(key) }
                 remove(Constants.KEY_LAST_SYNC)
                 remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
             }
             storage.clearDeletionTracker()
             Logger.d(TAG, "🧹 Cleared server caches (E-Tags, content hashes, sync timestamps, deletion tracker)")
+        }
+
+        /**
+         * V2.0-HeyNote: 单向模式（仅上传 / 仅下载）切回双向同步时，重置拉取游标并清理过期 ETag/大小缓存，
+         * 确保首次切回双向同步时执行完整元数据比对，不因单向运行期间的缓存状态漏拉远端更新。
+         */
+        fun resetSyncCursorForModeSwitch(prefs: SharedPreferences) {
+            prefs.edit {
+                putLong(Constants.KEY_LAST_SYNC, 0L)
+                prefs.all.keys.filter { key ->
+                    key.startsWith("etag_json_") ||
+                        (key.startsWith("etag_md_") && !key.startsWith("etag_md_path_")) ||
+                        key.startsWith("size_json_")
+                }.forEach { key -> remove(key) }
+            }
+            Logger.d(TAG, "🔄 Mode switched back to TWO_WAY: reset last_sync_timestamp=0L and cleared ETag caches")
         }
     }
 
@@ -197,8 +217,15 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         urlBuilder = urlBuilder,
         ioDispatcher = ioDispatcher,
         folderStore = folderStore, // 🆕 v2.8.0 (Local-Only Folders)
-        markdownExporter = { webdav, serverUrl, note, mdDirExists ->
-            markdownSyncManager.exportSingle(webdav, serverUrl, note, mdDirExists)
+        markdownExporter = { webdav, serverUrl, note, mdDirExists, forceExport, skipIfExistsOnServer ->
+            markdownSyncManager.exportSingle(
+                webdav = webdav,
+                serverUrl = serverUrl,
+                note = note,
+                markdownDirExists = mdDirExists,
+                forceExport = forceExport,
+                skipIfExistsOnServer = skipIfExistsOnServer
+            )
         },
         // 🆕 v2.9.0 (Trash): getrashte Notiz → Server-MD löschen statt exportieren.
         markdownDeleter = { webdav, serverUrl, note ->
@@ -398,6 +425,11 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
             if (isE2eeBlocked()) {
                 Logger.d(TAG, "🔒 Sync paused by encryption marker - re-checking: true")
                 return@withContext true
+            }
+
+            // 🆕 v1.1.0-heynote: 单向模式（仅上传/仅下载）不做跳过短路，确保手动触发立即生效
+            if (SyncPolicyConfig.fromPrefs(prefs).mode != SyncMode.TWO_WAY) {
+                return@withContext getServerUrl() != null
             }
 
             val lastSyncTime = getLastSyncTimestamp()
@@ -769,9 +801,201 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 var assetLastError: Exception? = null
                 var uploadFailedCount = 0
 
+                val syncPolicy = SyncPolicyConfig.fromPrefs(prefs)
+                Logger.d(
+                    TAG,
+                    "⚙️ Sync policy: mode=${syncPolicy.mode}, " +
+                        "uploadOverwrite=${syncPolicy.uploadOverwriteServer}, " +
+                        "downloadOverwrite=${syncPolicy.downloadOverwriteLocal}"
+                )
+
+                val notesUrl = urlBuilder.getNotesUrl(serverUrl)
+                val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+
+                // ── 单向模式 A：仅上传（绝不拉取或删除本地笔记）──
+                if (syncPolicy.mode == SyncMode.UPLOAD_ONLY) {
+                    Logger.d(TAG, "📍 [UPLOAD_ONLY] Checking server directory")
+                    ensureNotesDirectoryExists(webdav, notesUrl)
+                    if (markdownFeaturesEnabled()) {
+                        markdownSyncManager.beginSyncCycle()
+                        ensureMarkdownDirectoryExists(webdav, serverUrl)
+                    }
+                    val referencedAssets = AssetReferences.extractAllReferenced(storage.loadAllNotes())
+                    val serverAssets = assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
+                    uploadReferencedAssets(webdav, serverUrl, referencedAssets, serverAssets).let {
+                        assetFailedCount += it.failed
+                        assetLastError = it.lastError ?: assetLastError
+                    }
+                    val uploadPolicy = if (syncPolicy.uploadOverwriteServer) {
+                        UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER
+                    } else {
+                        UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                    }
+                    val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
+                        SyncStateManager.updateProgress(
+                            phase = if (mdExport) SyncPhase.UPLOADING_EXPORTING_MARKDOWN else SyncPhase.UPLOADING,
+                            current = current,
+                            total = total,
+                            currentFileName = noteTitle
+                        )
+                    }
+                    val uploadResult = uploadLocalNotes(webdav, serverUrl, onUploadProgress, uploadPolicy)
+                    uploadFailedCount = uploadResult.failedCount
+                    syncedCount += uploadResult.uploadedCount
+                    mdFailedIds += uploadResult.markdownFailed.keys
+                    mdLastError = uploadResult.markdownFailed.values.lastOrNull() ?: mdLastError
+
+                    // V2.0-HeyNote: UPLOAD_ONLY 模式下仅执行推送，严禁推进全局拉取游标 last_sync_timestamp，
+                    // 防止切回双向同步时误以为远端旧于 now 的更新均已拉取。
+                    Logger.d(TAG, "⏭️ [UPLOAD_ONLY] Keeping pull cursor last_sync_timestamp untouched")
+
+                    val exportProblems = ExportProblems(
+                        markdownFailedIds = mdFailedIds,
+                        markdownImportFailed = false,
+                        assetsFailed = assetFailedCount,
+                        markdownReason = mdLastError?.let(::mapSyncExceptionToMessage),
+                        assetsReason = assetLastError?.let(::mapSyncExceptionToMessage)
+                    )
+                    ExportProblems.save(prefs, exportProblems)
+
+                    val oneWayResult = SyncResult(
+                        isSuccess = true,
+                        syncedCount = syncedCount,
+                        markdownFailedCount = mdFailedIds.size,
+                        assetFailedCount = assetFailedCount,
+                        uploadFailedCount = uploadFailedCount
+                    )
+                    SyncStateManager.updateProgress(
+                        phase = if (oneWayResult.isWarning) SyncPhase.WARNING else SyncPhase.COMPLETED,
+                        current = syncedCount,
+                        total = syncedCount
+                    )
+                    return@withContext oneWayResult
+                }
+
+                // ── 单向模式 B：仅下载（绝不上传或删除远端文件）──
+                if (syncPolicy.mode == SyncMode.DOWNLOAD_ONLY) {
+                    Logger.d(TAG, "📍 [DOWNLOAD_ONLY] Downloading remote notes (read-only server)")
+                    val downloadPolicy = if (syncPolicy.downloadOverwriteLocal) {
+                        DownloadPolicy.DOWNLOAD_ONLY_OVERWRITE_LOCAL
+                    } else {
+                        DownloadPolicy.DOWNLOAD_ONLY_NEW_ONLY
+                    }
+                    val downloadResult = downloadRemoteNotes(
+                        webdav = webdav,
+                        serverUrl = serverUrl,
+                        includeRootFallback = false,
+                        forceOverwrite = syncPolicy.downloadOverwriteLocal,
+                        deletionTracker = DeletionTracker(),
+                        onProgress = { current, total, noteTitle ->
+                            SyncStateManager.updateProgress(
+                                phase = SyncPhase.DOWNLOADING,
+                                current = current,
+                                total = total,
+                                currentFileName = noteTitle
+                            )
+                        },
+                        policy = downloadPolicy
+                    )
+                    if (downloadResult.downloadFailed) {
+                        throw IOException("Download failed: ${downloadResult.downloadError ?: "Unknown error"}")
+                    }
+                    syncedCount += downloadResult.downloadedCount
+
+                    var mdImportedCount = 0
+                    var mdServerIds = emptySet<String>()
+                    val shouldImportMd = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false) ||
+                        markdownFeaturesEnabled() ||
+                        downloadResult.serverNoteIds.isEmpty()
+                    if (shouldImportMd) {
+                        try {
+                            val mdOutcome = markdownSyncManager.importAllWithPolicy(
+                                webdav = webdav,
+                                serverUrl = serverUrl,
+                                excludeNoteIds = downloadResult.adoptedNoteIds,
+                                readOnlyServer = true,
+                                newOnly = !syncPolicy.downloadOverwriteLocal,
+                                forceOverwriteLocal = syncPolicy.downloadOverwriteLocal
+                            )
+                            mdImportedCount = mdOutcome.importedCount
+                            mdServerIds = mdOutcome.serverNoteIds
+                        } catch (e: Exception) {
+                            Logger.e(TAG, "⚠️ [DOWNLOAD_ONLY] Markdown import failed (non-fatal)", e)
+                            markdownImportFailed = true
+                            mdLastError = e
+                        }
+                    }
+
+                    // 若开启“覆盖本地同名文件（并清理本地多余笔记）”，清理服务器上已不存在的多余本地笔记
+                    var prunedLocalCount = 0
+                    val authoritativeIds = downloadResult.serverNoteIds + mdServerIds
+                    if (syncPolicy.downloadOverwriteLocal &&
+                        downloadResult.listingComplete &&
+                        authoritativeIds.isNotEmpty()
+                    ) {
+                        val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
+                        val localNotes = storage.loadAllNotes(forceReload = true)
+                        for (local in localNotes) {
+                            if (local.folderName?.lowercase() in localOnlyFolders) continue
+                            if (local.id !in authoritativeIds) {
+                                storage.deleteNote(local.id)
+                                eTagCache.clearForNote(local.id)
+                                eTagCache.clearMdPath(local.id)
+                                prefs.edit {
+                                    remove("content_hash_${local.id}")
+                                    remove("content_hash_md_${local.id}")
+                                }
+                                prunedLocalCount++
+                                Logger.d(TAG, "   🧹 [DOWNLOAD_ONLY] Pruned extra local note: ${local.id} (${local.title})")
+                            }
+                        }
+                    }
+
+                    // 刷新已拉取笔记的本地内容哈希游标，确保切回双向同步时不误判为本地待上传
+                    val freshAfterPull = storage.loadAllNotes(forceReload = true)
+                    val hashUpdates = mutableMapOf<String, String?>()
+                    for (n in freshAfterPull) {
+                        if (n.syncStatus == SyncStatus.SYNCED) {
+                            hashUpdates["content_hash_${n.id}"] = noteUploader.computeContentHash(n)
+                        }
+                    }
+                    if (hashUpdates.isNotEmpty()) {
+                        eTagCache.batchUpdate(hashUpdates)
+                    }
+
+                    // 仅下载本地缺失附件，严禁远端 GC 删除服务器附件
+                    downloadAndGcAssets(webdav, serverUrl, serverAssets = null, allowRemoteSweep = false).let {
+                        assetFailedCount += it.failed
+                        assetLastError = it.lastError ?: assetLastError
+                    }
+
+                    // V2.0-HeyNote: 仅在勾选“覆盖本地同名文件”全量镜像拉取时才推进全局拉取游标；
+                    // 未勾选覆盖（仅拉取新增文件）时绝不推进游标，防止已有文件的远端更新在切回双向同步后被跳过。
+                    if (syncPolicy.downloadOverwriteLocal) {
+                        saveLastSyncTimestamp()
+                    } else {
+                        Logger.d(TAG, "⏭️ [DOWNLOAD_ONLY_NEW_ONLY] Keeping pull cursor last_sync_timestamp untouched")
+                    }
+
+                    val effectiveCount = syncedCount + mdImportedCount
+                    val oneWayResult = SyncResult(
+                        isSuccess = true,
+                        syncedCount = effectiveCount,
+                        downloadedCount = effectiveCount,
+                        deletedOnServerCount = prunedLocalCount,
+                        markdownImportFailed = markdownImportFailed,
+                        assetFailedCount = assetFailedCount
+                    )
+                    SyncStateManager.updateProgress(
+                        phase = if (oneWayResult.isWarning) SyncPhase.WARNING else SyncPhase.COMPLETED,
+                        current = effectiveCount,
+                        total = effectiveCount
+                    )
+                    return@withContext oneWayResult
+                }
+
                 Logger.d(TAG, "📍 Step 3: Checking server directory")
                 // ⚡ v1.3.1: Verwende gecachte Directory-Checks
-                val notesUrl = urlBuilder.getNotesUrl(serverUrl)
                 if (ensureNotesDirectoryExists(webdav, notesUrl)) resetAfterFolderRecreated()
 
                 // Ensure notes-md/ directory exists (for Markdown export).
@@ -799,7 +1023,6 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // 🆕 IDs whose JSON was adopted at a tied timestamp (server edit wins) — these
                 // must be excluded from MD import so a divergent MD mirror cannot override JSON.
                 var adoptedFromDownloadIds: Set<String> = emptySet()
-                val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
                 try {
                     Logger.d(TAG, "⬆️ Uploading local notes...")
                     val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
@@ -878,6 +1101,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // 🆕 v1.8.0: Phase 3 - Downloading (Phase wird nur bei echten Downloads gesetzt)
                 Logger.d(TAG, "📍 Step 5: Downloading remote notes")
                 // Download remote notes
+                var remoteDownloadedCount = 0
                 var deletedOnServerCount = 0 // 🆕 v1.8.0
                 var folderReconciledCount = 0 // 🆕 v2.7.2
                 var trashedFromServerCount = 0
@@ -908,6 +1132,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         }
                     )
                     syncedCount += downloadResult.downloadedCount
+                    remoteDownloadedCount = downloadResult.downloadedCount
                     conflictCount += downloadResult.conflictCount
                     deletedOnServerCount = downloadResult.deletedOnServerCount // 🆕 v1.8.0
                     folderReconciledCount = downloadResult.folderReconciledCount // 🆕 v2.7.2
@@ -1064,6 +1289,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 val result = SyncResult(
                     isSuccess = true,
                     syncedCount = effectiveSyncedCount,
+                    downloadedCount = remoteDownloadedCount + markdownImportedCount,
                     conflictCount = unresolvedConflicts(conflictCount),
                     deletedOnServerCount = deletedOnServerCount, // 🆕 v1.8.0
                     purgedFromServerCount = purgedFromServerCount, // 🆕 v2.9.x (Trash)
@@ -1285,7 +1511,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
     private suspend fun downloadAndGcAssets(
         webdav: WebDavClient,
         serverUrl: String,
-        serverAssets: Map<String, WebDavResource>?
+        serverAssets: Map<String, WebDavResource>?,
+        allowRemoteSweep: Boolean = true
     ): AssetTransferCount {
         return try {
             val freshNotes = storage.loadAllNotes(forceReload = true)
@@ -1307,7 +1534,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 serverUrl,
                 freshNotes,
                 assets,
-                allowRemoteSweep = freshNotes.isNotEmpty()
+                allowRemoteSweep = allowRemoteSweep && freshNotes.isNotEmpty()
             )
             count
         } catch (e: Exception) {
@@ -1323,8 +1550,9 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
     private suspend fun uploadLocalNotes(
         webdav: WebDavClient,
         serverUrl: String,
-        onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> }
-    ): UploadBatchResult = noteUploader.uploadAll(webdav, serverUrl, onProgress)
+        onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> },
+        policy: UploadPolicy = UploadPolicy.TWO_WAY
+    ): UploadBatchResult = noteUploader.uploadAll(webdav, serverUrl, onProgress, policy)
 
     /**
      * 🆕 v1.9.0 (Opt 5): Berechnet SHA-256-Hash des JSON-Inhalts einer Notiz.
@@ -1356,14 +1584,16 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         includeRootFallback: Boolean = false,
         forceOverwrite: Boolean = false,
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(),
-        onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }
+        onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> },
+        policy: DownloadPolicy = DownloadPolicy.TWO_WAY
     ): DownloadResult = noteDownloader.downloadAll(
         webdav = webdav,
         serverUrl = serverUrl,
         includeRootFallback = includeRootFallback,
         forceOverwrite = forceOverwrite,
         deletionTracker = deletionTracker,
-        onProgress = onProgress
+        onProgress = onProgress,
+        policy = policy
     )
 
     private fun saveLastSyncTimestamp() = timestampManager.save()
@@ -1634,3 +1864,4 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 }
 
 data class RestoreResult(val isSuccess: Boolean, val errorMessage: String?, val restoredCount: Int)
+// Version: V2.0-HeyNote

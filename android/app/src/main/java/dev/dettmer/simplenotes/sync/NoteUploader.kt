@@ -1,8 +1,10 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.security.PrivateNoteCipher
 import dev.dettmer.simplenotes.storage.FolderStore
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.parallel.UploadTaskResult
@@ -40,7 +42,7 @@ internal class NoteUploader(
     private val urlBuilder: SyncUrlBuilder,
     private val ioDispatcher: CoroutineDispatcher,
     private val folderStore: FolderStore, // 🆕 v2.8.0 (Local-Only Folders)
-    private val markdownExporter: ((WebDavClient, String, Note, Boolean) -> Unit)? = null,
+    private val markdownExporter: ((WebDavClient, String, Note, Boolean, Boolean, Boolean) -> Unit)? = null,
     // 🆕 v2.9.0 (Trash): löscht den Server-MD-Spiegel getrashter Notizen statt sie zu exportieren.
     private val markdownDeleter: ((WebDavClient, String, Note) -> Unit)? = null,
     // 🆕 v2.14.0 Self-Heal: 404/409 beim PUT heißt, das persistierte "notes/ existiert"-Flag ist stale.
@@ -78,18 +80,27 @@ internal class NoteUploader(
     suspend fun uploadAll(
         webdav: WebDavClient,
         serverUrl: String,
-        onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> }
+        onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> },
+        policy: UploadPolicy = UploadPolicy.TWO_WAY
     ): UploadBatchResult {
         val localNotes = storage.loadAllNotes()
         val markdownExportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
-        Logger.d(TAG, "📋 Markdown export enabled: $markdownExportEnabled") // 🔧 v2.2.1 (Issue #50)
+        Logger.d(TAG, "📋 Markdown export enabled: $markdownExportEnabled, uploadPolicy=$policy") // 🔧 v2.2.1 (Issue #50)
 
         // 🆕 v2.8.0 (Local-Only Folders): Notizen in "nur lokal"-Ordnern nie hochladen.
         // Case-insensitiver Vergleich — Ordnernamen sind im FolderStore case-insensitiv eindeutig.
         val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
-        val pendingNotes = localNotes.filter {
-            (it.syncStatus == SyncStatus.LOCAL_ONLY || it.syncStatus == SyncStatus.PENDING) &&
-                it.folderName?.lowercase() !in localOnlyFolders
+        val pendingNotes = when (policy) {
+            UploadPolicy.TWO_WAY -> localNotes.filter {
+                (it.syncStatus == SyncStatus.LOCAL_ONLY || it.syncStatus == SyncStatus.PENDING) &&
+                    it.folderName?.lowercase() !in localOnlyFolders
+            }
+            // 单向仅上传：检查全部本地非回收站、非“仅本地文件夹”笔记，确保新服务器或强制覆盖场景不会漏传
+            UploadPolicy.UPLOAD_ONLY_NEW_ONLY,
+            UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> localNotes.filter {
+                it.trashedAt == null &&
+                    it.folderName?.lowercase() !in localOnlyFolders
+            }
         }
         val totalToUpload = pendingNotes.size
 
@@ -122,7 +133,12 @@ internal class NoteUploader(
 
         // 🆕 v2.16.0: Stand des Servers holen, BEVOR irgendetwas geschrieben wird — sonst
         // gewinnt, wer als Zweiter synct, und der Download sieht den Konflikt nie.
-        val serverSnapshot = fetchServerSnapshot(webdav, serverUrl, pendingNotes)
+        val serverSnapshot = fetchServerSnapshot(
+            webdav = webdav,
+            serverUrl = serverUrl,
+            pendingNotes = pendingNotes,
+            includeAllFolders = policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+        )
 
         // 🆕 v2.7.0 (Folders): benötigte Subdirectories einmalig anlegen (vor parallelem Upload).
         // WebDavClient.createDirectory toleriert 405 (existiert) und macht list()-Fallback bei 404.
@@ -166,7 +182,8 @@ internal class NoteUploader(
                             markdownDirExists = markdownDirExists,
                             mdExportMutex = mdExportMutex,
                             mdFailed = mdFailed,
-                            serverSnapshot = serverSnapshot // 🆕 v2.16.0
+                            serverSnapshot = serverSnapshot, // 🆕 v2.16.0
+                            policy = policy
                         )
 
                         // Progress-Update thread-safe via AtomicInteger
@@ -342,7 +359,8 @@ internal class NoteUploader(
         markdownDirExists: Boolean,
         mdExportMutex: Mutex,
         mdFailed: MutableMap<String, Exception>,
-        serverSnapshot: ServerSnapshot
+        serverSnapshot: ServerSnapshot,
+        policy: UploadPolicy = UploadPolicy.TWO_WAY
     ): UploadTaskResult {
         val maxRetries = 2
         val retryDelayMs = 500L
@@ -357,11 +375,29 @@ internal class NoteUploader(
 
                 val cachedETag = eTagCache.getJsonETag(note.id)
 
-                // Skip (Inhalt unverändert) und Konflikt (Server hat sich bewegt) werden beide
-                // entschieden, BEVOR irgendetwas geschrieben wird.
-                preflight(note, cachedETag, serverSnapshot)?.let { return it }
+                // 单向“仅上传”策略分支
+                when (policy) {
+                    UploadPolicy.UPLOAD_ONLY_NEW_ONLY -> {
+                        val existsOnServer = note.folderName in serverSnapshot.listedFolders &&
+                            note.id in serverSnapshot.etags
+                        if (existsOnServer) {
+                            // 仅上传新文件模式：跳过服务器已存在的文件，不覆盖远端内容
+                            Logger.d(TAG, "   ⏭️ Upload-only (new only): skipping existing server note ${note.id}")
+                            return UploadTaskResult.Skipped(noteId = note.id, reason = "Already exists on server")
+                        }
+                    }
+                    UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> {
+                        // 强制以本地覆盖服务器，跳过冲突与哈希跳过预检
+                    }
+                    UploadPolicy.TWO_WAY -> {
+                        // Skip (Inhalt unverändert) und Konflikt (Server hat sich bewegt) werden beide
+                        // entschieden, BEVOR irgendetwas geschrieben wird.
+                        preflight(note, cachedETag, serverSnapshot)?.let { return it }
+                    }
+                }
 
-                val noteToUpload = note.copy(syncStatus = SyncStatus.SYNCED)
+                val encryptedNote = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
+                val noteToUpload = encryptedNote.copy(syncStatus = SyncStatus.SYNCED)
                 val jsonBytes = noteToUpload.toJson().toByteArray()
 
                 Logger.d(TAG, "   📤 Uploading: ${note.id}.json (${note.title}) [attempt ${attempt + 1}]")
@@ -371,7 +407,12 @@ internal class NoteUploader(
                 // der Download sie überhaupt zu sehen bekommt.
                 // Datei fehlt am Zielpfad (verschoben, Ordner umbenannt): den alten ETag als
                 // If-Match lehnen Apache und sabre/dav (Nextcloud) mit 412 ab.
-                val ifMatchETag = cachedETag.takeUnless { serverSnapshot.lacks(note) }
+                val ifMatchETag = when (policy) {
+                    UploadPolicy.TWO_WAY -> cachedETag.takeUnless { serverSnapshot.lacks(note) }
+                    // 单向仅上传（新建或强制覆盖）不使用 If-Match，防止 412 阻断强制推送
+                    UploadPolicy.UPLOAD_ONLY_NEW_ONLY,
+                    UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> null
+                }
                 val putEtag = try {
                     putWithPrecondition(webdav, noteUrl, jsonBytes, ifMatchETag)
                 } catch (e: WebDavException) {
@@ -386,7 +427,16 @@ internal class NoteUploader(
                 logUpload(noteToUpload)
 
                 val didExportMarkdown = if (markdownExportEnabled) {
-                    syncMarkdownMirror(webdav, serverUrl, noteToUpload, markdownDirExists, mdExportMutex, mdFailed)
+                    syncMarkdownMirror(
+                        webdav = webdav,
+                        serverUrl = serverUrl,
+                        note = noteToUpload,
+                        markdownDirExists = markdownDirExists,
+                        mdExportMutex = mdExportMutex,
+                        mdFailed = mdFailed,
+                        forceExport = policy == UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER,
+                        skipIfExistsOnServer = policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                    )
                 } else {
                     false
                 }
@@ -487,12 +537,17 @@ internal class NoteUploader(
     private fun fetchServerSnapshot(
         webdav: WebDavClient,
         serverUrl: String,
-        pendingNotes: List<Note>
+        pendingNotes: List<Note>,
+        includeAllFolders: Boolean = false
     ): ServerSnapshot {
-        val foldersToCheck = pendingNotes
-            .filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
-            .map { it.folderName }
-            .toSet()
+        val foldersToCheck = if (includeAllFolders) {
+            pendingNotes.map { it.folderName }.toSet()
+        } else {
+            pendingNotes
+                .filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
+                .map { it.folderName }
+                .toSet()
+        }
         if (foldersToCheck.isEmpty()) return ServerSnapshot()
 
         val etags = mutableMapOf<String, String?>()
@@ -547,7 +602,9 @@ internal class NoteUploader(
         note: Note,
         markdownDirExists: Boolean,
         mdExportMutex: Mutex,
-        mdFailed: MutableMap<String, Exception>
+        mdFailed: MutableMap<String, Exception>,
+        forceExport: Boolean = false,
+        skipIfExistsOnServer: Boolean = false
     ): Boolean = mdExportMutex.withLock {
         try {
             if (note.isTrashed) {
@@ -556,7 +613,7 @@ internal class NoteUploader(
                 Logger.d(TAG, "   🗑️ MD deleted (trashed): ${note.title}")
                 false
             } else {
-                markdownExporter?.invoke(webdav, serverUrl, note, markdownDirExists)
+                markdownExporter?.invoke(webdav, serverUrl, note, markdownDirExists, forceExport, skipIfExistsOnServer)
                 Logger.d(TAG, "   📝 MD exported: ${note.title}")
                 true
             }
@@ -686,3 +743,4 @@ internal class NoteUploader(
         return digest.joinToString("") { "%02x".format(it) }
     }
 }
+// Version: 1.1.0-heynote

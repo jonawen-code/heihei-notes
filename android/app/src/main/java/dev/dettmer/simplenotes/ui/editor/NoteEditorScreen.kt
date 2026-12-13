@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.content.ClipData
@@ -15,9 +16,15 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,9 +33,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,13 +47,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -69,6 +85,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -78,19 +95,27 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
+import dev.dettmer.simplenotes.markdown.rememberHighlightColors
 import dev.dettmer.simplenotes.markdown.MarkdownPreview
 import dev.dettmer.simplenotes.markdown.TapAnchor
 import dev.dettmer.simplenotes.models.NoteType
+import dev.dettmer.simplenotes.security.PrivateSpaceLock
+import dev.dettmer.simplenotes.security.showPrivateSpacePrompt
 import dev.dettmer.simplenotes.ui.editor.components.ChecklistSortDialog
 import dev.dettmer.simplenotes.ui.editor.components.ChecklistTargetPickerDialog
 import dev.dettmer.simplenotes.ui.editor.components.EditorBarTitle
@@ -134,7 +159,11 @@ private const val IME_HIDE_TIMEOUT_MS = 600L
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
-fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit) {
+fun NoteEditorScreen(
+    viewModel: NoteEditorViewModel,
+    onNavigateBack: () -> Unit,
+    isEmbeddedPane: Boolean = false
+) {
     val uiState by viewModel.uiState.collectAsState()
     val checklistItems by viewModel.checklistItems.collectAsState()
     // 🆕 (#126-Nachgang): Anzeigemodus der Statistik-Pille, notizübergreifend gemerkt.
@@ -151,25 +180,16 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
         return
     }
 
-    // 🆕 v2.0.1: Markdown Preview default for existing TEXT notes
-    // v2.8.0: savedPreviewMode persists across TEXT↔CHECKLIST type changes so Undo
-    // can restore the exact mode the user was in before the conversion — not just the
-    // global default. Initialized from the user preference so first open is correct.
-    var savedPreviewMode by rememberSaveable { mutableStateOf(uiState.defaultStartInPreviewMode) }
-    // 🆕 Issue #156: Gegenstück für Checklisten. Nur eine als Checkliste geöffnete Notiz startet
-    // im Lesemodus; nach TEXT→CHECKLIST-Konvertierung bleibt es beim Bearbeiten.
-    var savedChecklistReadMode by rememberSaveable {
-        mutableStateOf(uiState.noteType == NoteType.CHECKLIST && uiState.checklistStartInReadMode)
-    }
-    // Both isNewNote and noteType are keys so the value is recomputed synchronously
-    // (in the same frame) whenever the type changes — avoids a one-frame flash.
-    // rememberSaveable: Modus überlebt Drehen/Größenwechsel (Activity hat kein configChanges).
+    // V2.0-HeyNote: 需求 8——新建笔记默认直接进入编辑态，打开已有笔记一律默认进入只读浏览模式（不弹键盘），
+    // 需手动点击顶部“编辑（铅笔）”按钮才切换至编辑态。
+    var savedPreviewMode by rememberSaveable { mutableStateOf(true) }
+    var savedChecklistReadMode by rememberSaveable { mutableStateOf(true) }
     var isPreviewMode by rememberSaveable(uiState.isNewNote, uiState.noteType) {
         mutableStateOf(
             when {
                 uiState.isNewNote -> false
                 uiState.noteType == NoteType.CHECKLIST -> savedChecklistReadMode
-                else -> savedPreviewMode // TEXT: restore saved value (covers Undo)
+                else -> savedPreviewMode
             }
         )
     }
@@ -181,9 +201,19 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
     var showOverflowMenu by remember { mutableStateOf(false) } // 🆕 v1.10.0-Papa
     var showColorPicker by remember { mutableStateOf(false) } // 🆕 v2.5.0
     var showConvertDialog by remember { mutableStateOf(false) }
+    var showAddLabelDialog by remember { mutableStateOf(false) }
+    // V2.0-HeyNote: 需求 9——删除前二次确认、已有笔记修改后保存/退出二次确认
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showUnsavedConfirmDialog by remember { mutableStateOf(false) }
+    val allExistingLabels by viewModel.allExistingLabels.collectAsState()
     var focusNewItemId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val editorContext = LocalContext.current
+    val hostActivity = editorContext as? FragmentActivity
+    val movePrivateSubtitle = stringResource(R.string.editor_private_prompt_move_subtitle)
+    val removePrivateSubtitle = stringResource(R.string.editor_private_prompt_remove_subtitle)
+    val privateUnavailableMsg = stringResource(R.string.private_space_unavailable_message)
 
     // 🆕 v2.2.0: Checklist Item Context Menu — State für Aktion 3
     var copyToChecklistItemId by remember { mutableStateOf<String?>(null) }
@@ -260,10 +290,12 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
 
     // 🆕 v1.9.0 (F07): Lifted TextFieldState for toolbar access
     val textFieldState = rememberTextFieldState(initialText = uiState.content)
+    // v1.1.1-heynote: 图文原地分段编辑时，跟踪当前聚焦/激活的文字块 TextFieldState，供底部常驻工具栏与图片插入使用
+    var activeTextFieldState by remember(textFieldState) { mutableStateOf(textFieldState) }
 
     // 🆕 Bild-Attachments: Photo-Picker → ViewModel verarbeitet + speichert → Markdown einfügen
     val isAttachingImage by viewModel.isAttachingImage.collectAsState()
-    val imagePickerLauncher = rememberImagePickerLauncher(viewModel, textFieldState, scope)
+    val imagePickerLauncher = rememberImagePickerLauncher(viewModel, { activeTextFieldState }, scope)
 
     // v2.0.0: Register content provider so saveOnBack() can read the latest
     // TextFieldState content directly — avoids snapshotFlow race condition
@@ -303,45 +335,50 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
         }
     }
 
-    // #131: Zurück beim Bearbeiten führt erst in den Lesemodus, sofern die Notiz sonst darin startet.
-    // Neue Notizen und „startet im Bearbeiten“ verlassen den Editor wie bisher; der Pfeil oben auch.
-    val opensInReadMode = if (uiState.noteType == NoteType.TEXT) {
-        uiState.defaultStartInPreviewMode
-    } else {
-        uiState.checklistStartInReadMode
+    // V2.0-HeyNote: 统一的保存与退出拦截逻辑（需求 9）：
+    // - 已有笔记有实质修改：弹出“保存更改 / 放弃更改 / 继续编辑”确认框；
+    // - 已有笔记未修改（含通过 Undo 恢复原状）：直接退出并保持原有 modified 时间戳不变；
+    // - 新建笔记：直接保存/退出。
+    val handleRequestSave: () -> Unit = {
+        if (!uiState.isNewNote && viewModel.hasModificationsFromInitial()) {
+            keyboardController?.hide()
+            showUnsavedConfirmDialog = true
+        } else {
+            viewModel.saveNote()
+        }
     }
-    BackHandler(enabled = newDesign && !isPreviewMode && !uiState.isNewNote && opensInReadMode) {
-        keyboardController?.hide()
-        isPreviewMode = true
+    val handleRequestExit: () -> Unit = {
+        if (!uiState.isNewNote && viewModel.hasModificationsFromInitial()) {
+            keyboardController?.hide()
+            showUnsavedConfirmDialog = true
+        } else if (!uiState.isNewNote) {
+            keyboardController?.hide()
+            viewModel.restoreBaselineIfUnchanged { onNavigateBack() }
+        } else {
+            onNavigateBack()
+        }
     }
 
-    // v1.5.0: Auto-focus and show keyboard
-    // v2.0.1: Skip auto-focus for existing TEXT notes (they start in preview mode)
-    // v2.8.0: Show keyboard when existing TEXT note loads directly in edit mode (user preference)
-    // 🆕 v2.11.0: New-note focus target configurable (title vs. content / first checklist item)
+    // 拦截系统返回手势：已有笔记存在未确认修改时先弹出二次确认对话框
+    BackHandler(enabled = !isEmbeddedPane) {
+        handleRequestExit()
+    }
+
+    // V2.0-HeyNote: 需求 8——仅新建笔记自动聚焦并弹出键盘，打开已有笔记严禁自动弹键盘
     LaunchedEffect(uiState.isNewNote) {
-        delay(LAYOUT_DELAY_MS) // Wait for layout
+        if (!uiState.isNewNote) return@LaunchedEffect
+        delay(LAYOUT_DELAY_MS)
         when {
-            uiState.isNewNote && !uiState.newNoteFocusContent && (!newDesign || uiState.titleFieldEnabled) -> {
-                // New note (default): focus title
+            !uiState.newNoteFocusContent && (!newDesign || uiState.titleFieldEnabled) -> {
                 titleFocusRequester.requestFocus()
                 keyboardController?.show()
             }
-            uiState.isNewNote && uiState.noteType == NoteType.TEXT -> {
-                // 🆕 v2.11.0: user preference — start in content field
+            uiState.noteType == NoteType.TEXT -> {
                 contentFocusRequester.requestFocus()
                 keyboardController?.show()
             }
-            uiState.isNewNote -> {
-                // 🆕 v2.11.0: CHECKLIST — focus the first (empty) item via the existing
-                // focusNewItemId mechanism (same path as the title onNext handler below)
+            else -> {
                 focusNewItemId = checklistItems.firstOrNull()?.id
-                keyboardController?.show()
-            }
-            !isPreviewMode && uiState.noteType == NoteType.TEXT -> {
-                // Existing note opened in edit mode via user preference — isPreviewMode stays
-                // false (no state change), so LaunchedEffect(isPreviewMode) never fires here.
-                contentFocusRequester.requestFocus()
                 keyboardController?.show()
             }
         }
@@ -373,6 +410,8 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                 // 🆕 v1.10.0-Papa: handled by Activity
                 is NoteEditorEvent.OpenCalendar -> Unit
                 is NoteEditorEvent.ShareAsText -> Unit
+                is NoteEditorEvent.ShareAsMarkdown -> Unit
+                is NoteEditorEvent.ShareAsLongImage -> Unit
                 is NoteEditorEvent.ShareAsPdf -> Unit
                 is NoteEditorEvent.CopyToClipboard -> {
                     scope.launch {
@@ -466,9 +505,9 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = handleRequestExit) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = if (isEmbeddedPane) Icons.Outlined.Close else Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back)
                         )
                     }
@@ -476,7 +515,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                 actions = {
                     // E9: Leiste als Titelfeld zeigt nur Zurück und Speichern.
                     if (barTitleEditing && titleInBar) {
-                        SaveStateButton(saved = showSaved) { viewModel.saveNote() }
+                        SaveStateButton(saved = showSaved) { handleRequestSave() }
                         return@TopAppBar
                     }
                     // 🆕 v1.9.0 (F07): Markdown Preview Toggle
@@ -526,8 +565,21 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                         }
                     }
 
+                    // Step 3: 星标收藏快捷切换按钮（高对比度实心琥珀星 / 空心星）
+                    IconButton(onClick = { viewModel.toggleFavorite() }) {
+                        Icon(
+                            imageVector = if (uiState.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = stringResource(R.string.action_toggle_favorite),
+                            tint = if (uiState.isFavorite) {
+                                if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+                            } else {
+                                LocalContentColor.current
+                            }
+                        )
+                    }
+
                     // Save button (E5: im neuen Design mit Zustand)
-                    SaveStateButton(saved = showSaved) { viewModel.saveNote() }
+                    SaveStateButton(saved = showSaved) { handleRequestSave() }
 
                     // 🆕 v1.10.0-Papa: Overflow menu (Calendar, Share, PDF, Delete)
                     // 🆕 v1.10.0-P2: Box ensures menu anchors to the ⋮ button,
@@ -575,6 +627,28 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                 EditorMenuAction.ADD_TITLE -> focusTitleOnShow = true
                                 EditorMenuAction.COLOR -> showColorPicker = true
                                 EditorMenuAction.CONVERT -> showConvertDialog = true
+                                EditorMenuAction.DELETE -> showDeleteConfirmDialog = true
+                                EditorMenuAction.TOGGLE_PRIVATE -> {
+                                    val targetPrivate = !uiState.isPrivate
+                                    if (PrivateSpaceLock.isUnlocked.value) {
+                                        viewModel.togglePrivate(targetPrivate)
+                                    } else if (hostActivity != null) {
+                                        showPrivateSpacePrompt(
+                                            activity = hostActivity,
+                                            subtitle = if (targetPrivate) movePrivateSubtitle else removePrivateSubtitle,
+                                            onSuccess = {
+                                                PrivateSpaceLock.unlock()
+                                                viewModel.togglePrivate(targetPrivate)
+                                            },
+                                            onCancelled = {},
+                                            onUnavailable = {
+                                                scope.launch { snackbarHostState.showSnackbar(privateUnavailableMsg) }
+                                            }
+                                        )
+                                    } else {
+                                        scope.launch { snackbarHostState.showSnackbar(privateUnavailableMsg) }
+                                    }
+                                }
                             }
                         }
                     } // Box
@@ -604,21 +678,14 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                         .background(noteAccentColor ?: Color.Transparent)
                 )
             }
-            // Formatierleiste sichtbar? Dann kein Abstand darunter, sonst bleiben ~20 dp bis zur Tastatur leer (#131).
-            // E6: im neuen Design erst mit der Tastatur, sonst steht die Leiste kurz allein am unteren Rand.
-            // Mit Hardware-Tastatur kommt keine Bildschirmtastatur, dann sofort.
-            val hasHardwareKeyboard =
-                LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
-            val showFormattingBar = uiState.noteType == NoteType.TEXT &&
-                !isPreviewMode &&
-                isContentFocused &&
-                uiState.formattingBarEnabled &&
-                (!newDesign || isImeVisible || hasHardwareKeyboard)
+            // V2.0-HeyNote: 需求 11——进入编辑态后，格式工具栏常驻固定在屏幕底部；
+            // 键盘收起时贴底，键盘弹出时由 Scaffold 的 imePadding() 自动顶起在键盘上方
+            val showFormattingBar = uiState.noteType == NoteType.TEXT && !isPreviewMode
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .wrapContentWidth(align = Alignment.CenterHorizontally) // 🆕 v1.10.0-P2: Center on tablets
-                    .widthIn(max = 720.dp) // 🆕 v1.10.0-P2: Constrain width for readability
+                    .widthIn(max = 680.dp) // Step 4: 平板宽屏限制正文最大阅读宽度 680.dp 居中，防止出现过长面条字
                     .fillMaxWidth() // 🆕 v1.10.0-P2: Fill up to constrained width
                     .padding(
                         start = Dimensions.SpacingLarge,
@@ -629,6 +696,51 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
             ) {
                 // 🆕 v2.16.0: Konflikt-Banner über allem anderen — die Entscheidung kommt vor
                 // dem Weiterschreiben, sonst läuft der nächste Upload wieder in dasselbe 412.
+                if (uiState.isPrivate) {
+                    Surface(
+                        color = Color(0xFF141C24),
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = Dimensions.SpacingMedium)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = Color(0xFFFFB300),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.editor_private_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+                if (uiState.decryptionFailed) {
+                    Surface(
+                        color = Color(0xFF7F1D1D),
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = Dimensions.SpacingMedium)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_private_decrypt_failed),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
                 if (uiState.hasConflict) {
                     ConflictBanner(
                         onKeepLocal = { viewModel.resolveConflictKeepLocal() },
@@ -692,19 +804,14 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                 }
                             }
                         }
-                        // E4 / C3: Änderungsdatum und Wortzahl bzw. offen/erledigt statt Pille.
+                        // V2.0-HeyNote: 需求 14——副标题仅保留时间信息（移除“· XX 词语”统计与分隔圆点）
                         NoteMetaLine(
-                            // #180: Wortzähler „Aus“ nimmt die ganze Zeile weg, das Datum steht auch auf der Karte.
-                            editedAt = lastEditedAt.takeIf { uiState.wordCounterVisibility != WordCounterVisibility.OFF },
+                            editedAt = lastEditedAt,
                             text = uiState.content,
                             mode = noteStatsMode,
-                            showStats = noteStatsVisible,
-                            onCycle = { viewModel.cycleNoteStatsMode() },
-                            checklistCounts = if (uiState.noteType == NoteType.CHECKLIST) {
-                                checklistItems.count { !it.isChecked } to checklistItems.count { it.isChecked }
-                            } else {
-                                null
-                            },
+                            showStats = false,
+                            onCycle = {},
+                            checklistCounts = null,
                             modifier = Modifier.padding(
                                 horizontal = Dimensions.SpacingSmall,
                                 vertical = Dimensions.SpacingXSmall
@@ -735,6 +842,16 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
+                // Step 3 + V2.0-HeyNote: 编辑器多标签流式展示与管理栏（只读态隐藏编辑/移除按钮，防误触）
+                EditorLabelsBar(
+                    labels = uiState.labels,
+                    isDark = isDark,
+                    readOnly = isPreviewMode,
+                    onRemoveLabel = { viewModel.removeLabel(it) },
+                    onAddClick = { showAddLabelDialog = true },
+                    modifier = Modifier.padding(bottom = Dimensions.SpacingMedium)
+                )
+
                 when (uiState.noteType) {
                     NoteType.TEXT -> {
                         val linkColor = MaterialTheme.colorScheme.primary
@@ -742,8 +859,25 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                         val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
                         val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
                         val fontSizeMultiplier = LocalFontSizeMultiplier.current
-                        val markdownTransformation = remember(linkColor, codeBackground, codeColor, markerColor, fontSizeMultiplier) {
-                            MarkdownOutputTransformation(linkColor, codeBackground, codeColor, markerColor, fontSizeMultiplier)
+                        val (highlightBackground, highlightColor) = rememberHighlightColors()
+                        val markdownTransformation = remember(
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            markerColor,
+                            fontSizeMultiplier,
+                            highlightBackground,
+                            highlightColor
+                        ) {
+                            MarkdownOutputTransformation(
+                                linkColor = linkColor,
+                                codeBackground = codeBackground,
+                                codeColor = codeColor,
+                                markerColor = markerColor,
+                                fontSizeMultiplier = fontSizeMultiplier,
+                                highlightBackground = highlightBackground,
+                                highlightColor = highlightColor
+                            )
                         }
                         // 🔧 (#126-Nachgang): Inhalt und Statistik-Pille teilen sich eine Box —
                         // die Pille schwebt darüber, statt eine eigene 48-dp-Zeile zu belegen.
@@ -768,15 +902,8 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                         blocks = blocks,
                                         modifier = Modifier.fillMaxSize(),
                                         scrollState = previewScrollState,
-                                        // E10 (#131), Stufe 1: Tipp auf den Text öffnet das Bearbeiten an derselben Stelle.
-                                        onTextTap = if (newDesign) {
-                                            { anchor ->
-                                                tapAnchor = anchor
-                                                isPreviewMode = false
-                                            }
-                                        } else {
-                                            null
-                                        },
+                                        // V2.0-HeyNote: 需求 8——只读浏览模式点击正文不自动切入编辑态，需手动点击顶部铅笔按钮
+                                        onTextTap = null,
                                         // 🆕 Bild-Attachments v2: Long-Press-Menü schreibt Größe/Ausrichtung
                                         // zurück in die Markdown-Source. Explizites updateContent ist
                                         // zwingend: die snapshotFlow-Bridge lebt in TextNoteContent (im
@@ -797,7 +924,7 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                         }
                                     )
                                 } else {
-                                    // Content Input for TEXT notes
+                                    // Content Input for TEXT notes（含图文原地分段 WYSIWYG 编辑）
                                     TextNoteContent(
                                         textFieldState = textFieldState,
                                         onContentChange = { viewModel.updateContent(it) },
@@ -805,9 +932,14 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                         outputTransformation = markdownTransformation,
                                         // 🆕 v2.12.0: Bilder aus der Zwischenablage
                                         onPasteImages = { uris ->
-                                            scope.launch { attachAndInsertImages(viewModel, textFieldState, uris) }
+                                            scope.launch { attachAndInsertImages(viewModel, activeTextFieldState, uris) }
                                         },
                                         onFocusChanged = { isContentFocused = it },
+                                        onBeforeCheckboxToggle = { viewModel.recordImmediateUndoCheckpoint() },
+                                        onActiveTextFieldStateChange = { activeTextFieldState = it },
+                                        onImageTokensChange = { image, size, align, altText ->
+                                            applyImageTokenRewrite(textFieldState, viewModel, image, size, align, altText)
+                                        },
                                         modifier = Modifier.fillMaxSize(),
                                         tapAnchor = tapAnchor,
                                         onTapAnchorApplied = { tapAnchor = null }
@@ -815,31 +947,16 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                                 }
                             }
 
-                            // 🆕 v2.16.0 (Issue #126): Wort-/Zeichenzahl, Tippen wechselt.
-                            // E4: im neuen Design steht die Zahl in der Zeile unter dem Titel.
-                            if (!newDesign && noteStatsVisible) {
-                                NoteStatsPill(
-                                    text = uiState.content,
-                                    mode = noteStatsMode,
-                                    onCycle = { viewModel.cycleNoteStatsMode() },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(Dimensions.SpacingMedium)
-                                )
-                            }
+                            // V2.0-HeyNote: 需求 14——移除词语统计浮窗
                         }
 
-                        // Bleibt außerhalb der Box: sonst schwebte die Pille über den Formatier-Icons.
+                        // V2.0-HeyNote: 需求 11——编辑态底部常驻格式工具栏（键盘收起时贴底，弹出时由 imePadding 自动顶起在键盘上方）
                         if (showFormattingBar) {
                             MarkdownToolbar(
-                                floating = newDesign, // E6: abgerundeter, schwebender Balken
-                                // #180: geht mit der Tastatur; verschwände sie erst am Ende, spränge der Text.
-                                modifier = if (newDesign && !hasHardwareKeyboard) {
-                                    Modifier.shrinkWithKeyboard(Dimensions.SpacingLarge) { imeOpen.value }
-                                } else {
-                                    Modifier
-                                },
-                                textFieldState = textFieldState,
+                                floating = newDesign,
+                                modifier = Modifier.padding(bottom = Dimensions.SpacingSmall),
+                                textFieldState = activeTextFieldState,
+                                onBeforeAction = { viewModel.recordImmediateUndoCheckpoint() },
                                 onImageClick = {
                                     imagePickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -925,6 +1042,17 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
     }
 
     // 🆕 v2.5.0: Note color picker sheet
+    if (showAddLabelDialog) {
+        AddLabelDialog(
+            currentLabels = uiState.labels,
+            existingLabels = allExistingLabels,
+            isDark = isDark,
+            onAddLabel = { viewModel.addLabel(it) },
+            onToggleExistingLabel = { viewModel.toggleLabel(it) },
+            onDismiss = { showAddLabelDialog = false }
+        )
+    }
+
     if (showColorPicker) {
         NoteColorPickerSheet(
             currentColor = uiState.color,
@@ -932,6 +1060,64 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
                 viewModel.setColor(hex)
             },
             onDismiss = { showColorPicker = false }
+        )
+    }
+
+    // V2.0-HeyNote: 需求 9——删除笔记前二次确认对话框
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            title = { Text(stringResource(R.string.editor_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.editor_delete_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirmDialog = false
+                    viewModel.deleteNote()
+                }) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    // V2.0-HeyNote: 需求 9——修改已有笔记后保存或返回退出前的三选一二次确认对话框（保存更改 / 放弃更改 / 继续编辑）
+    if (showUnsavedConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedConfirmDialog = false },
+            title = { Text(stringResource(R.string.editor_unsaved_confirm_title)) },
+            text = { Text(stringResource(R.string.editor_unsaved_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnsavedConfirmDialog = false
+                    viewModel.saveNote()
+                }) {
+                    Text(stringResource(R.string.editor_unsaved_save))
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        showUnsavedConfirmDialog = false
+                        viewModel.discardChangesAndExit { onNavigateBack() }
+                    }) {
+                        Text(
+                            text = stringResource(R.string.editor_unsaved_discard),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    TextButton(onClick = { showUnsavedConfirmDialog = false }) {
+                        Text(stringResource(R.string.editor_unsaved_continue))
+                    }
+                }
+            }
         )
     }
 
@@ -993,3 +1179,237 @@ fun NoteEditorScreen(viewModel: NoteEditorViewModel, onNavigateBack: () -> Unit)
         )
     }
 }
+
+/**
+ * Step 3: 编辑器横向流式标签管理栏（FlowRow）。
+ * 高对比度胶囊样式（深炭底白字 / 暗色模式亮白底深炭字），禁止淡紫背景；
+ * 所有横向图文严格 `Alignment.CenterVertically` 并消除字体上下默认留白。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorLabelsBar(
+    labels: List<String>,
+    isDark: Boolean,
+    readOnly: Boolean = false,
+    onRemoveLabel: (String) -> Unit,
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (readOnly && labels.isEmpty()) return
+    val chipBg = if (isDark) Color(0xFFF1F5F9) else Color(0xFF141C24)
+    val chipFg = if (isDark) Color(0xFF0F172A) else Color.White
+    val addBg = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
+    val addFg = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val addBorder = if (isDark) Color(0xFF64748B) else Color(0xFF475569)
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        labels.forEach { label ->
+            Surface(
+                shape = CircleShape,
+                color = chipBg,
+                contentColor = chipFg,
+                border = BorderStroke(1.dp, chipBg)
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        start = 10.dp,
+                        end = if (readOnly) 10.dp else 6.dp,
+                        top = 5.dp,
+                        bottom = 5.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Label,
+                        contentDescription = null,
+                        tint = chipFg,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = labelStyle,
+                        color = chipFg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!readOnly) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable { onRemoveLabel(label) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.editor_remove_label_cd, label),
+                                tint = chipFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!readOnly) {
+            Surface(
+                shape = CircleShape,
+                color = addBg,
+                contentColor = addFg,
+                border = BorderStroke(1.dp, addBorder),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onAddClick)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = addFg,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.editor_add_label),
+                        style = labelStyle,
+                        color = addFg,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Step 3: 编辑器添加/管理标签弹窗（支持输入新标签或一键勾选历史已有标签）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddLabelDialog(
+    currentLabels: List<String>,
+    existingLabels: List<String>,
+    isDark: Boolean,
+    onAddLabel: (String) -> Unit,
+    onToggleExistingLabel: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var inputText by remember { mutableStateOf("") }
+    val selectedBg = if (isDark) Color(0xFFF1F5F9) else Color(0xFF141C24)
+    val selectedFg = if (isDark) Color(0xFF0F172A) else Color.White
+    val unselectedBg = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
+    val unselectedFg = if (isDark) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+    val unselectedBorder = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+    val chipStyle = MaterialTheme.typography.labelMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+
+    val submitInput = {
+        val trimmed = inputText.trim()
+        if (trimmed.isNotEmpty()) {
+            onAddLabel(trimmed)
+            inputText = ""
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.editor_label_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    placeholder = { Text(stringResource(R.string.editor_label_input_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submitInput() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (existingLabels.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.editor_label_existing_section),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        existingLabels.forEach { tag ->
+                            val isChecked = currentLabels.any { it.equals(tag, ignoreCase = true) }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isChecked) selectedBg else unselectedBg,
+                                contentColor = if (isChecked) selectedFg else unselectedFg,
+                                border = BorderStroke(
+                                    width = if (isChecked) 1.5.dp else 1.dp,
+                                    color = if (isChecked) selectedBg else unselectedBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onToggleExistingLabel(tag) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Label,
+                                        contentDescription = null,
+                                        tint = if (isChecked) selectedFg else unselectedFg,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = tag,
+                                        style = chipStyle,
+                                        color = if (isChecked) selectedFg else unselectedFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    submitInput()
+                    onDismiss()
+                }
+            ) {
+                Text(
+                    if (inputText.isNotBlank()) {
+                        stringResource(R.string.editor_label_add_action)
+                    } else {
+                        stringResource(R.string.ok)
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+// Version: V2.0-HeyNote

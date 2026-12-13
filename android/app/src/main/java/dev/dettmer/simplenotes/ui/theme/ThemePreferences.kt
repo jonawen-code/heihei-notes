@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.theme
 
 import android.content.SharedPreferences
@@ -10,19 +11,32 @@ import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.toEnumOrDefault
 
 /**
- * FontSizeScale — app-level text size override applied on top of the M3 typography.
- * [multiplier] null means "use system default" (no override); non-null values scale
- * all M3 TextStyle font sizes by the given factor.
+ * FontSizeScale — 四端适配的本机全局字号缩放倍率（仅存本机 SharedPreferences，严禁同步）。
+ * 适配不同视距（小米 MIX2S / 小米 13 / 荣耀 Magic9 / 联想小新 Pad Pro）：
+ * - 0.9x 紧凑 / 1.0x 标准 / 1.15x 大字 / 1.3x 特大
  */
-enum class FontSizeScale(val displayNameResId: Int, val multiplier: Float?) {
-    SYSTEM(R.string.font_size_system, null),
-    SMALL(R.string.font_size_small, 0.85f),
-    NORMAL(R.string.font_size_normal, 1.0f),
-    LARGE(R.string.font_size_large, 1.15f),
-    XLARGE(R.string.font_size_xlarge, 1.3f)
+enum class FontSizeScale(val displayNameResId: Int, val multiplier: Float, val scaleTag: String) {
+    COMPACT(R.string.font_size_compact, 0.9f, "0.9x"),
+    NORMAL(R.string.font_size_normal, 1.0f, "1.0x"),
+    LARGE(R.string.font_size_large, 1.15f, "1.15x"),
+    XLARGE(R.string.font_size_xlarge, 1.3f, "1.3x");
+
+    companion object {
+        fun fromStored(value: String?): FontSizeScale = when (value) {
+            "COMPACT", "SMALL" -> COMPACT
+            "NORMAL", "SYSTEM" -> NORMAL
+            "LARGE" -> LARGE
+            "XLARGE" -> XLARGE
+            else -> NORMAL
+        }
+
+        fun fromMultiplier(multiplier: Float): FontSizeScale = entries.minByOrNull {
+            kotlin.math.abs(it.multiplier - multiplier)
+        } ?: NORMAL
+    }
 }
 
-/** Provides the effective font size multiplier (1.0f when SYSTEM is selected). */
+/** Provides the effective device-local font scale multiplier (default 1.0f). */
 val LocalFontSizeMultiplier = staticCompositionLocalOf { 1.0f }
 
 /** UI-Beta: true = neues Design (Editor als Blatt, neue Übersicht). Gesetzt von [SimpleNotesTheme]. */
@@ -78,7 +92,7 @@ enum class NotePreviewLength(
     val itemMaxLines: Int
 ) {
     TITLE_ONLY(R.string.note_preview_length_title_only, 0, 0, 0, 1),
-    COMPACT(R.string.note_preview_length_compact, 2, 2, 4, 1),
+    COMPACT(R.string.note_preview_length_compact, 1, 1, 1, 1),
     STANDARD(R.string.note_preview_length_standard, 3, 3, 6, 1),
     LONG(R.string.note_preview_length_long, 5, 4, 8, 2),
     EXTRA_LONG(R.string.note_preview_length_extra_long, 8, 6, 10, 2)
@@ -92,7 +106,8 @@ enum class NotePreviewLength(
 object ThemePreferences {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_COLOR_THEME = "color_theme"
-    private const val KEY_FONT_SIZE_SCALE = "font_size_scale"
+    internal const val KEY_FONT_SIZE_SCALE = "font_size_scale"
+    internal const val KEY_FONT_SCALE_MULTIPLIER = "font_scale_multiplier"
     private const val KEY_NOTE_PREVIEW_LENGTH = "note_preview_length"
 
     fun getThemeMode(prefs: SharedPreferences): ThemeMode {
@@ -114,12 +129,25 @@ object ThemePreferences {
     }
 
     fun getFontSizeScale(prefs: SharedPreferences): FontSizeScale {
-        val stored = prefs.getString(KEY_FONT_SIZE_SCALE, FontSizeScale.SYSTEM.name)
-        return stored.toEnumOrDefault(FontSizeScale.SYSTEM)
+        if (prefs.contains(KEY_FONT_SCALE_MULTIPLIER)) {
+            return FontSizeScale.fromMultiplier(prefs.getFloat(KEY_FONT_SCALE_MULTIPLIER, FontSizeScale.NORMAL.multiplier))
+        }
+        return FontSizeScale.fromStored(prefs.getString(KEY_FONT_SIZE_SCALE, FontSizeScale.NORMAL.name))
     }
 
     fun setFontSizeScale(prefs: SharedPreferences, scale: FontSizeScale) {
-        prefs.edit { putString(KEY_FONT_SIZE_SCALE, scale.name) }
+        // 严格仅保存在设备本地 SharedPreferences，严禁写入同步数据
+        prefs.edit {
+            putString(KEY_FONT_SIZE_SCALE, scale.name)
+            putFloat(KEY_FONT_SCALE_MULTIPLIER, scale.multiplier)
+        }
+    }
+
+    /** 读取本机持久化的全局字号缩放倍率（0.9f / 1.0f / 1.15f / 1.3f）。 */
+    fun getFontScaleMultiplier(prefs: SharedPreferences): Float = getFontSizeScale(prefs).multiplier
+
+    fun setFontScaleMultiplier(prefs: SharedPreferences, multiplier: Float) {
+        setFontSizeScale(prefs, FontSizeScale.fromMultiplier(multiplier))
     }
 
     /** UI-Beta: neues Design. Ab Werk an in Debug- und Beta-Builds, aus im stabilen Release. */
@@ -139,3 +167,4 @@ object ThemePreferences {
         prefs.edit { putString(KEY_NOTE_PREVIEW_LENGTH, length.name) }
     }
 }
+// Version: V2.0-HeyNote

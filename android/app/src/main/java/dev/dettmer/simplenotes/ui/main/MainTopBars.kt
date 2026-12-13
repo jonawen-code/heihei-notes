@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import androidx.compose.animation.ContentTransform
@@ -9,12 +10,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -23,16 +31,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.models.NoteType
+import dev.dettmer.simplenotes.ui.main.components.TopBarCreateMenuButton
+import dev.dettmer.simplenotes.ui.main.components.TopBarLabelDropdownButton
 
 // Topbars der Hauptliste (Standard, Auswahl, Ordner) und der Ordner-Wechsel, aus MainScreen.kt ausgelagert.
 
@@ -49,6 +65,13 @@ internal fun MainTopBar(
     syncLegendBadgeCount: Int, // 🆕 v2.19.0: Export-Probleme des letzten Syncs (0 = keine)
     showFilterRow: Boolean, // 🆕 v1.9.0 (F11): Filter row toggle state
     onFilterToggle: () -> Unit, // 🆕 v1.9.0 (F11): Toggle filter row visibility
+    showCreateFolder: Boolean = true,
+    onCreateNote: (NoteType) -> Unit = {},
+    onCreateFolder: () -> Unit = {},
+    labelFilterSummary: MainViewModel.LabelFilterSummary = MainViewModel.LabelFilterSummary(),
+    selectedLabelFilter: String? = null,
+    onSelectLabelFilter: (String?) -> Unit = {},
+    onPrivateSpaceClick: () -> Unit,
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
@@ -69,6 +92,13 @@ internal fun MainTopBar(
                 syncLegendBadgeCount = syncLegendBadgeCount,
                 showFilterRow = showFilterRow,
                 onFilterToggle = onFilterToggle,
+                showCreateFolder = showCreateFolder,
+                onCreateNote = onCreateNote,
+                onCreateFolder = onCreateFolder,
+                labelFilterSummary = labelFilterSummary,
+                selectedLabelFilter = selectedLabelFilter,
+                onSelectLabelFilter = onSelectLabelFilter,
+                onPrivateSpaceClick = onPrivateSpaceClick,
                 onSyncClick = onSyncClick,
                 onSettingsClick = onSettingsClick
             )
@@ -88,9 +118,32 @@ private fun TopBarActions(
     syncLegendBadgeCount: Int,
     showFilterRow: Boolean,
     onFilterToggle: () -> Unit,
+    showCreateFolder: Boolean,
+    onCreateNote: (NoteType) -> Unit,
+    onCreateFolder: () -> Unit,
+    labelFilterSummary: MainViewModel.LabelFilterSummary,
+    selectedLabelFilter: String?,
+    onSelectLabelFilter: (String?) -> Unit,
+    onPrivateSpaceClick: () -> Unit,
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
+    TopBarLabelDropdownButton(
+        summary = labelFilterSummary,
+        selectedLabel = selectedLabelFilter,
+        onSelectLabel = onSelectLabelFilter
+    )
+    TopBarCreateMenuButton(
+        showCreateFolder = showCreateFolder,
+        onCreateNote = onCreateNote,
+        onCreateFolder = onCreateFolder
+    )
+    IconButton(onClick = onPrivateSpaceClick) {
+        Icon(
+            imageVector = Icons.Outlined.Lock,
+            contentDescription = stringResource(R.string.private_space_entry_cd)
+        )
+    }
     IconButton(onClick = onFilterToggle) {
         Icon(
             imageVector = Icons.Outlined.Tune,
@@ -141,11 +194,14 @@ internal fun SelectionTopBar(
     allSelectedPinned: Boolean,
     isSelectedFolderLocalOnly: Boolean = false, // 🆕 v2.8.0 (Local-Only Folders)
     isArchiveView: Boolean = false, // 🆕 v2.11.0 (Archive)
+    inPrivateSpace: Boolean = false, // V2.0-HeyNote: 私密空间内不显示“移入私密空间”
     onCloseSelection: () -> Unit,
     onSelectAll: () -> Unit,
     onTogglePinSelected: () -> Unit,
     onToggleArchiveSelected: () -> Unit = {}, // 🆕 v2.11.0 (Archive)
     onColorClick: () -> Unit,
+    onLabelClick: () -> Unit = {}, // V2.0-HeyNote: 批量贴标签
+    onMoveToPrivateClick: () -> Unit = {}, // V2.0-HeyNote: 批量移入私密空间
     onMoveClick: () -> Unit = {},
     onRename: () -> Unit = {}, // 🆕 v2.7.0 (Folders)
     onToggleLocalOnly: () -> Unit = {}, // 🆕 v2.8.0 (Local-Only Folders)
@@ -176,10 +232,13 @@ internal fun SelectionTopBar(
                 allSelectedPinned = allSelectedPinned,
                 isSelectedFolderLocalOnly = isSelectedFolderLocalOnly,
                 isArchiveView = isArchiveView, // 🆕 v2.11.0 (Archive)
+                inPrivateSpace = inPrivateSpace,
                 onSelectAll = onSelectAll,
                 onTogglePin = onTogglePinSelected,
                 onToggleArchive = onToggleArchiveSelected, // 🆕 v2.11.0 (Archive)
                 onColorClick = onColorClick,
+                onLabelClick = onLabelClick,
+                onMoveToPrivateClick = onMoveToPrivateClick,
                 onMoveClick = onMoveClick,
                 onRename = onRename,
                 onToggleLocalOnly = onToggleLocalOnly,
@@ -205,6 +264,11 @@ internal fun FolderTopBar(
     syncLegendBadgeCount: Int,
     showFilterRow: Boolean,
     onFilterToggle: () -> Unit,
+    onCreateNote: (NoteType) -> Unit = {},
+    labelFilterSummary: MainViewModel.LabelFilterSummary = MainViewModel.LabelFilterSummary(),
+    selectedLabelFilter: String? = null,
+    onSelectLabelFilter: (String?) -> Unit = {},
+    onPrivateSpaceClick: () -> Unit,
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
@@ -232,6 +296,13 @@ internal fun FolderTopBar(
                 syncLegendBadgeCount = syncLegendBadgeCount,
                 showFilterRow = showFilterRow,
                 onFilterToggle = onFilterToggle,
+                showCreateFolder = false,
+                onCreateNote = onCreateNote,
+                onCreateFolder = {},
+                labelFilterSummary = labelFilterSummary,
+                selectedLabelFilter = selectedLabelFilter,
+                onSelectLabelFilter = onSelectLabelFilter,
+                onPrivateSpaceClick = onPrivateSpaceClick,
                 onSyncClick = onSyncClick,
                 onSettingsClick = onSettingsClick
             )
@@ -241,6 +312,118 @@ internal fun FolderTopBar(
             titleContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
+}
+
+/** 高对比度私密空间配色（深炭灰底 + 纯白字 + 琥珀金图标，严禁默认淡紫色）。 */
+private val PrivateTopBarContainer = Color(0xFF141C24)
+private val PrivateBannerContainer = Color(0xFF1E2936)
+private val PrivateAccentAmber = Color(0xFFFFB300)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PrivateSpaceTopBar(
+    showFilterRow: Boolean,
+    onFilterToggle: () -> Unit,
+    onCreateNote: (NoteType) -> Unit = {},
+    labelFilterSummary: MainViewModel.LabelFilterSummary = MainViewModel.LabelFilterSummary(),
+    selectedLabelFilter: String? = null,
+    onSelectLabelFilter: (String?) -> Unit = {},
+    onLockAndExit: () -> Unit
+) {
+    TopAppBar(
+        navigationIcon = {
+            IconButton(onClick = onLockAndExit) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.private_space_lock_and_exit_cd)
+                )
+            }
+        },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.LockOpen,
+                    contentDescription = null,
+                    tint = PrivateAccentAmber,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.private_space_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        actions = {
+            TopBarLabelDropdownButton(
+                summary = labelFilterSummary,
+                selectedLabel = selectedLabelFilter,
+                onSelectLabel = onSelectLabelFilter,
+                iconTint = Color.White
+            )
+            TopBarCreateMenuButton(
+                showCreateFolder = false,
+                onCreateNote = onCreateNote,
+                onCreateFolder = {},
+                iconTint = Color.White
+            )
+            IconButton(onClick = onFilterToggle) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = stringResource(R.string.toggle_filter_row),
+                    tint = if (showFilterRow) PrivateAccentAmber else Color.White
+                )
+            }
+            IconButton(onClick = onLockAndExit) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = stringResource(R.string.private_space_lock_and_exit_cd),
+                    tint = PrivateAccentAmber
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = PrivateTopBarContainer,
+            titleContentColor = Color.White,
+            navigationIconContentColor = Color.White,
+            actionIconContentColor = Color.White
+        )
+    )
+}
+
+@Composable
+internal fun PrivateSpaceStatusBanner(modifier: Modifier = Modifier) {
+    Surface(
+        color = PrivateBannerContainer,
+        contentColor = Color.White,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = null,
+                tint = PrivateAccentAmber,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = stringResource(R.string.private_space_banner_unlocked),
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 /** 🆕 v2.7.0 (Folders): Shared-Axis-X Transition zwischen Root und Ordner (wie Notiz-Öffnen-Animation). */
@@ -261,3 +444,4 @@ internal fun folderNavTransition(forward: Boolean): ContentTransform {
         )
     }
 }
+// Version: V2.0-HeyNote

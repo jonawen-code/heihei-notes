@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sync
@@ -106,7 +109,9 @@ internal fun NotesPane(
     syncScrollToTop: Boolean,
     noteFilter: NoteFilter,
     colorFilter: String?,
+    labelFilter: String? = null,
     showArchived: Boolean = false, // 🆕 v2.11.0 (Archive)
+    inPrivateSpace: Boolean = false,
     searchActive: Boolean = false, // 🆕 v2.16.0 (#141): Suche geht über alle Ordner
     onResetScrollToTop: () -> Unit,
     onResetSyncScrollToTop: () -> Unit,
@@ -128,8 +133,12 @@ internal fun NotesPane(
     val listState = remember(folderKey) { LazyListState() }
     val gridState = remember(folderKey) { LazyStaggeredGridState() }
     // Ordner nur in der Root-Ansicht — und nicht während einer Suche, die ohnehin flach über alles geht
-    val foldersForPane = remember(folders, folderKey, showArchived, searchActive, sortOption, sortDirection) {
-        if (folderKey == null && !showArchived && !searchActive) sortFoldersFn(folders, folderKey) else emptyList()
+    val foldersForPane = remember(folders, folderKey, showArchived, inPrivateSpace, searchActive, sortOption, sortDirection) {
+        if (folderKey == null && !showArchived && !inPrivateSpace && !searchActive) {
+            sortFoldersFn(folders, folderKey)
+        } else {
+            emptyList()
+        }
     }
     // 🆕 v2.7.0 (Folders): Notizen dieses Slots — eigener folderKey, nicht der gerade aktive Ordner.
     // 🆕 v2.11.0 (Archive): Archiv-Ansicht ist eine flache Liste über alle Ordner.
@@ -137,9 +146,9 @@ internal fun NotesPane(
     // verschweigt jeden Treffer in einem Ordner, ohne das irgendwo anzuzeigen.
     // ponytail: sortiert den (kleinen) Ordner-Ausschnitt synchron auf dem Main-Thread — Wechsel auf
     // Dispatchers.Default nur nötig, falls ein einzelner Ordner je Tausende Notizen enthält.
-    val paneNotes = remember(notes, folderKey, showArchived, searchActive, sortOption, sortDirection) {
+    val paneNotes = remember(notes, folderKey, showArchived, inPrivateSpace, searchActive, sortOption, sortDirection) {
         val filtered =
-            if (showArchived || searchActive) notes else notes.filter { it.folderName == folderKey }
+            if (showArchived || searchActive || inPrivateSpace) notes else notes.filter { it.folderName == folderKey }
         sortAndPin(filtered, folderKey)
     }
     // 🔧 Fix Flash aufgeklappter Sections: aktive Pane liest reaktiv (Live-Toggle), die
@@ -178,7 +187,7 @@ internal fun NotesPane(
         }
     }
     var filterSettled by remember { mutableStateOf(false) }
-    LaunchedEffect(noteFilter, colorFilter, showArchived) {
+    LaunchedEffect(noteFilter, colorFilter, labelFilter, showArchived) {
         if (!filterSettled) {
             filterSettled = true
         } else {
@@ -215,6 +224,12 @@ internal fun NotesPane(
                 modifier = Modifier.fillMaxSize(),
                 title = stringResource(R.string.archive_empty_state_title),
                 message = stringResource(R.string.archive_empty_state_message)
+            )
+
+            inPrivateSpace -> EmptyState(
+                modifier = Modifier.fillMaxSize(),
+                title = stringResource(R.string.private_space_empty_title),
+                message = stringResource(R.string.private_space_empty_message)
             )
 
             else -> EmptyState(modifier = Modifier.fillMaxSize())
@@ -314,10 +329,13 @@ internal fun SelectionActions(
     allSelectedPinned: Boolean,
     isSelectedFolderLocalOnly: Boolean = false, // 🆕 v2.8.0 (Local-Only Folders)
     isArchiveView: Boolean = false, // 🆕 v2.11.0 (Archive)
+    inPrivateSpace: Boolean = false, // V2.0-HeyNote
     onSelectAll: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit = {}, // 🆕 v2.11.0 (Archive)
     onColorClick: () -> Unit,
+    onLabelClick: () -> Unit = {}, // V2.0-HeyNote: 批量贴标签
+    onMoveToPrivateClick: () -> Unit = {}, // V2.0-HeyNote: 批量移入私密空间
     onMoveClick: () -> Unit,
     onRename: () -> Unit, // 🆕 v2.7.0 (Folders)
     onToggleLocalOnly: () -> Unit, // 🆕 v2.8.0 (Local-Only Folders)
@@ -331,6 +349,8 @@ internal fun SelectionActions(
         if (isArchiveView) R.string.action_unarchive else R.string.action_archive
     )
     val colorLabel = stringResource(R.string.action_set_note_color)
+    val labelBatchLabel = stringResource(R.string.action_batch_label)
+    val moveToPrivateLabel = stringResource(R.string.action_batch_move_to_private)
     val moveLabel = stringResource(R.string.action_move_to_folder)
     val renameLabel = stringResource(R.string.action_rename_folder)
     val localOnlyLabel = stringResource(
@@ -355,6 +375,14 @@ internal fun SelectionActions(
         }
         // Color: für Notizen und Ordner
         add(SelectionAction(Icons.Outlined.Palette, colorLabel, keepPriority = 2, enabled = anySelected, onClick = onColorClick))
+        // V2.0-HeyNote: 批量贴标签（仅选中笔记时显示）
+        if (selectedNoteCount > 0) {
+            add(SelectionAction(Icons.Outlined.Label, labelBatchLabel, keepPriority = 4, enabled = true, onClick = onLabelClick))
+        }
+        // V2.0-HeyNote: 批量移入私密空间（仅普通列表选中笔记时显示）
+        if (selectedNoteCount > 0 && !inPrivateSpace) {
+            add(SelectionAction(Icons.Outlined.Lock, moveToPrivateLabel, keepPriority = 3, enabled = true, onClick = onMoveToPrivateClick))
+        }
         // Move: nur wenn Notizen ausgewählt sind
         if (selectedNoteCount > 0) {
             add(SelectionAction(Icons.Filled.Folder, moveLabel, keepPriority = 3, enabled = true, onClick = onMoveClick))
@@ -422,3 +450,4 @@ internal fun SelectionActions(
         }
     }
 }
+// Version: V2.0-HeyNote

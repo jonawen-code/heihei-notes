@@ -31,6 +31,10 @@ data class NoteEditorUiState(
     val formattingBarEnabled: Boolean = true, // #131 (E11)
     val titleFieldEnabled: Boolean = true, // UI-Beta: leeres Titelfeld anzeigen
     val isArchived: Boolean = false, // 🆕 v2.11.0 (Archive)
+    val isFavorite: Boolean = false,
+    val labels: List<String> = emptyList(),
+    val isPrivate: Boolean = false,
+    val decryptionFailed: Boolean = false,
     // 🆕 v2.16.0: Notiz steht auf CONFLICT — der Editor zeigt darüber das Auflösungs-Banner.
     val hasConflict: Boolean = false,
     // 🆕 v2.16.0: Beide Fassungen für den Vergleichsdialog. null = Dialog zu.
@@ -166,6 +170,10 @@ sealed interface NoteEditorEvent {
     ) : NoteEditorEvent
 
     data class ShareAsText(val title: String, val text: String) : NoteEditorEvent
+
+    data class ShareAsMarkdown(val title: String, val markdown: String) : NoteEditorEvent
+
+    data class ShareAsLongImage(val title: String) : NoteEditorEvent
 
     data class ShareAsPdf(val title: String) : NoteEditorEvent
 

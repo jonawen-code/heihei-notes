@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)  // v1.5.0: Jetpack Compose Compiler
@@ -16,11 +17,11 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.dettmer.simplenotes"
+        applicationId = "com.jonawen.heiheinotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 73  // 🆕 v2.25.0 - Nutstore sync fix, Play in-app updates
-        versionName = "2.25.0"  // 🆕 v2.25.0 - Nutstore sync fix, Play in-app updates
+        versionCode = 200
+        versionName = "2.0.0-heynote"
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte
@@ -391,3 +392,4 @@ tasks.named("preBuild") {
     dependsOn(copyFullChangelogToAssets)
     dependsOn(copyContributorsToAssets)
 }
+// Version: V2.0-HeyNote

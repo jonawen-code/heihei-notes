@@ -1,3 +1,4 @@
+// Version: 1.0.0-heihei
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.content.Intent
@@ -81,14 +82,12 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         if (!checked) {
             // Settings is already behind the lock — no re-auth needed
             viewModel.setAppLockEnabled(false)
-            activity?.let { AppLock.applySecureFlag(it) }
         } else if (activity != null) {
             when (AppLock.canAuthenticate(context)) {
                 BiometricManager.BIOMETRIC_SUCCESS -> showAppLockPrompt(
                     activity = activity,
                     onSuccess = {
                         viewModel.setAppLockEnabled(true)
-                        AppLock.applySecureFlag(activity)
                     },
                     onCancelled = { /* toggle stays off */ },
                     onUnrecoverable = { showNoBiometricDialog = true }
@@ -152,3 +151,4 @@ private fun GraceTimeSelector(currentMs: Long, onSelected: (Long) -> Unit) {
         SegmentLabel(stringResource(options.first { it.first == ms }.second))
     }
 }
+// Version: 1.0.0-heihei

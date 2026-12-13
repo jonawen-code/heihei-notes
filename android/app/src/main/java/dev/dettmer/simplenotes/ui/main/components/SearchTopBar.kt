@@ -1,3 +1,4 @@
+// Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.animation.AnimatedVisibility
@@ -23,10 +24,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
@@ -35,6 +41,8 @@ import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -62,7 +70,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.models.NoteType
 import dev.dettmer.simplenotes.sync.SyncStatusSummary
+import dev.dettmer.simplenotes.ui.main.MainViewModel
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 
 /**
@@ -81,6 +91,13 @@ fun SearchTopBar(
     showFilterRow: Boolean,
     onFilterToggle: () -> Unit,
     onBack: (() -> Unit)?,
+    showCreateFolder: Boolean = false,
+    onCreateNote: (NoteType) -> Unit = {},
+    onCreateFolder: () -> Unit = {},
+    labelFilterSummary: MainViewModel.LabelFilterSummary = MainViewModel.LabelFilterSummary(),
+    selectedLabelFilter: String? = null,
+    onSelectLabelFilter: (String?) -> Unit = {},
+    onPrivateSpaceClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSearchingChange: (Boolean) -> Unit,
     syncAction: @Composable () -> Unit
@@ -123,6 +140,22 @@ fun SearchTopBar(
         )
         AnimatedVisibility(visible = !searching) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                TopBarLabelDropdownButton(
+                    summary = labelFilterSummary,
+                    selectedLabel = selectedLabelFilter,
+                    onSelectLabel = onSelectLabelFilter
+                )
+                TopBarCreateMenuButton(
+                    showCreateFolder = showCreateFolder,
+                    onCreateNote = onCreateNote,
+                    onCreateFolder = onCreateFolder
+                )
+                IconButton(onClick = onPrivateSpaceClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = stringResource(R.string.private_space_entry_cd)
+                    )
+                }
                 syncAction()
                 IconButton(onClick = onSettingsClick) {
                     Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.action_settings))
@@ -277,3 +310,72 @@ private fun SyncingCloud(description: String) {
         )
     }
 }
+
+/**
+ * v1.1.0-heynote: 顶部工具栏 `+` 快捷菜单按钮，点击弹出多项目创建菜单（新建文本笔记、新建清单/待办、新建文件夹）。
+ */
+@Composable
+fun TopBarCreateMenuButton(
+    showCreateFolder: Boolean,
+    onCreateNote: (NoteType) -> Unit,
+    onCreateFolder: () -> Unit,
+    iconTint: Color = LocalContentColor.current
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = stringResource(R.string.top_bar_create_menu_cd),
+                tint = iconTint
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.fab_text_note)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onCreateNote(NoteType.TEXT)
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.fab_checklist)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.List,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onCreateNote(NoteType.CHECKLIST)
+                }
+            )
+            if (showCreateFolder) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.fab_create_folder)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.CreateNewFolder,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onCreateFolder()
+                    }
+                )
+            }
+        }
+    }
+}
+// Version: V2.0-HeyNote

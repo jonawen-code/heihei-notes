@@ -1,9 +1,11 @@
+// Version: 1.1.0-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
@@ -45,10 +46,9 @@ import dev.dettmer.simplenotes.ui.settings.components.SettingsCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsGroupCard
 import dev.dettmer.simplenotes.ui.settings.components.SettingsScaffold
 
-private const val GITHUB_REPO_URL = "https://github.com/inventory69/simple-notes-sync"
-private const val GITHUB_PROFILE_URL = "https://github.com/inventory69"
-private const val LICENSE_URL = "https://github.com/inventory69/simple-notes-sync/blob/main/LICENSE"
-private const val DONATE_URL = "https://liberapay.com/inventory/"
+private const val GITHUB_REPO_URL = "https://github.com/jonawen-code/heihei-notes"
+private const val GITHUB_PROFILE_URL = "https://github.com/jonawen-code"
+private const val LICENSE_URL = "https://github.com/jonawen-code/heihei-notes/blob/main/LICENSE"
 private const val REQUIRED_TAPS = 5
 private val APP_ICON_SIZE = 72.dp
 
@@ -103,17 +103,6 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
                 external = true,
                 onClick = { uriHandler.openUri(GITHUB_PROFILE_URL) }
             )
-            // Nicht bei Google Play: dessen Zahlungsrichtlinie lässt externe Spendenlinks an Entwickler nicht sicher zu.
-            if (BuildConfig.FLAVOR != "play") {
-                SettingsCard(
-                    icon = Icons.Default.Favorite,
-                    title = stringResource(R.string.about_donate_title),
-                    subtitle = stringResource(R.string.about_donate_subtitle),
-                    groupPosition = GroupPosition.MIDDLE,
-                    external = true,
-                    onClick = { uriHandler.openUri(DONATE_URL) }
-                )
-            }
             SettingsCard(
                 icon = Icons.Default.Policy,
                 title = stringResource(R.string.about_license_title),
@@ -131,6 +120,17 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.about_upstream_attribution),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            )
         }
     }
 }
@@ -201,6 +201,14 @@ private fun AppHeaderCard(viewModel: SettingsViewModel) {
                     color = secondary
                 )
             }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = stringResource(R.string.about_app_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
             // Erklärt dem Tester, warum Logging läuft und wo er es findet.
             if (BuildConfig.BETA_BUILD) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -214,3 +222,4 @@ private fun AppHeaderCard(viewModel: SettingsViewModel) {
         }
     }
 }
+// Version: 1.1.0-heynote

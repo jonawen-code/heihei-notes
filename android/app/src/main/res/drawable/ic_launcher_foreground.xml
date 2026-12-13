@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version: V2.0-HeyNote -->
+<!-- 黑笔记 HeyNote 极简第 1 款前景：白色极简一笔成型折角便签 + 右下角斜向简约金白钢笔线条 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 中央白色极简一笔成型折角便签轮廓（安全区 21..87 内） -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M53.5,79 L36,79 C32.7,79 30,76.3 30,73 L30,34 C30,30.7 32.7,28 36,28 L61.5,28 L75,41.5 L75,54.0" />
+
+    <!-- 折角折痕线条 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61.5,28 L61.5,38.5 C61.5,40.2 62.8,41.5 64.5,41.5 L75,41.5" />
+
+    <!-- 极简笔记横线（点缀便签层次感） -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E5E7EB"
+        android:strokeWidth="3.0"
+        android:strokeLineCap="round"
+        android:pathData="M40,49 L56.5,49 M40,59.5 L52.5,59.5" />
+
+    <!-- 右下角斜向钢笔底色隔离描边（避免线条粘连） -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#121212"
+        android:strokeWidth="9.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61.5,77.5 L79.5,59.5" />
+
+    <!-- 右下角斜向简约香槟金笔身 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F4C96B"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M66.2,72.8 L79.5,59.5" />
+
+    <!-- 笔尖高光白线与笔帽金白细环 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M60.5,78.5 L65.4,73.6" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFF7DF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M74.2,61.0 L78.0,64.8" />
+</vector>
+<!-- Version: V2.0-HeyNote -->
