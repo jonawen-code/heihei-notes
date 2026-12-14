@@ -1,0 +1,1239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version: V2.0-HeyNote -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ============================= -->
+    <!-- APP IDENTITY                  -->
+    <!-- ============================= -->
+    <string name="app_name">黑笔记</string>
+    <!-- ============================= -->
+    <!-- MAIN SCREEN                   -->
+    <!-- ============================= -->
+    <string name="main_title">黑笔记</string>
+    <string name="action_sync">同步</string>
+    <string name="action_settings">设置</string>
+    <string name="action_close_selection">关闭选择</string>
+    <string name="action_select_all">全选</string>
+    <string name="action_delete_selected">删除已选</string>
+    <string name="selection_count">已选择 %d</string>
+    <!-- ============================= -->
+    <!-- EMPTY STATE                   -->
+    <!-- ============================= -->
+    <string name="empty_state_title">没有笔记</string>
+    <string name="empty_state_message">点击 + 新建一个笔记</string>
+    <!-- ============================= -->
+    <!-- FAB MENU                      -->
+    <!-- ============================= -->
+    <string name="fab_new_note">新笔记</string>
+    <string name="fab_close">关闭菜单</string>
+    <string name="fab_text_note">笔记</string>
+    <string name="fab_checklist">清单</string>
+    <!-- ============================= -->
+    <!-- NOTE CARD                     -->
+    <!-- ============================= -->
+    <string name="untitled">无标题</string>
+    <!-- ============================= -->
+    <!-- SYNC STATUS BANNER            -->
+    <!-- ============================= -->
+    <string name="sync_status_completed">同步完成</string>
+    <string name="sync_status_error">同步失败</string>
+    <string name="sync_already_running">同步已在进行中</string>
+    <!-- 🆕 v1.8.0: SyncStatus enum values -->
+    <string name="sync_status_synced">已与服务器同步</string>
+    <string name="sync_status_pending">正在等待同步</string>
+    <string name="sync_status_conflict">检测到同步冲突</string>
+    <string name="sync_status_local_only">还未同步</string>
+    <string name="sync_status_deleted_on_server">已在服务器上删除</string>
+    <!-- 🆕 v1.8.0: Sync Status Legend Dialog -->
+    <string name="sync_legend_button">同步状态</string>
+    <string name="sync_legend_description">每个笔记显示一个小图标，指示它的同步状态：</string>
+    <string name="sync_legend_synced_label">已同步</string>
+    <string name="sync_legend_synced_desc">这个笔记在所有设备上已是最新。</string>
+    <string name="sync_legend_pending_label">待定</string>
+    <string name="sync_legend_pending_desc">这个笔记有本地更改，等待同步。</string>
+    <string name="sync_legend_conflict_label">冲突</string>
+    <string name="sync_legend_conflict_desc">这个笔记也在另一个设备上更改了。你的版本保留并且不再同步，直到你打开笔记并且选择保留哪一个。</string>
+    <string name="sync_legend_local_only_label">仅本地</string>
+    <string name="sync_legend_local_only_desc">这个笔记仅保存在这个设备 - 要么它还未同步，要么它在一个排除在同步外的文件夹。</string>
+    <string name="sync_legend_deleted_label">已在服务器上删除</string>
+    <string name="sync_legend_deleted_desc">在其他设备或直接在服务器删除了这个笔记。它仍存在于本地。</string>
+    <!-- 🆕 v1.8.0 (IMPL_022): Sync banner deletion count -->
+    <string name="sync_deleted_on_server_count">%d 已在服务器上删除</string>
+    <!-- 🆕 v1.8.0 (IMPL_006): Sync phase strings -->
+    <string name="sync_phase_preparing">正在同步……</string>
+    <string name="sync_phase_uploading">正在上传……</string>
+    <string name="sync_phase_downloading">正在下载……</string>
+    <string name="sync_phase_deleting">正在从服务器删除……</string>
+    <!-- 🆕 v1.10.0-P2: WorkManager quota/standby warning -->
+    <string name="sync_quota_warning">同步已被安卓电源管理延期。定期打开本应用或者禁用电池优化以获得可靠的后台同步。</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sort: Note List -->
+    <string name="sort_notes">排序笔记</string>
+    <string name="sort_ascending">升序</string>
+    <string name="sort_descending">降序</string>
+    <string name="sort_by_updated">最后修改</string>
+    <string name="sort_by_created">创建日期</string>
+    <string name="sort_by_name">名字</string>
+    <string name="sort_by_type">类型</string>
+    <string name="close">关闭</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sort: Checklist -->
+    <string name="sort_checklist">排序清单</string>
+    <string name="sort_checklist_manual">手动</string>
+    <string name="sort_checklist_alpha_asc">A → Z</string>
+    <string name="sort_checklist_alpha_desc">Z → A</string>
+    <string name="sort_checklist_unchecked_first">未勾选的优先</string>
+    <string name="sort_checklist_checked_first">已勾选的优先</string>
+    <string name="apply">应用</string>
+    <string name="sync_phase_importing_markdown">正在导入 Markdown…</string>
+    <string name="sync_phase_completed">同步完成</string>
+    <string name="sync_phase_error">同步失败</string>
+    <!-- ============================= -->
+    <!-- DELETE DIALOGS                -->
+    <!-- ============================= -->
+    <string name="delete">删除</string>
+    <string name="cancel">取消</string>
+    <string name="ok">确定</string>
+    <!-- ============================= -->
+    <!-- SNACKBAR MESSAGES             -->
+    <!-- ============================= -->
+    <string name="snackbar_undo">撤销</string>
+    <string name="snackbar_notes_deleted_from_server_partial">已经从服务器删除 %1$d 个笔记总数 %2$d</string>
+    <string name="snackbar_server_delete_failed">服务器删除失败</string>
+    <string name="snackbar_server_unreachable">不能连接到服务器</string>
+    <string name="snackbar_connection_timeout">服务器花了太长时间来响应</string>
+    <string name="snackbar_nothing_to_sync">没有东西要同步</string>
+    <!-- ============================= -->
+    <!-- SYNC ERROR MESSAGES           -->
+    <!-- ============================= -->
+    <string name="sync_error_ssl">SSL 错误</string>
+    <string name="sync_error_auth_failed">认证失败</string>
+    <string name="sync_error_access_denied">访问被拒绝</string>
+    <string name="sync_error_path_not_found">未找到服务器路径</string>
+    <string name="sync_error_server">服务器错误</string>
+    <string name="sync_error_http">HTTP 错误：%d</string>
+    <string name="sync_error_unknown">未知的错误</string>
+    <plurals name="snackbar_notes_deleted_from_server">
+        <item quantity="other">已经从服务器删除 %d 个笔记</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- URL VALIDATION ERRORS         -->
+    <!-- ============================= -->
+    <string name="error_http_local_only">HTTP 仅允许用于本地服务器（例如 192.168.x.x、10.x.x.x、nas.local）。公共服务器请使用 HTTPS。</string>
+    <string name="error_invalid_protocol">无效的协议：%s。请使用HTTP 或 HTTPS。</string>
+    <string name="error_invalid_url">无效的 URL：%s</string>
+    <string name="error_server_not_configured">未完全配置 WebDAV 服务器</string>
+    <string name="error_sardine_client_failed">不能创建 WebDAV 客户端</string>
+    <string name="error_server_url_not_configured">未配置服务器 URL</string>
+    <!-- ============================= -->
+    <!-- NOTE EDITOR                   -->
+    <!-- ============================= -->
+    <string name="new_note">新笔记</string>
+    <string name="edit_note">编辑笔记</string>
+    <string name="new_checklist">新清单</string>
+    <string name="edit_checklist">编辑清单</string>
+    <string name="title">标题</string>
+    <string name="content">内容</string>
+    <string name="back">后退</string>
+    <string name="save">保存</string>
+    <string name="add_item">添加项目</string>
+    <string name="item_placeholder">新项目……</string>
+    <string name="delete_item">删除项目</string>
+    <string name="note_is_empty">笔记是空的</string>
+    <string name="note_saved">已保存笔记</string>
+    <string name="note_deleted">已删除笔记</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MAIN               -->
+    <!-- ============================= -->
+    <string name="settings_title">设置</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_server">服务器设置</string>
+    <string name="settings_server_status_reachable">可连上</string>
+    <string name="settings_server_status_unreachable">连不上</string>
+    <string name="settings_server_status_checking">正在检查……</string>
+    <string name="settings_server_status_offline_mode">离线模式</string>
+    <string name="settings_sync">同步和通知</string>
+    <string name="settings_sync_offline_mode">离线模式</string>
+    <string name="settings_sync_manual_only">仅手动同步</string>
+    <string name="settings_sync_triggers_active">%d 触发器已激活</string>
+    <string name="settings_markdown">Markdown 桌面集成</string>
+    <string name="settings_backup">备份和恢复</string>
+    <string name="settings_backup_subtitle">本地或服务器备份</string>
+    <!-- Issue #21: Notes Import -->
+    <string name="settings_import_title">导入笔记</string>
+    <string name="settings_import_subtitle">从文件、服务器或 Google Keep 导入笔记</string>
+    <string name="import_section_server">从 WebDAV 服务器</string>
+    <string name="import_section_local">从设备</string>
+    <string name="import_info_text">导入 .md、.json、.txt 文件作为黑笔记笔记。导入的文件会在下一次同步时进行同步。原始文件保留未更改。</string>
+    <string name="settings_import_from_server">扫描 WebDAV 服务器</string>
+    <string name="settings_import_from_file">从设备选择文件</string>
+    <string name="import_dialog_scanning">正在扫描……</string>
+    <string name="import_dialog_found">找到了 %d 个可导入的文件</string>
+    <string name="import_button_import">导入 %d 个文件</string>
+    <string name="import_no_files_found">未找到可导入的文件</string>
+    <string name="import_dialog_complete">%1$d 已导入，%2$d 已跳过，%3$d 失败了</string>
+    <string name="import_server_info">扫描你的 WebDAV 服务器以在所有子文件夹中寻找可导入的笔记文件。有匹配笔记 ID 的 JSON 文件会直接同步。</string>
+    <string name="import_local_info">直接从你的设备存储中选择 .md、.json、.txt 文件。</string>
+    <string name="import_cancel">取消</string>
+    <string name="settings_about">关于这个应用</string>
+    <string name="settings_debug">调试和诊断</string>
+    <string name="settings_debug_logging_on">日志：开</string>
+    <string name="settings_debug_logging_off">日志：关</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SERVER             -->
+    <!-- ============================= -->
+    <string name="server_settings_title">服务器设置</string>
+    <string name="server_connection_type">连接类型</string>
+    <string name="server_connection_http">内网 (HTTP)</string>
+    <string name="server_connection_https">外网 (HTTPS)</string>
+    <string name="server_connection_http_hint">HTTP 仅用于本地网络（例如 192.168.x.x，10.x.x.x）</string>
+    <string name="server_connection_https_hint">HTTPS 用于通过互联网进行安全连接</string>
+    <string name="server_address">服务器地址</string>
+    <string name="server_address_hint">例如 http://192.168.0.188:8080/notes</string>
+    <string name="server_advanced_settings">高级</string>
+    <string name="sync_folder_name">同步文件夹</string>
+    <string name="sync_folder_name_hint">WebDAV 服务器上的文件夹名字（默认：notes）。这个也影响 Markdown 文件夹（例如 notes → notes-md）。只有当你知道你在做什么时才能更改这个。</string>
+    <string name="server_timeout_label">连接超时：%d 秒</string>
+    <string name="server_timeout_description">认为尝试连接是失败之前的等待时间。当连不上服务器时，更低的数值会给出更快的反馈。</string>
+    <string name="username">用户名</string>
+    <string name="password">密码</string>
+    <string name="server_password_show">显示</string>
+    <string name="server_password_hide">隐藏</string>
+    <string name="server_status_label">服务器状态：</string>
+    <string name="server_status_reachable">可连上</string>
+    <string name="server_status_unreachable">连不上</string>
+    <string name="server_status_checking">正在检查……</string>
+    <string name="server_status_offline_mode">离线模式已激活</string>
+    <string name="server_status_unknown">未知</string>
+    <string name="server_offline_mode_title">离线模式</string>
+    <string name="server_offline_mode_subtitle">禁用所有网络功能</string>
+    <string name="test_connection">测试连接</string>
+    <string name="sync_now">现在同步</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SYNC               -->
+    <!-- ============================= -->
+    <string name="sync_settings_title">同步和通知</string>
+    <string name="sync_interval_15min_title">每 15 分钟</string>
+    <string name="sync_interval_30min_title">每 30 分钟（推荐）</string>
+    <string name="sync_interval_60min_title">每 60 分钟</string>
+    <!-- Legacy -->
+    <!-- 🌟 v1.6.0: Configurable Sync Triggers -->
+    <!-- 🆕 v1.8.0: Sync Settings Restructure -->
+    <string name="sync_section_triggers">同步触发器</string>
+    <string name="sync_section_network_performance">网络</string>
+    <string name="sync_wifi_only_hint">WiFi 连接触发器不受这个设置影响，当 WiFi 已连接时它总是同步。</string>
+    <string name="sync_wifi_only_error">同步仅在已连接 WiFi 时工作</string>
+    <string name="sync_trigger_on_save_title">保存之后</string>
+    <string name="sync_trigger_on_save_subtitle">每一次更改之后立刻同步</string>
+    <string name="sync_trigger_on_resume_title">打开应用时</string>
+    <string name="sync_trigger_on_resume_subtitle">当打开了本应用时同步</string>
+    <string name="sync_trigger_wifi_connect_title">WiFi 连接时</string>
+    <string name="sync_trigger_wifi_connect_subtitle">当已连接 WiFi 时同步</string>
+    <string name="sync_trigger_periodic_title">自动每 X 分钟</string>
+    <string name="sync_trigger_periodic_subtitle">定期后台同步</string>
+    <string name="sync_trigger_boot_title">设备重启后</string>
+    <string name="sync_trigger_boot_subtitle">重启后开始后台同步</string>
+    <!-- 🆕 v1.7.0: WiFi-Only Sync -->
+    <string name="sync_wifi_only_title">仅 WiFi 同步</string>
+    <string name="sync_wifi_only_subtitle">仅在已连接到 WiFi 时同步。节省数据并防止长等待时间。</string>
+    <string name="sync_manual_hint">手动同步也可用（工具栏/下拉刷新）。</string>
+    <string name="sync_manual_hint_disabled">同步在离线模式不可用。</string>
+    <string name="sync_offline_mode_message">你在离线模式中使用本应用。设置一个服务器以同步笔记。</string>
+    <string name="sync_offline_mode_button">设置服务器</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MARKDOWN           -->
+    <!-- ============================= -->
+    <string name="markdown_dialog_title">Markdown 自动同步</string>
+    <string name="markdown_export_complete">导出完成</string>
+    <string name="markdown_export_progress">正在导出 %1$d/%2$d 个笔记……</string>
+    <string name="markdown_checking_server">正在检查服务器连接……</string>
+    <string name="markdown_info">额外地导出笔记为 .md 文件。挂载 WebDAV 为网盘以便使用你喜爱的编辑器编辑它们。JSON 同步仍然是主要格式。</string>
+    <string name="markdown_auto_sync_title">Markdown 自动同步</string>
+    <string name="markdown_auto_sync_subtitle">自动同步笔记作为 .md 文件（每次同步时上传加下载）</string>
+    <string name="markdown_manual_sync_info">手动同步导出所有笔记为 .md 文件，并且从服务器导入 .md 文件。对一次性同步很有用。</string>
+    <string name="markdown_manual_sync_button">手动 Markdown 同步</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - BACKUP             -->
+    <!-- ============================= -->
+    <string name="backup_settings_title">备份和恢复</string>
+    <string name="backup_auto_info">每一次恢复前自动创建一个安全备份。</string>
+    <string name="backup_local_section">本地备份</string>
+    <string name="backup_create">创建备份</string>
+    <string name="backup_restore_file">从文件恢复</string>
+    <!-- 🔐 v1.7.0: Encryption -->
+    <string name="backup_encryption_title">加密备份</string>
+    <string name="backup_encryption_subtitle">密码保护你的备份文件</string>
+    <string name="backup_encryption_password">密码</string>
+    <string name="backup_encryption_password_hint">输入密码（最少八个字符）</string>
+    <string name="backup_encryption_confirm">确认密码</string>
+    <string name="backup_encryption_confirm_hint">重新输入密码</string>
+    <string name="backup_decryption_required">已加密的备份</string>
+    <string name="backup_server_section">服务器备份</string>
+    <string name="backup_restore_server">从服务器恢复</string>
+    <string name="backup_restore_dialog_title">恢复备份？</string>
+    <string name="backup_restore_source">源：%s</string>
+    <string name="backup_restore_source_file">本地文件</string>
+    <string name="backup_restore_source_server">WebDAV 服务器</string>
+    <string name="backup_restore_mode_label">恢复模式：</string>
+    <string name="backup_mode_merge_title">合并（默认）</string>
+    <string name="backup_mode_merge_subtitle">添加新的，保持已存在的</string>
+    <string name="backup_mode_replace_title">替换</string>
+    <string name="backup_mode_replace_subtitle">删除所有并导入备份</string>
+    <string name="backup_mode_overwrite_title">覆盖重复</string>
+    <string name="backup_mode_overwrite_subtitle">冲突时备份获胜</string>
+    <string name="backup_restore_info">恢复前自动创建一个安全备份。</string>
+    <string name="backup_restore_button">恢复</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - DEBUG              -->
+    <!-- ============================= -->
+    <string name="debug_settings_title">调试和诊断</string>
+    <string name="debug_file_logging_title">日志文件</string>
+    <string name="debug_file_logging_subtitle">保存同步日志到文件</string>
+    <string name="debug_privacy_info">隐私：日志存储在你的设备。本应用从不上传它们到任何地方；分享或发送一个日志总是通过你挑选的一个应用。日志包含同步活动用于故障排除。你可以随时删除或导出它们。导出时用占位符替换服务器地址、用户名、笔记标题、文件夹名字；保留很短的名字（三个字符之下）和笔记 ID，发送它之前检查文件。</string>
+    <string name="debug_log_actions_section">日志操作</string>
+    <string name="debug_export_logs">导出和分享日志</string>
+    <string name="debug_logs_subject">黑笔记同步日志</string>
+    <string name="debug_logs_share_via">分享日志通过……</string>
+    <string name="debug_delete_logs">删除日志</string>
+    <string name="debug_delete_logs_title">删除日志？</string>
+    <string name="debug_delete_logs_message">所有已保存的同步日志会被永远删除。</string>
+    <string name="debug_test_section">测试模式</string>
+    <string name="debug_reset_changelog">重置更新日志对话框</string>
+    <string name="debug_reset_changelog_desc">在下一次打开应用时显示更新日志</string>
+    <string name="debug_changelog_reset">在下一次打开时会显示更新日志</string>
+    <string name="developer_options_countdown">%d 点击以解锁开发者选项</string>
+    <string name="developer_options_unlocked">解锁了开发者选项</string>
+    <string name="developer_options_already_unlocked">已经解锁了开发者选项</string>
+    <!-- Legacy -->
+    <!-- ============================= -->
+    <!-- SETTINGS - LANGUAGE           -->
+    <!-- ============================= -->
+    <string name="language_settings_title">语言</string>
+    <string name="language_system_default">系统默认</string>
+    <string name="language_english">英语</string>
+    <string name="language_german">德语</string>
+    <string name="language_turkish">土耳其语</string>
+    <string name="language_ukrainian">乌克兰语</string>
+    <string name="language_chinese_simplified">中文 (简体)</string>
+    <string name="language_info">选择你偏好的语言。视图会短暂刷新以应用更改。</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - DISPLAY            -->
+    <!-- ============================= -->
+    <string name="display_settings_title">显示</string>
+    <string name="display_mode_title">笔记显示模式</string>
+    <string name="display_mode_list">列表视图</string>
+    <string name="display_mode_grid">格子视图</string>
+    <string name="display_mode_info">格子视图把笔记排列成多列。列数自动适应设备尺寸和文本缩放设置。</string>
+    <!-- 🆕 v1.9.0 (F05): Custom App Title -->
+    <string name="custom_app_title_section">应用标题</string>
+    <string name="custom_app_title_label">自定义标题</string>
+    <string name="custom_app_title_placeholder">黑笔记</string>
+    <string name="custom_app_title_info">设置主屏幕的自定义标题。留空以使用默认“黑笔记”标题。最多三十个字符。</string>
+    <string name="custom_app_title_char_count">%1$d / %2$d</string>
+    <string name="autosave_section">编辑器</string>
+    <string name="autosave_toggle">自动保存</string>
+    <string name="autosave_description">不活动三秒后和离开编辑器时保存</string>
+    <string name="autosave_info">启用时，在输入和离开时自动保存笔记。仅在手动保存时进行同步。</string>
+    <string name="autosave_indicator">已保存</string>
+    <string name="editor_undo">撤销</string>
+    <string name="editor_redo">重做</string>
+    <string name="filter_all">所有</string>
+    <string name="filter_text_only">文本</string>
+    <string name="filter_checklist_only">清单</string>
+    <!-- v1.9.0 (F10): Search -->
+    <string name="search_notes_placeholder">搜索……</string>
+    <string name="search_clear">清除搜索</string>
+    <!-- v1.9.0 (F11): Filter row toggle -->
+    <string name="toggle_filter_row">切换过滤栏</string>
+    <!-- 🆕 v1.9.0 (F07): Markdown Preview -->
+    <string name="editor_toggle_preview">切换 Markdown 预览</string>
+    <!-- 🆕 v1.9.0 (F07): Markdown Toolbar -->
+    <string name="md_toolbar_bold">加粗</string>
+    <string name="md_toolbar_italic">斜体</string>
+    <string name="md_toolbar_strikethrough">删除线</string>
+    <string name="md_toolbar_heading">标题</string>
+    <string name="md_toolbar_code">代码</string>
+    <string name="md_toolbar_link">链接</string>
+    <string name="md_toolbar_list">清单</string>
+    <string name="md_toolbar_rule">分隔线</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - ABOUT              -->
+    <!-- ============================= -->
+    <string name="about_settings_title">关于这个应用</string>
+    <string name="about_app_name">黑笔记</string>
+    <string name="about_app_description">面向多端私有化部署的轻量级 Markdown 记事本，支持群晖 WebDAV 双向同步、AES-256 密文私密空间、多维标签筛选、高清长图分享及跨屏自适应排版。</string>
+    <string name="about_version">版本 %1$s (%2$d)</string>
+    <string name="about_links_section">链接</string>
+    <string name="about_github_title">GitHub 仓库</string>
+    <string name="about_github_subtitle">https://github.com/jonawen-code/heihei-notes</string>
+    <string name="about_developer_title">维护者 / 开发者</string>
+    <string name="about_developer_subtitle">jonawen-code (github.com/jonawen-code)</string>
+    <string name="about_license_title">许可证</string>
+    <string name="about_license_subtitle">AGPL v3 许可证 - 开源</string>
+    <string name="about_upstream_attribution">基于开源项目 Simple Notes Sync（GNU AGPL v3 协议）二次开发，遵循 AGPL v3 开源协议并保留上游版权归属。</string>
+    <!-- v1.8.0: Changelog Link in About -->
+    <string name="about_changelog_title">更新日志</string>
+    <string name="about_changelog_subtitle">完整版本历史</string>
+    <!-- v1.8.0: Post-Update Changelog Dialog -->
+    <string name="update_changelog_title">更新了什么</string>
+    <string name="update_changelog_dismiss">知道了！</string>
+    <!-- v1.8.0: Backup Progress -->
+    <string name="backup_progress_creating">正在创建备份……</string>
+    <string name="backup_progress_restoring">正在恢复备份……</string>
+    <string name="backup_progress_restoring_server">正在从服务器下载笔记……</string>
+    <!-- v1.8.0: Backup Progress - Completion -->
+    <string name="backup_progress_complete">已创建备份！</string>
+    <string name="restore_progress_complete">恢复完成！</string>
+    <string name="restore_server_progress_complete">下载完成！</string>
+    <!-- v1.8.0: Backup Progress - Error -->
+    <string name="backup_progress_failed">备份失败</string>
+    <string name="restore_progress_failed">恢复失败</string>
+    <string name="restore_server_progress_failed">下载失败</string>
+    <string name="about_privacy_title">隐私</string>
+    <string name="about_privacy_text">这个应用不收集数据。所有笔记仅存储在你的设备和你自己的 WebDAV 服务器。无遥测，无广告。</string>
+    <!-- ============================= -->
+    <!-- TOAST MESSAGES                -->
+    <!-- ============================= -->
+    <string name="test_connection_success_with_notes">服务器可连上。找到文件夹 /%1$s/（会自动创建 /%1$s-md/ ）。</string>
+    <string name="test_connection_success_first_sync">服务器可连上。在第一次同步时会创建 /%1$s/ 和 /%1$s-md/ 文件夹。</string>
+    <string name="toast_connection_success">连接成功！</string>
+    <string name="toast_connection_failed">%s</string>
+    <string name="toast_error">错误：%s</string>
+    <string name="toast_syncing">正在同步……</string>
+    <string name="toast_already_synced">已经同步了</string>
+    <string name="toast_sync_success">已同步 %d 则笔记</string>
+    <string name="toast_sync_failed">%s</string>
+    <string name="toast_sync_interval">同步间隔：%s</string>
+    <string name="toast_sync_interval_15min">15 分钟</string>
+    <string name="toast_sync_interval_30min">30 分钟</string>
+    <string name="toast_sync_interval_60min">60 分钟</string>
+    <string name="toast_configure_server_first">请先配置 WebDAV 服务器</string>
+    <string name="toast_markdown_exported">导出了 %d 则笔记到 Markdown</string>
+    <string name="toast_markdown_enabled">Markdown 自动同步已启用</string>
+    <string name="toast_markdown_disabled">Markdown 自动同步已禁用</string>
+    <string name="toast_markdown_syncing">Markdown 同步进行中……</string>
+    <string name="toast_markdown_result">导出：%1$d • 导入：%2$d</string>
+    <string name="toast_export_failed">导出失败：%s</string>
+    <string name="toast_export_timeout">导出超时 - 服务器太慢或连不上。请检查连接再试一次。</string>
+    <string name="toast_notifications_enabled">已启用通知</string>
+    <string name="toast_notifications_disabled">已禁用通知。你可以在设置中启用它们。</string>
+    <string name="toast_logs_deleted">已删除日志</string>
+    <string name="toast_server_changed_sync_reset">已更改服务器。下一次同步会上传 %d 则笔记。</string>
+    <string name="toast_file_logging_enabled">已启用文件记录</string>
+    <string name="toast_file_logging_disabled">已禁用文件记录</string>
+    <string name="battery_optimization_dialog_title">后台同步</string>
+    <string name="battery_optimization_dialog_full_message">为使应用可靠地在后台同步，必须禁用电池优化。\n\n请为黑笔记选择“不优化”。</string>
+    <string name="battery_optimization_open_settings">打开设置</string>
+    <string name="battery_optimization_later">稍后</string>
+    <string name="error_invalid_backup_file">无效的备份文件</string>
+    <string name="error_backup_version_unsupported">不支持的备份版本（v%1$d 需要 v%2$d+）</string>
+    <string name="error_backup_empty">备份不包含笔记</string>
+    <string name="error_backup_invalid_notes">备份包含 %d 个无效的笔记</string>
+    <string name="error_backup_corrupt">备份文件损坏或无效：%s</string>
+    <string name="error_restore_failed">恢复失败：%s</string>
+    <string name="restore_merge_result">导入了 %1$d 个新笔记，跳过了 %2$d 个</string>
+    <string name="restore_overwrite_result">新 %1$d 个，覆盖了 %2$d 个</string>
+    <string name="restore_replace_result">替换了所有笔记：已导入 %d 个</string>
+    <!-- ============================= -->
+    <!-- RELATIVE TIME                 -->
+    <!-- ============================= -->
+    <string name="time_just_now">刚才</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%d 分钟前</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="other">%d 小时前</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="other">%d 天前</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- NOTIFICATIONS                 -->
+    <!-- ============================= -->
+    <string name="notification_channel_name">笔记同步</string>
+    <string name="notification_channel_desc">通知关于同步状态</string>
+    <string name="sync_in_progress">正在同步</string>
+    <string name="sync_in_progress_text">正在同步笔记……</string>
+    <string name="notification_sync_success_title">同步成功</string>
+    <plurals name="notification_sync_success_message">
+        <item quantity="other">已同步 %d 个笔记</item>
+    </plurals>
+    <string name="notification_sync_failed_title">同步失败</string>
+    <string name="notification_sync_progress_title">正在同步……</string>
+    <string name="notification_sync_progress_message">正在同步笔记</string>
+    <string name="notification_sync_conflict_title">检测到笔记冲突</string>
+    <plurals name="notification_sync_conflict_message">
+        <item quantity="other">%d 笔记有冲突</item>
+    </plurals>
+    <string name="notification_sync_warning_message">无连接到服务器 %d 小时</string>
+    <string name="notification_sync_warning_detail">不能连接到服务器 %d 小时。检查网络连接或服务器设置。</string>
+    <string name="notification_sync_in_progress_title">同步进行中</string>
+    <string name="notification_sync_in_progress_message">正在同步笔记……</string>
+    <string name="notification_sync_error_title">同步错误</string>
+    <!-- Notification settings -->
+    <string name="sync_section_notifications">通知</string>
+    <string name="notifications_enabled_title">通知</string>
+    <string name="notifications_enabled_subtitle">显示同步事件的通知</string>
+    <string name="notifications_errors_only_title">仅错误和警告</string>
+    <string name="notifications_errors_only_subtitle">隐藏成功通知，仅显示错误和警告</string>
+    <string name="notifications_server_warning_title">服务器连不上警告</string>
+    <string name="notifications_server_warning_subtitle">当服务器连不上超过 24 小时时警告</string>
+    <string name="notifications_permission_rationale_title">需要通知权限</string>
+    <string name="notifications_permission_rationale_message">要显示同步通知，本应用需要权限以发送通知。请在下一个对话框授予权限。</string>
+    <string name="notifications_permission_settings_title">通知被阻拦</string>
+    <string name="notifications_permission_settings_message">通知权限被永久拒绝。要启用通知，请在应用设置中允许它们。</string>
+    <string name="notifications_permission_open_settings">打开设置</string>
+    <!-- ============================= -->
+    <!-- PLURALS                       -->
+    <!-- ============================= -->
+    <!-- v1.8.0 (IMPL_017): Checklist separator -->
+    <plurals name="checked_items_count">
+        <item quantity="other">已完成 %d</item>
+    </plurals>
+    <!-- ===================================== -->
+    <!-- PARALLEL CONNECTIONS v1.9.0           -->
+    <!-- (unified downloads + uploads setting) -->
+    <!-- ===================================== -->
+    <string name="sync_parallel_connections_title">并联连接</string>
+    <string name="sync_parallel_connections_unit">并联</string>
+    <string name="sync_parallel_connections_desc_1">序列（最慢，最安全）</string>
+    <string name="sync_parallel_connections_desc_3">平衡（快三倍）</string>
+    <string name="sync_parallel_connections_desc_5">最大（快五倍）</string>
+    <!-- ============================= -->
+    <!-- WIDGETS v1.8.0                -->
+    <!-- ============================= -->
+    <string name="widget_name">黑笔记</string>
+    <string name="widget_description">在主屏幕上显示一个笔记或清单</string>
+    <string name="widget_config_title">选择笔记</string>
+    <string name="widget_config_hint">点击一个笔记添加它为微件</string>
+    <string name="widget_config_save">保存</string>
+    <string name="widget_lock_label">锁定微件</string>
+    <string name="widget_lock_description">防止意外编辑</string>
+    <string name="widget_opacity_label">背景不透明度</string>
+    <string name="widget_opacity_description">调整微件背景的透明度</string>
+    <string name="widget_preview_title">购物清单</string>
+    <string name="widget_preview_content">牛奶、鸡蛋、面包、黄油、奶酪、西红柿、意大利面、橄榄油……</string>
+    <string name="share_overflow_menu">更多选项</string>
+    <string name="share_to_calendar">添加到日历</string>
+    <string name="share_as_text">以文本形式分享</string>
+    <string name="share_as_pdf">以 PDF 形式分享</string>
+    <string name="share_chooser_title">分享笔记</string>
+    <string name="share_no_calendar_app">未找到日历应用</string>
+    <string name="share_error">不能打开分享对话框</string>
+    <string name="share_pdf_error">不能创建 PDF</string>
+    <string name="sort_checklist_creation_date" tools:ignore="MissingTranslation">创建日期 ↑</string>
+    <string name="sort_checklist_creation_date_desc" tools:ignore="MissingTranslation">创建日期 ↓</string>
+    <string name="drag_to_reorder">拖动以重新排序</string>
+    <string name="content_description_back">后退</string>
+    <string name="snackbar_delete_queued_for_sync">连不上服务器 - 删除已排队，等待下次同步</string>
+    <string name="settings_sync_notifications_enabled">已启用通知</string>
+    <string name="settings_sync_notifications_errors_only">仅错误和警告</string>
+    <string name="settings_sync_notifications_disabled">已禁用通知</string>
+    <string name="backup_include_server_settings_title">包含应用设置</string>
+    <string name="backup_include_server_settings_subtitle">也备份服务器连接、同步、显示和通知设置</string>
+    <string name="backup_server_settings_encryption_hint">应用设置包括明文的服务器凭据。强烈推荐启用加密。</string>
+    <string name="backup_restore_server_settings_label">恢复应用设置（如果包含在备份中）</string>
+    <string name="debug_after_export_title">禁用日志文件？</string>
+    <string name="debug_after_export_message">如果你分享了日志，现在你可以禁用日志文件。在这里可以随时重新启用日志文件。</string>
+    <string name="debug_after_export_disable">禁用日志</string>
+    <string name="debug_after_export_keep">保持启用</string>
+    <string name="grid_scaling_title">格子列缩放</string>
+    <string name="grid_adaptive_scaling_title">自动缩放</string>
+    <string name="grid_adaptive_scaling_subtitle">列适应显示尺寸和文本缩放</string>
+    <string name="grid_manual_columns_title">列数</string>
+    <string name="grid_scaling_info">开了自动缩放，列数适应设备显示尺寸和文本缩放。禁用时，无论显示设置如何，都使用固定的列数。</string>
+    <string name="settings_subtitle_autosave_on">自动保存</string>
+    <string name="settings_subtitle_autosave_off">手动保存</string>
+    <string name="theme_mode_title">外观</string>
+    <string name="theme_mode_system">系统（跟随设备）</string>
+    <string name="theme_mode_light">亮</string>
+    <string name="theme_mode_dark">暗</string>
+    <string name="theme_mode_amoled">AMOLED（纯黑）</string>
+    <string name="theme_color_title">颜色方案</string>
+    <string name="theme_color_default">默认</string>
+    <string name="theme_color_blue">蓝</string>
+    <string name="theme_color_green">绿</string>
+    <string name="theme_color_red">红</string>
+    <string name="theme_color_purple">紫</string>
+    <string name="theme_color_orange">橙</string>
+    <string name="theme_color_dynamic">动态</string>
+    <string name="theme_color_dynamic_unavailable">动态颜色需要 Android 12+</string>
+    <string name="toolbar_title_new">新建</string>
+    <string name="toolbar_title_edit">编辑</string>
+    <string name="md_toolbar_checklist">复选框</string>
+    <string name="new_note_widget_name">新笔记</string>
+    <string name="new_note_widget_description">快速创建一个新笔记或清单</string>
+    <string name="new_note_widget_content_description">创建新笔记</string>
+    <string name="new_note_widget_checklist_description">创建新清单</string>
+    <string name="new_note_widget_btn_note">笔记</string>
+    <string name="new_note_widget_btn_checklist">清单</string>
+    <string name="share_type_dialog_title">保存为</string>
+    <string name="share_type_dialog_message">分享的文本应该如何保存？</string>
+    <string name="share_type_text_note">文本笔记</string>
+    <string name="share_type_checklist">清单</string>
+    <string name="checklist_item_menu">项目选项</string>
+    <string name="checklist_copy_text">复制文本</string>
+    <string name="checklist_duplicate_item">创建副本</string>
+    <string name="checklist_copy_to_checklist">复制到清单</string>
+    <string name="checklist_copy_to_checklist_title">复制到清单</string>
+    <string name="checklist_copy_to_checklist_empty">无可用的其他清单。先创建其他清单。</string>
+    <string name="checklist_copy_to_checklist_untitled">无标题的清单</string>
+    <string name="checklist_copy_to_checklist_item_count">%d 个项目</string>
+    <string name="checklist_item_copied_toast">项目已经复制到清单</string>
+    <string name="sync_error_mkcol_failed">不能创建同步文件夹。请查证你的 WebDAV URL 包含完整路径（例如 /remote.php/dav/files/USERNAME/）。</string>
+    <string name="sync_error_not_webdav">URL 不是 WebDAV 端点。请查证完整 WebDAV 路径（例如 /remote.php/dav/files/USERNAME/）。</string>
+    <string name="import_zero_notes_hint">没有笔记能被导入。文件可能已经损坏或者是不支持的格式。</string>
+    <string name="battery_optimization_open_settings_failed">请在系统设置中手动为黑笔记禁用电池优化。</string>
+    <string name="widget_config_load_error">不能载入之前的微件配置。请重新配置。</string>
+    <string name="widget_note_not_found">未找到笔记</string>
+    <string name="widget_tap_to_reconfigure">点击来重新配置</string>
+    <string name="debug_sync_debug_logging_title">持久同步调试日志</string>
+    <string name="debug_sync_debug_logging_subtitle">记录同步触发和结果，用于诊断后台同步问题。</string>
+    <string name="debug_export_preparing">正在准备导出……</string>
+    <string name="debug_export_empty_message">没找到日志文件来导出</string>
+    <string name="debug_export_failed_toast">不能打开分享面板 — 未安装兼容的应用</string>
+    <string name="sort_by_color">颜色</string>
+    <string name="import_conflict_label">冲突策略</string>
+    <string name="import_conflict_always_create">总是创建（可能重复）</string>
+    <string name="import_conflict_skip">跳过已存在（默认）</string>
+    <string name="import_conflict_replace">替换已存在</string>
+    <string name="import_select_all">选择全部</string>
+    <string name="import_deselect_all">取消全选</string>
+    <string name="filter_color">用颜色过滤</string>
+    <string name="filter_color_all">所有颜色</string>
+    <string name="keep_import_snackbar_cancelled">已取消导入</string>
+    <string name="keep_import_snackbar_error">导入失败</string>
+    <string name="keep_import_snackbar_retry_action">重试</string>
+    <string name="keep_import_section_title">导入 Google Keep</string>
+    <string name="keep_import_section_description">导入你的 Google Takeout 导出文件作为黑笔记笔记。</string>
+    <string name="keep_import_section_button_pick_zip">选择 ZIP…</string>
+    <string name="keep_import_config_title">从 Google Keep 导入</string>
+    <string name="keep_import_config_scanning">正在分析档案内容……</string>
+    <string name="keep_import_config_include_archived">导入已归档笔记</string>
+    <string name="keep_import_config_include_trashed">从回收站导入笔记</string>
+    <string name="keep_import_config_conflict_label">冲突时：</string>
+    <string name="keep_import_config_conflict_always_create">总是创建新的（推荐，最安全）</string>
+    <string name="keep_import_config_conflict_skip">跳过重复</string>
+    <string name="keep_import_config_conflict_replace">替换已存在</string>
+    <string name="keep_import_config_info_labels">Keep 标签已存储，它们会在未来版本作为标签出现。</string>
+    <string name="keep_import_config_info_attachments">图像/附件在这个版本中未导入。当本应用之后获得图像支持时，你可以重新运行导入来载入它们。</string>
+    <string name="keep_import_config_info_color_pin">笔记颜色被导入并立即显示。已置顶的笔记会出现在笔记列表顶部一个单独的 Pinned 部分。</string>
+    <string name="keep_import_config_button_start">开始导入</string>
+    <string name="keep_import_config_button_cancel">取消</string>
+    <string name="keep_import_prescan_header">压缩包包含：</string>
+    <string name="keep_import_prescan_active">• %1$d 个存档笔记</string>
+    <string name="keep_import_prescan_archived">• %1$d 个已归档笔记</string>
+    <string name="keep_import_prescan_trashed">• %1$d 个笔记在回收站</string>
+    <string name="keep_import_prescan_labels">• %1$d 个不同的标签</string>
+    <string name="keep_import_prescan_shared">• %1$d 个协作笔记</string>
+    <string name="keep_import_prescan_attachments">• %1$d 个有着附件的笔记（不会被导入）</string>
+    <string name="keep_import_large_zip_title">大档案</string>
+    <string name="keep_import_large_zip_body">这个档案是 %1$d MB。导入可能要几分钟并且显著消耗电量。继续吗？</string>
+    <string name="keep_import_large_zip_button_continue">继续</string>
+    <string name="keep_import_large_zip_button_cancel">取消</string>
+    <string name="keep_import_progress_title">正在从 Google Keep 导入……</string>
+    <string name="keep_import_progress_status">正在处理 %1$d of %2$d: %3$s</string>
+    <string name="keep_import_progress_button_cancel">取消</string>
+    <string name="keep_import_result_title">导入完成</string>
+    <string name="keep_import_result_imported">%1$d 则笔记已导入</string>
+    <string name="keep_import_result_replaced">%1$d 已替换</string>
+    <string name="keep_import_result_skipped">⊘ %1$d 已跳过</string>
+    <string name="keep_import_result_failed">%1$d 个错误</string>
+    <string name="keep_import_result_attachments_dropped">%1$d 则笔记有未导入的附件（添加图像支持后你可以重新运行导入）。</string>
+    <string name="keep_import_result_labels">%1$d 个标签已存储</string>
+    <string name="keep_import_result_shared">这些项目中的 %1$d 个来自共享列表（协作）</string>
+    <string name="keep_import_result_color">导入了 %1$d 则含颜色的笔记</string>
+    <string name="keep_import_result_pinned">%1$d 则已置顶的笔记出现在 Pinned 部分</string>
+    <string name="keep_import_result_show_errors">显示细节</string>
+    <string name="keep_import_result_hide_errors">隐藏细节</string>
+    <string name="keep_import_result_button_close">关闭</string>
+    <string name="action_set_note_color">笔记颜色</string>
+    <string name="cd_note_color_swatch">笔记颜色：%s</string>
+    <string name="note_color_none">无</string>
+    <string name="note_color_red">红</string>
+    <string name="note_color_orange">橙</string>
+    <string name="note_color_yellow">黄</string>
+    <string name="note_color_green">绿</string>
+    <string name="note_color_teal">青绿</string>
+    <string name="note_color_blue">蓝</string>
+    <string name="note_color_dark_blue">深蓝</string>
+    <string name="note_color_purple">紫</string>
+    <string name="note_color_pink">粉</string>
+    <string name="note_color_brown">棕</string>
+    <string name="note_color_gray">灰</string>
+    <string name="action_toggle_pin">切换置顶</string>
+    <string name="section_pinned">已置顶</string>
+    <string name="section_notes">笔记</string>
+    <string name="settings_server_status_not_configured">未配置</string>
+    <string name="server_status_not_configured">未配置</string>
+    <string name="sync_no_server_message">未配置服务器。设置一个服务器来同步笔记。</string>
+    <string name="action_copy_note_text">复制文本</string>
+    <string name="toast_note_copied">文本已复制到剪贴板</string>
+    <string name="share_type_append_note">附加到笔记…</string>
+    <string name="share_append_picker_title">选择笔记</string>
+    <string name="action_convert_to_checklist">全篇转换为清单</string>
+    <string name="action_convert_to_note">转换为笔记</string>
+    <string name="confirm_convert_to_checklist">转换这个笔记为一个清单？每一行变成一个清单项目。带有勾选框符号 (- [ ] / - [x]) 的行保持它们的勾选状态。</string>
+    <string name="confirm_convert_to_note">转换这个清单为一个笔记？每个项目变成文本中的一行，它的勾选状态保存完好。</string>
+    <string name="action_convert">转换</string>
+    <string name="debug_sync_section">同步</string>
+    <string name="debug_clear_etag_cache_title">清理 E-Tag 缓存</string>
+    <string name="debug_clear_etag_cache_subtitle">移除已缓存的 E-Tags 和内容哈希。下一次同步与服务器完全地重新比较所有笔记。</string>
+    <string name="debug_clear_etag_cache_dialog_title">清理 E-Tag 缓存？</string>
+    <string name="debug_clear_etag_cache_dialog_message">移除所有笔记的已缓存的 E-Tags 和内容哈希。下一次同步与服务器完全地重新比较所有笔记。不更改笔记内容。</string>
+    <string name="debug_clear_etag_cache_confirm">清理</string>
+    <string name="debug_etag_cache_cleared">已清理 E-Tag 缓存。</string>
+    <string name="delete_folder_message">你想怎样删除这个文件夹？</string>
+    <string name="delete_folders_message">你想怎样删除这些 %1$d 个文件夹？</string>
+    <string name="delete_selection_message">你想怎样删除这个选择？</string>
+    <string name="folder_rename_title">重命名文件夹</string>
+    <string name="folder_rename_action">重命名</string>
+    <string name="action_rename_folder">重命名文件夹</string>
+    <string name="folder_delete_keep_notes">保留笔记（移到根目录）</string>
+    <string name="folder_delete_selected_title">删除选择</string>
+    <plurals name="snackbar_folders_deleted">
+        <item quantity="other">已删除 %1$d 个文件夹</item>
+    </plurals>
+    <string name="folder_section_header">文件夹</string>
+    <string name="folder_create_title">新文件夹</string>
+    <string name="folder_create_hint">文件夹名字</string>
+    <string name="folder_create_action">创建</string>
+    <string name="folder_name_invalid">无效的文件夹名字（无 /, \\, : * ? \" &lt; &gt; |，最多64字符）</string>
+    <string name="fab_create_folder">新文件夹</string>
+    <string name="folder_move_title">移动到文件夹</string>
+    <string name="folder_move_to_root">根（无文件夹）</string>
+    <string name="folder_delete_confirm">移除文件夹 \"%1$s\"？笔记留在原位。</string>
+    <string name="folder_delete_not_empty">文件夹 \"%1$s\" 仍包含笔记。它会从列表中删除；笔记和服务器文件夹保留。</string>
+    <string name="cd_folder_card">文件夹 %1$s</string>
+    <string name="action_move_to_folder">移动到文件夹</string>
+    <string name="cd_more_options">更多选项</string>
+    <string name="checklist_items_more">+%d 更多</string>
+    <string name="sync_legend_trash_hint">已删除笔记 - 并且在另一个设备上移除了笔记 - 移动到垃圾桶，你可以在 %1$d 天内恢复它们。</string>
+    <string name="sync_moved_to_trash_count">%d 已移动到垃圾桶</string>
+    <string name="sync_deleted_from_server_count">从服务器删除了 %1$d</string>
+    <string name="sync_trashed_from_server_count">%1$d 在垃圾桶</string>
+    <string name="sync_phase_uploading_exporting_markdown">正在上传和导出 Markdown…</string>
+    <string name="snackbar_folder_removed_from_server">从服务器移除了文件夹</string>
+    <string name="snackbar_folder_sync_queued">重新连接后，文件夹会同步</string>
+    <string name="trash_title">垃圾桶</string>
+    <string name="settings_trash_subtitle">恢复笔记或永久删除它们</string>
+    <string name="trash_empty_state">垃圾桶是空的</string>
+    <string name="trash_retention_hint">垃圾桶中的笔记在 %1$d 天后永久删除。</string>
+    <plurals name="trash_days_left">
+        <item quantity="other">剩余 %d 天</item>
+    </plurals>
+    <string name="trash_restore_cd">恢复笔记</string>
+    <string name="trash_delete_forever">永久删除</string>
+    <string name="trash_delete_forever_cd">永久删除笔记</string>
+    <string name="trash_delete_forever_title">永久删除？</string>
+    <string name="trash_delete_forever_message">\"%s\" 会永久删除。这个操作不能撤销。</string>
+    <string name="trash_empty_action">清空垃圾桶</string>
+    <string name="trash_empty_confirm_title">清空垃圾桶？</string>
+    <plurals name="trash_empty_confirm_message">
+        <item quantity="other">%d 个笔记会永久删除。这个操作不能撤销。</item>
+    </plurals>
+    <string name="trash_empty_confirm_server_hint">已同步的笔记也会从服务器删除。</string>
+    <string name="snackbar_note_trashed">\"%s\" 已移动到垃圾桶</string>
+    <plurals name="snackbar_notes_trashed">
+        <item quantity="other">%d 个笔记已移动到垃圾桶</item>
+    </plurals>
+    <string name="snackbar_note_restored">已恢复笔记</string>
+    <string name="snackbar_trash_emptied">已清空垃圾桶</string>
+    <string name="editor_default_preview_mode_toggle">在预览模式中打开</string>
+    <string name="editor_default_preview_mode_description">文本笔记默认在阅读模式中打开。禁用以在编辑模式中开始。</string>
+    <string name="font_size_title">文本大小</string>
+    <string name="font_size_system">系统</string>
+    <string name="font_size_small">小</string>
+    <string name="font_size_normal">正常</string>
+    <string name="font_size_large">大</string>
+    <string name="font_size_xlarge">很大</string>
+    <string name="widget_font_size_label">文本大小</string>
+    <string name="widget_font_size_description">调整微件中的文本大小</string>
+    <string name="widget_cards_opacity_label">也应用到笔记卡片</string>
+    <string name="widget_cards_opacity_description">笔记卡片背景也会跟随不透明设置</string>
+    <string name="folder_exclude_from_sync">从同步中排除</string>
+    <string name="folder_include_in_sync">包含在同步中</string>
+    <string name="folder_create_local_only">不同步（仅这个设备）</string>
+    <string name="folder_exclude_sync_title">停止同步？</string>
+    <string name="folder_exclude_sync_message">这个笔记保留在这个设备但不会再同步。要对已在服务器的副本做什么？</string>
+    <string name="folder_exclude_remove_from_server">从服务器移除</string>
+    <string name="folder_exclude_keep_on_server">保留在服务器</string>
+    <string name="notes_list_widget_name">笔记清单</string>
+    <string name="notes_list_widget_description">你的所有笔记的可滚动清单</string>
+    <string name="notes_list_widget_config_title">笔记清单微件</string>
+    <string name="notes_list_widget_config_sort_label">排序</string>
+    <string name="notes_list_widget_config_filter_label">显示</string>
+    <string name="notes_list_widget_config_save">保存</string>
+    <string name="notes_list_widget_empty">还没有笔记</string>
+    <string name="notes_list_widget_untitled">无标题</string>
+    <string name="notes_list_widget_section_pinned">已置顶</string>
+    <string name="notes_list_widget_section_others">笔记</string>
+    <string name="notes_list_widget_section_folders">文件夹</string>
+    <string name="notes_list_widget_config_visibility_label">可见性</string>
+    <string name="notes_list_widget_config_hide_header">隐藏微件标题</string>
+    <string name="notes_list_widget_config_hide_header_desc">腾出顶行 — 设置保留在加号菜单里</string>
+    <string name="notes_list_widget_config_hide_pinned">隐藏已置顶笔记</string>
+    <string name="notes_list_widget_config_hide_pinned_desc">在微件中不会显示已置顶的笔记</string>
+    <string name="notes_list_widget_config_hide_folders">隐藏文件夹卡片</string>
+    <string name="notes_list_widget_config_hide_folders_desc">在微件中不会显示文件夹卡片</string>
+    <string name="notes_list_widget_config_folder_label">文件夹</string>
+    <string name="notes_list_widget_config_folder_all">所有笔记</string>
+    <string name="notes_list_widget_preview_title_1">购物清单</string>
+    <string name="notes_list_widget_preview_content_1">• 牛奶\n• 面包\n• 蛋</string>
+    <string name="notes_list_widget_preview_title_2">会议笔记</string>
+    <string name="notes_list_widget_preview_content_2">讨论路线图和即将到来的里程碑</string>
+    <string name="notes_list_widget_preview_title_3">想法</string>
+    <string name="notes_list_widget_preview_content_3">下个迭代的新功能概念</string>
+    <string name="about_app_section">应用程序</string>
+    <string name="contributors_title">贡献者</string>
+    <string name="contributors_subtitle">所有帮助开发这个应用的人</string>
+    <string name="contributors_role_code">代码</string>
+    <string name="contributors_role_translation">翻译</string>
+    <string name="contributors_role_testing">测试</string>
+    <string name="update_changelog_view_all">查看更新日志</string>
+    <string name="action_collapse_section">折叠 %1$s</string>
+    <string name="action_expand_section">展开 %1$s</string>
+    <string name="action_move_section_up">上移</string>
+    <string name="action_move_section_down">下移</string>
+    <string name="section_reorder_hint">提示：长按箭头按钮来重新排列部分。</string>
+    <string name="trash_retention_duration_title">在这之后删除垃圾桶中的笔记</string>
+    <string name="trash_retention_immediate">立刻</string>
+    <string name="trash_retention_immediate_hint">垃圾桶中已存在的项目会立刻移除。</string>
+    <string name="trash_retention_hint_immediate">已删除的笔记在撤销窗口之后永久移除。</string>
+    <plurals name="days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <string name="snackbar_note_deleted_permanently">\"%1$s\" 已永久删除</string>
+    <plurals name="snackbar_notes_deleted_permanently">
+        <item quantity="other">%d 个笔记已永久删除</item>
+    </plurals>
+    <string name="settings_security">安全</string>
+    <string name="settings_security_subtitle_on">应用锁已激活</string>
+    <string name="settings_security_subtitle_off">生物识别解锁关闭</string>
+    <string name="app_lock_section">应用锁</string>
+    <string name="app_lock_toggle">生物识别解锁</string>
+    <string name="app_lock_toggle_subtitle">用指纹、脸、设备 PIN 解锁应用</string>
+    <string name="app_lock_timeout_title">在这之后锁定</string>
+    <string name="app_lock_timeout_immediately">立刻</string>
+    <string name="app_lock_timeout_30s">30 秒</string>
+    <string name="app_lock_timeout_1min">1 分钟</string>
+    <string name="app_lock_timeout_5min">5 分钟</string>
+    <string name="app_lock_info">启用时，应用在显示内容之前需要生物识别认证（指纹、脸），或你的设备 PIN/图案作为备用方案。</string>
+    <string name="app_lock_locked_title">应用已锁</string>
+    <string name="app_lock_unlock">解锁</string>
+    <string name="app_lock_prompt_title">解锁黑笔记</string>
+    <string name="app_lock_prompt_subtitle">确认是你</string>
+    <string name="app_lock_no_biometric_title">未设置锁屏</string>
+    <string name="app_lock_no_biometric_message">在你的设备设置里设置一个指纹、脸或锁屏来使用应用锁。</string>
+    <string name="app_lock_open_settings">打开设置</string>
+    <string name="folder_change_dialog_message">你正在切换同步文件夹从 \"%1$s\" 到 \"%2$s\"。要对你当前的笔记进行什么？</string>
+    <string name="toast_server_switched">已切换服务器。已从新服务器载入 %1$d 则笔记。</string>
+    <string name="toast_folder_switch_offline">不能在离线模式中切换文件夹 — 你的笔记已保存。</string>
+    <string name="toast_folder_switched">已切换文件夹。已从新文件夹载入 %1$d 则笔记。</string>
+    <string name="toast_folder_migrated">文件夹已更改。%1$d 则笔记会在下一次同步时上传到新文件夹。</string>
+    <string name="test_connection_success_md_exists">服务器可连上。找到了文件夹 /%1$s/（/%1$s-md/ 已存在并且会被使用）。</string>
+    <string name="editor_new_note_focus_content_description">新笔记聚焦内容区域而不是标题。清单聚焦第一个项目。</string>
+    <string name="editor_new_note_focus_content_toggle">内容中的开始光标</string>
+    <string name="settings_default_note_color_subtitle">已应用到新笔记</string>
+    <string name="settings_default_note_color_title">默认笔记颜色</string>
+    <string name="note_preview_length_extra_long">很长</string>
+    <string name="note_preview_length_standard">标准</string>
+    <string name="note_preview_length_compact">紧凑</string>
+    <string name="note_preview_length_info">控制在笔记预览中显示多少行（或清单项目），在列表和格子视图二者中。</string>
+    <string name="note_preview_length_title">笔记预览长度</string>
+    <string name="markdown_folder_copy_cd">复制路径</string>
+    <string name="markdown_folder_label">MD 文件夹（WebDAV 网盘）</string>
+    <string name="remote_change_dialog_message">你正在切换到一个不同的服务器和同步文件夹。要对你当前的笔记做什么？</string>
+    <string name="remote_change_dialog_title">更改服务器和文件夹？</string>
+    <string name="server_change_dialog_message">你正在切换服务器从 \"%1$s\" 到 \"%2$s\"。要对你当前的笔记做什么？</string>
+    <string name="server_change_dialog_title">更改服务器？</string>
+    <string name="folder_change_in_progress">正在应用文件夹更改…</string>
+    <string name="folder_change_local_only_confirm_button">删除并切换</string>
+    <string name="folder_change_local_only_confirm_message">%1$d 个笔记仅存在于这个设备，并且从未上传。切换文件夹会永久删除它们。重要的笔记？先用“备份和恢复”备份它们。</string>
+    <string name="folder_change_local_only_confirm_title">删除仅本地的笔记？</string>
+    <string name="folder_change_action_switch">不带上笔记</string>
+    <string name="folder_change_action_migrate">带上笔记</string>
+    <string name="folder_change_dialog_data_loss_warning">警告：%1$d 个笔记还未上传。如果你不带上它们，它们会丢失。</string>
+    <string name="folder_change_dialog_title">更改同步文件夹？</string>
+    <plurals name="snackbar_notes_unarchived">
+        <item quantity="other">%d 个笔记已取消存档</item>
+    </plurals>
+    <plurals name="snackbar_notes_archived">
+        <item quantity="other">%d 个笔记已存档</item>
+    </plurals>
+    <string name="snackbar_note_unarchived">\"%s\" 已取消存档</string>
+    <string name="snackbar_note_archived">\"%s\" 已存档</string>
+    <string name="archive_empty_state_message">在这里显示已存档的笔记</string>
+    <string name="archive_empty_state_title">存档是空的</string>
+    <string name="action_unarchive">取消存档</string>
+    <string name="action_archive">存档</string>
+    <string name="note_preview_length_long">长</string>
+    <string name="filter_archive">存档</string>
+    <string name="md_toolbar_code_block">代码块</string>
+    <string name="debug_calendar_experiment_section">日历解析（实验）</string>
+    <string name="calendar_experiment_open">测试解析策略</string>
+    <string name="calendar_experiment_title">测试日历解析</string>
+    <string name="calendar_experiment_input_label">示例文本</string>
+    <string name="calendar_experiment_input_placeholder">Max Mustermann 0176 12345678 max.mustermann@example.com / Musterstr. 5 / Fenster reparieren / Auftraggeber Meier GmbH</string>
+    <string name="calendar_experiment_strategy_section">策略</string>
+    <string name="calendar_experiment_strategy_raw">原始文本（基线）</string>
+    <string name="calendar_experiment_strategy_raw_subtitle">整个文本变成标题，不解析任何东西。</string>
+    <string name="calendar_experiment_strategy_positional">固定的顺序</string>
+    <string name="calendar_experiment_strategy_positional_subtitle">第一个片段 → 标题，第二个 → 位置，剩余的 → 说明。例子：“Max Mustermann / Musterstr. 5 / Fenster reparieren”</string>
+    <string name="calendar_experiment_strategy_phone_regex">手机号码正则表达式 + 顺序</string>
+    <string name="calendar_experiment_strategy_phone_regex_subtitle">像上面，加一个在文本中任意位置检测到的手机号码，并移动到说明。</string>
+    <string name="calendar_experiment_strategy_label_prefix">标签前缀</string>
+    <string name="calendar_experiment_strategy_label_prefix_subtitle">每个片段的 \':\' 前需要一个前缀，例如，\"N: Max Mustermann / T: 0176 12345678 / A: Musterstr. 5 / E: max@example.com\"。已知的前缀：n/name/titel, t/tel/telefon, a/adresse/str, e/email/gast → guests。未知或缺失的前缀 → 说明。</string>
+    <string name="calendar_experiment_strategy_phone_email_regex">手机号码 + 邮箱正则表达式</string>
+    <string name="calendar_experiment_strategy_phone_email_regex_subtitle">像手机号码正则表达式，加一个在文本中检测到的邮箱地址，并移动到客人区域（用于日历客人 / EXTRA_EMAIL）。</string>
+    <string name="calendar_experiment_preview_section">预览</string>
+    <string name="calendar_experiment_preview_title">标题</string>
+    <string name="calendar_experiment_preview_location">位置</string>
+    <string name="calendar_experiment_preview_description">说明</string>
+    <string name="calendar_experiment_preview_attendees">客人（邮箱）</string>
+    <string name="calendar_experiment_hint">你的选择已保存并会马上用于日历导出。</string>
+    <string name="language_spanish">西班牙语</string>
+    <string name="language_french">法语</string>
+    <string name="language_indonesian">印尼语</string>
+    <string name="language_italian">意大利语</string>
+    <string name="language_norwegian">挪威布克莫尔语</string>
+    <string name="language_russian">俄语</string>
+    <string name="settings_image_compression_title">图片压缩</string>
+    <string name="settings_image_compression_info">当你向笔记插入新图片时应用。已插入的图片不会重新处理。</string>
+    <string name="image_compression_mode_compressed">压缩（推荐）</string>
+    <string name="image_compression_mode_compressed_subtitle">WebP，调整尺寸到最大 1920 像素。更小的文件；去掉 EXIF/GPS 位置数据。</string>
+    <string name="image_compression_mode_lossless">无损</string>
+    <string name="image_compression_mode_lossless_subtitle">无损压缩 WebP，调整尺寸到最大 1920 像素。更大的文件；去掉 EXIF/GPS 数据。</string>
+    <string name="image_compression_mode_original">原始</string>
+    <string name="image_compression_mode_original_subtitle">保留原样的文件，不调整尺寸。最大的文件；保留 EXIF/GPS 位置数据。</string>
+    <string name="md_toolbar_image">插入图片</string>
+    <string name="image_attach_failed">不能添加图片（没有足够的存储空间或不能读取文件）</string>
+    <string name="markdown_image_missing">图片不可用</string>
+    <string name="image_menu_align_left">对齐左边</string>
+    <string name="image_menu_align_center">对齐中间</string>
+    <string name="image_menu_align_right">对齐右边</string>
+    <string name="image_menu_align_inline">与文本内联</string>
+    <string name="image_menu_size_small">小</string>
+    <string name="image_menu_size_medium">中</string>
+    <string name="image_menu_size_large">大</string>
+    <string name="image_menu_size_full">很大</string>
+    <string name="image_menu_info">图片信息</string>
+    <string name="image_info_title">图片信息</string>
+    <string name="image_info_dimensions">尺寸</string>
+    <string name="image_info_file_size">文件大小</string>
+    <string name="image_info_date_taken">拍摄日期</string>
+    <string name="image_info_camera">相机</string>
+    <string name="image_info_iso">感光度</string>
+    <string name="image_info_exposure">曝光时间</string>
+    <string name="image_info_focal_length">焦距</string>
+    <string name="image_info_location">位置</string>
+    <string name="image_info_close">关闭</string>
+    <string name="about_build_info">构建：%1$s · %2$s</string>
+    <string name="image_menu_alt_text">替代文本</string>
+    <string name="settings_group_app">应用</string>
+    <string name="settings_group_sync">同步</string>
+    <string name="settings_group_data">数据</string>
+    <string name="settings_group_info">信息</string>
+    <string name="settings_section_note_list">笔记清单</string>
+    <string name="note_preview_length_title_only">仅标题</string>
+    <string name="checklist_scroll_top_on_uncheck_toggle">滚动到取消勾选的项目</string>
+    <string name="checklist_scroll_top_on_uncheck_description">取消勾选一个项目，滚动清单到它所处位置。关闭以保持当前位置。</string>
+    <string name="note_card_show_timestamp_toggle">显示时间戳</string>
+    <string name="note_card_show_timestamp_description">在笔记卡片上显示最后编辑时间戳。</string>
+    <string name="note_card_show_icon_toggle">显示笔记图标</string>
+    <string name="note_card_show_icon_description">在笔记卡片上显示类型图标和置顶徽章。</string>
+    <string name="theme_mode_subsection">模式</string>
+    <string name="notes_list_widget_config_hide_preview">仅标题</string>
+    <string name="notes_list_widget_config_hide_preview_desc">卡片只显示笔记标题，无预览文本</string>
+    <string name="debug_logging_section">日志</string>
+    <string name="debug_send_to_developer">发送日志到开发者</string>
+    <string name="debug_logs_mail_subject">黑笔记 %1$s (%2$d) %3$s: 同步日志</string>
+    <string name="debug_logs_mail_body">Device: %1$s\nAndroid: %2$s (API %3$d)\n\n什么出错（可选）：\n</string>
+    <string name="debug_send_no_mail_app">未找到邮箱应用。使用导出日志作为代替。</string>
+    <string name="about_beta_notice">测试版构建。诊断日志开启以便你可以在发送报告时附上同步日志。设置 → 调试和诊断来导出或关闭它。导出的日志会替换掉你的服务器地址、用户名和笔记标题。</string>
+    <string name="sync_restored_count">已恢复 %1$d</string>
+    <string name="sync_deletion_check_skipped">已跳过删除检查（未完成服务器列出文件）</string>
+    <string name="activity_log_title">活动日志</string>
+    <string name="settings_activity_log_subtitle">看你的笔记发生什么事和什么时候发生</string>
+    <string name="activity_log_empty_state">还没有活动</string>
+    <string name="activity_log_share_cd">分享日志</string>
+    <string name="activity_log_clear_cd">清除日志</string>
+    <string name="activity_log_clear_confirm_title">清除活动日志？</string>
+    <string name="activity_log_clear_confirm_message">这个仅删除此设备上的日志。它不影响你的笔记。</string>
+    <string name="activity_log_today">今天</string>
+    <string name="activity_log_yesterday">昨天</string>
+    <string name="activity_log_note_gone_cd">笔记不再存在</string>
+    <string name="activity_log_origin_local">设备</string>
+    <string name="activity_log_origin_remote">服务器</string>
+    <string name="activity_op_create">已创建</string>
+    <string name="activity_op_edit">已编辑</string>
+    <string name="activity_op_trash">已移动到垃圾桶</string>
+    <string name="activity_op_restore">已恢复</string>
+    <string name="activity_op_restore_self_heal">已恢复（错误地标记为已删除）</string>
+    <string name="activity_op_purge">已永久删除</string>
+    <string name="activity_op_purge_auto">已永久删除（垃圾桶滞留时间到期）</string>
+    <string name="activity_op_upload">已上传到服务器</string>
+    <string name="activity_op_download">已从服务器下载</string>
+    <string name="activity_op_conflict">检测到冲突</string>
+    <string name="activity_op_folder_delete">已删除文件夹：%1$s</string>
+    <string name="activity_op_sync_ok">已完成同步</string>
+    <string name="activity_op_sync_fail">同步失败了：%1$s</string>
+    <string name="activity_op_deletion_skipped">已跳过删除检查 — 未完成服务器列出文件</string>
+    <string name="activity_folder_suffix">" · %1$s"</string>
+    <string name="activity_trigger_manual">手动</string>
+    <string name="activity_trigger_resume">打开应用后</string>
+    <string name="activity_trigger_onsave">保存后</string>
+    <string name="activity_trigger_wifi">Wi-Fi</string>
+    <string name="activity_trigger_periodic">定期</string>
+    <string name="activity_untitled_sync_entry">同步</string>
+    <string name="settings_default_image_size_title">默认图片大小</string>
+    <string name="settings_default_image_size_info">向笔记插入新图片时应用。已经插入的图片的大小不受影响 — 长按一个图片来更改它。</string>
+    <string name="image_menu_copy">复制图片</string>
+    <string name="toast_image_copied">图片已复制到剪贴板</string>
+    <string name="share_image_placeholder">[🖼]</string>
+    <string name="share_image_placeholder_alt">[🖼 %1$s]</string>
+    <string name="language_polish">波兰语</string>
+    <plurals name="note_stats_words">
+        <item quantity="other">%1$d 词语</item>
+    </plurals>
+    <plurals name="note_stats_characters">
+        <item quantity="other">%1$d 字符</item>
+    </plurals>
+    <string name="conflict_banner_title">在另一个设备上更改了</string>
+    <string name="conflict_banner_message">这个笔记在这里和其他地方编辑了。挑选要保留的版本 — 在此之前它不会同步。</string>
+    <string name="conflict_action_keep_local">保留我的</string>
+    <string name="conflict_action_use_server">使用服务器版本</string>
+    <string name="conflict_action_compare">比较</string>
+    <string name="conflict_compare_title">比较版本</string>
+    <string name="conflict_compare_local">你的版本</string>
+    <string name="conflict_compare_server">服务器版本</string>
+    <string name="conflict_compare_empty">（无文本）</string>
+    <string name="conflict_resolved_keep_local">你的版本保留并且会上传。</string>
+    <string name="conflict_resolved_use_server">服务器版本已载入。</string>
+    <string name="conflict_resolve_failed">不能解决冲突。检查服务器连接。</string>
+    <plurals name="sync_conflict_count">
+        <item quantity="other">%1$d 个冲突需要你的决定</item>
+    </plurals>
+    <string name="search_empty_state_title">未找到笔记</string>
+    <string name="search_empty_state_message">没有东西匹配你的搜索 — 在这个文件夹或任何其他。</string>
+    <string name="note_card_in_folder">在文件夹</string>
+    <string name="note_stats_show">显示词语计数器</string>
+    <string name="word_counter_toggle">词语计数器</string>
+    <string name="word_counter_always">总是</string>
+    <string name="word_counter_preview_only">仅在阅读模式</string>
+    <string name="word_counter_off">关闭</string>
+    <string name="word_counter_description">在笔记编辑器中显示词语和字符。点击它切换到字符，再次点击来隐藏它。</string>
+    <string name="error_credentials_not_configured">未配置服务器凭证</string>
+    <string name="server_credentials_unencrypted_warning">这个设备的密钥存储不可用，所以你的凭证是未加密保存。它们排除在备份之外，并且密钥存储再次生效时尽快自动加密。</string>
+    <string name="server_credentials_unencrypted_snackbar">密钥存储不可用 — 凭证未加密保存</string>
+    <string name="server_credentials_missing_warning">这个服务器没有保存凭证，所以没有东西会同步直到你输入它们。凭证不会转移到新设备。</string>
+    <string name="notification_sync_warning_credentials_message">缺失服务器凭证</string>
+    <string name="notification_sync_warning_credentials_detail">因为缺失 WebDAV 凭证，已经 %d 小时没有同步。它们不会转移到新设备 — 请在服务器设置中重新输入它们。</string>
+    <string name="widget_quick_edit_title">编辑笔记</string>
+    <string name="widget_quick_edit_hint">笔记文本</string>
+    <string name="widget_quick_edit_add_item_title">添加项目</string>
+    <string name="widget_quick_edit_add_item_hint">新项目</string>
+    <string name="sort_reset_default">默认</string>
+    <string name="import_error_backup_file">这是一个黑笔记备份文件。恢复它在设置 → 备份和恢复 → 从文件恢复。</string>
+    <string name="md_toolbar_table">表格</string>
+    <string name="md_table_header_placeholder">头部</string>
+    <string name="md_table_cell_placeholder">单元格</string>
+    <string name="error_backup_unreadable">备份文件不能读取</string>
+    <string name="error_backup_encrypted_password_required">这个备份是加密的。请输入密码。</string>
+    <string name="error_backup_decryption_failed">解密失败：%s</string>
+    <plurals name="restore_partial_notes_skipped">
+        <item quantity="other">备份中的 %d 个笔记不能读取并已跳过</item>
+    </plurals>
+    <plurals name="backup_created_notes">
+        <item quantity="other">已保存 %d 个笔记</item>
+    </plurals>
+    <plurals name="restore_server_notes_restored">
+        <item quantity="other">从服务器恢复了 %d 个笔记</item>
+    </plurals>
+    <string name="sync_status_attention">需要你的注意</string>
+    <plurals name="sync_status_pending_changes">
+        <item quantity="other">%1$d 个更改正在等待</item>
+    </plurals>
+    <string name="sync_status_last_sync">最后同步：%1$s</string>
+    <string name="sync_status_never">从不</string>
+    <plurals name="sync_status_conflicts">
+        <item quantity="other">%1$d 个笔记需要你的决定</item>
+    </plurals>
+    <string name="sync_status_retry">再次尝试</string>
+    <string name="sync_status_syncing">正在同步……</string>
+    <string name="sync_status_cannot_sync">现在不能同步</string>
+    <string name="sync_status_notes_safe">你的笔记保留在这个设备并且会在下一次同步时上传。</string>
+    <string name="sync_status_stale">一段时间未同步</string>
+    <string name="sync_status_stale_hint">超过一天没有进行同步。检查你的连接和服务器设置。</string>
+    <string name="sync_legend_expand">解释图标</string>
+    <string name="sync_status_notes_in_sync">你的笔记本身是同步的。</string>
+    <string name="sync_status_reason">理由：%1$s</string>
+    <plurals name="sync_markdown_failed_count">
+        <item quantity="other">%1$d 个 Markdown 文件未导出</item>
+    </plurals>
+    <plurals name="sync_assets_failed_count">
+        <item quantity="other">%1$d 个图片未传输</item>
+    </plurals>
+    <string name="sync_markdown_import_failed">Markdown 导入失败</string>
+    <string name="sync_export_resolved">缺失的文件已传输</string>
+    <plurals name="sync_notes_synced_count">
+        <item quantity="other">%1$d 个笔记已同步</item>
+    </plurals>
+    <string name="activity_op_export_fail_markdown">Markdown 文件未导出：%1$s</string>
+    <string name="activity_op_export_fail_assets">图片未传输：%1$s</string>
+    <string name="activity_op_export_fail_import">Markdown 导入中止：%1$s</string>
+    <string name="activity_op_deletion_skipped_mass">已跳过删除检查：服务器上的笔记超过一半缺失</string>
+    <string name="sync_error_conflict_path">服务器上的文件夹缺失或者被一个文件阻挡。</string>
+    <string name="sync_error_too_large">这文件对于服务器来说太大了。</string>
+    <string name="sync_error_storage_full">服务器存储满了。</string>
+    <string name="error_backup_out_of_memory">没有足够的内存处理这个备份。</string>
+    <string name="notification_sync_export_title">某些文件未传输</string>
+    <string name="notification_warnings_channel_name">同步警告</string>
+    <string name="notification_warnings_channel_desc">静默通知当 Markdown 文件或图片不能传输时</string>
+    <string name="snackbar_delete_queued_e2ee">同步已暂停：删除已排队，直到同步恢复</string>
+    <string name="activity_op_sync_unblocked">同步已恢复：文件夹不再加密</string>
+    <string name="sync_e2ee_blocked_short">同步已暂停：这个文件夹在另一个设备上是加密的</string>
+    <string name="restore_e2ee_blocked">这个同步文件夹在另一个设备上是端到端加密。这个版本不能读取加密的笔记，所以没有东西是恢复的。你的本地笔记未更改。</string>
+    <string name="sync_e2ee_blocked_long">另一个设备为这个同步文件夹打开了端到端加密。这个版本不能读取加密的笔记，所以同步已暂停并且服务器上的东西未更改。你的笔记保存在这个设备并且保留你的更改。更新本应用，或在其他设备上关闭加密。</string>
+    <string name="sync_status_paused">同步已暂停</string>
+    <string name="editor_checklist_read_mode_toggle">在阅读模式中打开清单</string>
+    <string name="editor_checklist_read_mode_description">以只读打开清单。在一个项目上点击任意地方来勾选它，使用铅笔图标来编辑。</string>
+    <string name="editor_toggle_read_mode">切换阅读模式</string>
+    <string name="test_connection_e2ee_blocked">可连上服务器，但 /%1$s/ 在另一个设备上是加密的。同步已暂停。</string>
+    <string name="sync_error_ssl_untrusted">证书未信任。在服务器设置中测试连接来信任它。</string>
+    <string name="sync_error_ssl_hostname">证书不匹配主机名。检查服务器地址或服务器上的证书。</string>
+    <string name="sync_error_ssl_expired">服务器证书已过期或未有效。检查服务器和这个设备的日期。</string>
+    <string name="server_status_certificate">证书未信任</string>
+    <string name="cert_dialog_title">信任这个证书？</string>
+    <string name="cert_dialog_message">服务器使用一个此设备不信任的证书，例如一个自签名证书。如果证书指纹匹配服务器上的指纹，你可以信任它。</string>
+    <string name="cert_dialog_changed">你上次信任这个证书后，它已经更改。如果你没有在服务器上替换它，不要继续。</string>
+    <string name="cert_dialog_issuer">由谁签发</string>
+    <string name="cert_dialog_valid">有效的</string>
+    <string name="cert_dialog_valid_range">%1$s 到 %2$s</string>
+    <string name="cert_dialog_fingerprint">证书指纹 (SHA-256)</string>
+    <string name="cert_dialog_trust">信任</string>
+    <string name="notification_sync_warning_certificate_message">服务器证书未信任</string>
+    <string name="notification_sync_warning_certificate_detail">因为服务器证书是未信任的，已经 %d 个小时未同步，例如在证书更新后。在服务器设置中测试连接。</string>
+    <plurals name="sync_upload_failed_count">
+        <item quantity="other">%1$d 则笔记未上传</item>
+    </plurals>
+    <string name="settings_new_design_toggle">新设计（测试版）</string>
+    <string name="settings_new_design_description">尝试新的鄂编辑器和笔记列表。关闭返回当前设计。</string>
+    <string name="editor_formatting_bar_toggle">格式条</string>
+    <string name="editor_formatting_bar_description">撰写文本笔记时显示 Markdown 按钮。</string>
+    <string name="editor_title_field_toggle">标题字段</string>
+    <string name="editor_title_field_description">在新建的和无标题的笔记上方显示空的标题。有标题的笔记始终显示它。</string>
+    <string name="editor_add_title">添加标题</string>
+    <string name="editor_meta_edited">最近一次修改于 %1$s</string>
+    <string name="editor_checklist_meta">%1$d 未完成 · %2$d 未完成</string>
+    <string name="editor_saved">已保存</string>
+    <string name="note_card_hide_checked_toggle">在预览中隐藏已完成项目</string>
+    <string name="note_card_hide_checked_description">笔记卡片和小组件上的清单预览仅显示未完成项目以及已完成几项。</string>
+    <string name="note_save_failed">无法保存笔记。存储空间满了吗？</string>
+    <string name="play_update_downloading" tools:ignore="UnusedResources">正下载更新…</string>
+    <string name="play_update_ready" tools:ignore="UnusedResources">更新已就绪</string>
+    <string name="play_update_restart" tools:ignore="UnusedResources">重启</string>
+    <string name="checklist_indent">缩进排版</string>
+    <string name="checklist_outdent">伸出排版</string>
+    <string name="contributors_role_ideas">想法和报告</string>
+    <!-- 私密空间（AES-256-GCM + 生物识别门禁） -->
+    <string name="private_space_title">私密空间</string>
+    <string name="private_space_entry_cd">进入私密空间</string>
+    <string name="private_space_lock_and_exit_cd">锁定并退出私密空间</string>
+    <string name="private_space_prompt_title">解锁私密空间</string>
+    <string name="private_space_prompt_subtitle">请验证指纹、面容或锁屏密码以访问私密笔记</string>
+    <string name="private_space_locked_title">私密空间已锁定</string>
+    <string name="private_space_locked_subtitle">该笔记受 AES-256 加密保护，验证身份后方可解密查看。</string>
+    <string name="private_space_unlock_action">立即解锁</string>
+    <string name="private_space_banner_unlocked">私密空间已解锁 · AES-256 加密存储 · 切后台自动锁定</string>
+    <string name="private_space_empty_title">私密空间暂无笔记</string>
+    <string name="private_space_empty_message">点击右下角新建加密笔记，或在编辑器右上角菜单中将笔记移入私密空间。</string>
+    <string name="private_space_unavailable_title">需要开启系统锁屏保护</string>
+    <string name="private_space_unavailable_message">使用私密空间前，请先在系统安全设置中开启指纹、面容或锁屏密码。</string>
+    <string name="editor_move_to_private">移入私密空间</string>
+    <string name="editor_remove_from_private">移出私密空间</string>
+    <string name="editor_private_badge">私密加密</string>
+    <string name="editor_moved_to_private">已加密并移入私密空间</string>
+    <string name="editor_removed_from_private">已解密并移出私密空间</string>
+    <string name="editor_private_decrypt_failed">无法在当前设备解密该私密笔记（主密钥不匹配或密文损坏），已锁定编辑以防覆盖原始密文。</string>
+    <string name="editor_private_remove_blocked">当前密文无法解密，禁止直接移出私密空间。</string>
+    <string name="editor_private_prompt_remove_subtitle">验证身份以解密并将该笔记移出私密空间</string>
+    <string name="editor_private_prompt_move_subtitle">验证身份以加密并将该笔记移入私密空间</string>
+    <!-- Step 3: 多标签管理、星标收藏与长图/Markdown 分享导出 -->
+    <string name="filter_favorites">收藏</string>
+    <string name="action_toggle_favorite">切换星标收藏</string>
+    <string name="editor_favorite_added">已加入星标收藏</string>
+    <string name="editor_favorite_removed">已取消星标收藏</string>
+    <string name="editor_add_label">添加标签</string>
+    <string name="editor_remove_label_cd">移除标签 %1$s</string>
+    <string name="editor_label_dialog_title">管理标签</string>
+    <string name="editor_label_input_hint">输入新标签名称</string>
+    <string name="editor_label_existing_section">已有标签（点击快速勾选）</string>
+    <string name="editor_label_add_action">添加</string>
+    <string name="share_as_markdown">导出 Markdown (.md)</string>
+    <string name="share_as_long_image">生成长图分享</string>
+    <string name="share_long_image_error">生成高清长图失败</string>
+    <string name="share_markdown_error">导出 Markdown 文件失败</string>
+    <string name="note_card_favorite_cd">星标收藏</string>
+    <!-- Step 4: 四端字号与平板双栏 -->
+    <string name="font_size_compact">紧凑</string>
+    <string name="tablet_detail_empty_title">选择一条笔记开始阅读或编辑</string>
+    <string name="tablet_detail_private_empty_title">选择一条私密笔记</string>
+    <string name="tablet_detail_empty_subtitle">点击左侧任意笔记即可在右侧展开阅读，或直接新建一条笔记。</string>
+    <!-- v1.1.0-heynote: 同步模式、荧光笔工具栏与顶部新建菜单 -->
+    <string name="sync_section_mode">同步模式与覆盖策略</string>
+    <string name="sync_mode_two_way_title">双向同步</string>
+    <string name="sync_mode_two_way_desc">正常的本地与服务器双向增量合并同步（默认）。</string>
+    <string name="sync_mode_upload_only_title">仅上传</string>
+    <string name="sync_mode_upload_only_desc">仅将本地笔记和附件推送到 WebDAV 服务器，绝不从服务器拉取或删除本地笔记。</string>
+    <string name="sync_mode_download_only_title">仅下载</string>
+    <string name="sync_mode_download_only_desc">仅从 WebDAV 服务器拉取笔记和附件到本地，绝不向服务器上传或删除远端文件。</string>
+    <string name="sync_upload_overwrite_title">覆盖服务器同名文件</string>
+    <string name="sync_upload_overwrite_subtitle_off">关闭：仅上传服务器不存在的新文件，防止误覆盖远端。</string>
+    <string name="sync_upload_overwrite_subtitle_on">开启：强制用本地版本覆盖服务器同名文件。</string>
+    <string name="sync_download_overwrite_title">覆盖本地同名文件（并清理本地多余笔记）</string>
+    <string name="sync_download_overwrite_subtitle_off">关闭：仅下载本地不存在的新笔记，保护本地修改。</string>
+    <string name="sync_download_overwrite_subtitle_on">开启：强制以服务器为准覆盖本地内容，并清理本地多余笔记。</string>
+    <string name="md_toolbar_highlight">荧光笔高亮</string>
+    <string name="editor_embedded_images_title">正文内嵌图片（%1$d）</string>
+    <string name="top_bar_create_menu_cd">更多新建选项</string>
+    <!-- V2.0-HeyNote: 同步静默反馈、顶部标签下拉、快捷工具栏、批量操作、二次确认与存储统计 -->
+    <plurals name="sync_cloud_updates_downloaded">
+        <item quantity="other">已同步 %1$d 条云端更新</item>
+    </plurals>
+    <string name="label_filter_menu_cd">按标签筛选</string>
+    <string name="label_filter_short">标签</string>
+    <string name="label_filter_unlabeled_short">无标签</string>
+    <string name="label_filter_all_notes">全部笔记</string>
+    <string name="label_filter_unlabeled_notes">无标签笔记</string>
+    <string name="quickbar_sort">排序</string>
+    <string name="quickbar_layout_grid">双列</string>
+    <string name="quickbar_layout_list">单列</string>
+    <string name="quickbar_preview_multiline">多行摘要</string>
+    <string name="quickbar_preview_compact">紧凑单行</string>
+    <string name="quickbar_preview_title_only">仅标题</string>
+    <string name="quickbar_todo">待办</string>
+    <string name="quickbar_favorites">收藏</string>
+    <string name="quickbar_color">颜色</string>
+    <string name="quickbar_more">更多</string>
+    <string name="action_batch_label">贴标签</string>
+    <string name="action_batch_move_to_private">移入私密空间</string>
+    <string name="batch_label_dialog_title">批量贴标签（已选 %1$d 条）</string>
+    <string name="batch_label_hint">点击标签切换：追加（+）/ 移除（-）/ 不改动，也可在上方输入新标签。</string>
+    <string name="batch_labels_updated">已更新 %1$d 条笔记的标签</string>
+    <string name="batch_moved_to_private">已将 %1$d 条笔记 AES-256 加密移入私密空间</string>
+    <string name="batch_private_prompt_subtitle">请验证身份以将选中笔记批量加密移入私密空间</string>
+    <string name="editor_delete_confirm_title">删除笔记</string>
+    <string name="editor_delete_confirm_message">确定要删除这条笔记并移入回收站吗？</string>
+    <string name="editor_unsaved_confirm_title">是否保存更改？</string>
+    <string name="editor_unsaved_confirm_message">当前笔记已修改，离开前请选择保存更改、放弃更改或继续编辑。</string>
+    <string name="editor_unsaved_save">保存更改</string>
+    <string name="editor_unsaved_discard">放弃更改</string>
+    <string name="editor_unsaved_continue">继续编辑</string>
+    <string name="settings_storage_stats_title">本地笔记存储统计</string>
+    <string name="settings_storage_stats_loading">正在统计本地笔记与附件…</string>
+    <string name="settings_storage_total_notes">笔记总数</string>
+    <string name="settings_storage_notes_breakdown">普通 %1$d · 私密 %2$d</string>
+    <string name="settings_storage_notes_with_images">含图片笔记</string>
+    <string name="settings_storage_image_count">图片附件总数</string>
+    <string name="settings_storage_total_size">本地总占用</string>
+    <string name="settings_storage_size_caption">含笔记与图片附件</string>
+</resources>
+<!-- Version: V2.0-HeyNote -->

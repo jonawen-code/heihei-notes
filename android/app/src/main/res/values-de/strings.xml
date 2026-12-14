@@ -1,0 +1,1242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ============================= -->
+    <!-- APP IDENTITY                  -->
+    <!-- ============================= -->
+    <string name="app_name">Simple Notes</string>
+    <!-- ============================= -->
+    <!-- MAIN SCREEN                   -->
+    <!-- ============================= -->
+    <string name="main_title">Simple Notes</string>
+    <string name="action_sync">Synchronisieren</string>
+    <string name="action_settings">Einstellungen</string>
+    <string name="action_close_selection">Auswahl beenden</string>
+    <string name="action_select_all">Alle auswählen</string>
+    <string name="action_delete_selected">Ausgewählte löschen</string>
+    <string name="action_toggle_pin">Anheften umschalten</string>
+    <string name="selection_count">%d ausgewählt</string>
+    <string name="section_pinned">Angeheftet</string>
+    <string name="section_notes">Notizen</string>
+    <string name="action_collapse_section">Abschnitt „%1$s“ einklappen</string>
+    <string name="action_expand_section">Abschnitt „%1$s“ ausklappen</string>
+    <string name="action_move_section_up">Nach oben verschieben</string>
+    <string name="action_move_section_down">Nach unten verschieben</string>
+    <string name="section_reorder_hint">Tipp: Halte den Pfeil-Button gedrückt, um Abschnitte zu verschieben.</string>
+    <!-- ============================= -->
+    <!-- EMPTY STATE                   -->
+    <!-- ============================= -->
+    <string name="empty_state_title">Noch keine Notizen</string>
+    <string name="empty_state_message">Tippe + um eine neue Notiz zu erstellen</string>
+    <!-- ============================= -->
+    <!-- FAB MENU                      -->
+    <!-- ============================= -->
+    <string name="fab_new_note">Neue Notiz</string>
+    <string name="fab_close">Menü schließen</string>
+    <string name="fab_text_note">Text-Notiz</string>
+    <string name="fab_checklist">Checkliste</string>
+    <!-- ============================= -->
+    <!-- NOTE CARD                     -->
+    <!-- ============================= -->
+    <string name="untitled">Ohne Titel</string>
+    <string name="checklist_items_more">+%d weitere</string>
+    <!-- ============================= -->
+    <!-- SYNC STATUS BANNER            -->
+    <!-- ============================= -->
+    <string name="sync_status_completed">Synchronisierung abgeschlossen</string>
+    <string name="sync_status_error">Synchronisierung fehlgeschlagen</string>
+    <string name="sync_already_running">Synchronisierung läuft bereits</string>
+    <!-- 🆕 v1.8.0: SyncStatus enum values -->
+    <string name="sync_status_synced">Mit Server synchronisiert</string>
+    <string name="sync_status_pending">Warte auf Synchronisierung</string>
+    <string name="sync_status_conflict">Synchronisierungskonflikt erkannt</string>
+    <string name="sync_status_local_only">Noch nicht synchronisiert</string>
+    <string name="sync_status_deleted_on_server">Auf Server gelöscht</string>
+    <!-- 🆕 v1.8.0: Sync-Status Legende Dialog -->
+    <string name="sync_legend_button">Sync-Status</string>
+    <string name="sync_legend_description">Jede Notiz zeigt ein kleines Icon, das den Sync-Status anzeigt:</string>
+    <string name="sync_legend_synced_label">Synchronisiert</string>
+    <string name="sync_legend_synced_desc">Diese Notiz ist auf allen Geräten aktuell.</string>
+    <string name="sync_legend_pending_label">Ausstehend</string>
+    <string name="sync_legend_pending_desc">Diese Notiz hat lokale Änderungen, die noch synchronisiert werden müssen.</string>
+    <string name="sync_legend_conflict_label">Konflikt</string>
+    <string name="sync_legend_conflict_desc">Diese Notiz wurde auch auf einem anderen Gerät geändert. Deine Fassung bleibt erhalten und wird nicht mehr synchronisiert, bis du die Notiz öffnest und entscheidest, welche gilt.</string>
+    <!-- 🆕 v2.19.0: Export-Probleme des letzten Syncs -->
+    <!-- 🆕 v2.19.0: Sync-Status-Dialog -->
+    <string name="sync_status_attention">Braucht deine Aufmerksamkeit</string>
+    <plurals name="sync_status_pending_changes">
+        <item quantity="one">%1$d Änderung wartet</item>
+        <item quantity="other">%1$d Änderungen warten</item>
+    </plurals>
+    <string name="sync_status_last_sync">Zuletzt synchronisiert: %1$s</string>
+    <string name="sync_status_never">noch nie</string>
+    <plurals name="sync_status_conflicts">
+        <item quantity="one">%1$d Notiz braucht deine Entscheidung</item>
+        <item quantity="other">%1$d Notizen brauchen deine Entscheidung</item>
+    </plurals>
+    <string name="sync_status_retry">Erneut versuchen</string>
+    <string name="sync_status_syncing">Synchronisiere…</string>
+    <string name="sync_status_cannot_sync">Sync gerade nicht möglich</string>
+    <string name="sync_status_notes_safe">Deine Notizen bleiben auf dem Gerät und werden beim nächsten Sync übertragen.</string>
+    <string name="sync_status_stale">Länger nicht synchronisiert</string>
+    <string name="sync_status_stale_hint">Seit über einem Tag kommt kein Sync durch. Prüfe die Verbindung und die Server-Einstellungen.</string>
+    <string name="sync_legend_expand">Symbole erklären</string>
+    <string name="sync_status_notes_in_sync">Deine Notizen selbst sind synchron.</string>
+    <string name="sync_status_reason">Grund: %1$s</string>
+    <!-- v2.16.0 (#126): Wort-/Zeichenzähler im Editor -->
+    <plurals name="note_stats_words">
+        <item quantity="one">%1$d Wort</item>
+        <item quantity="other">%1$d Wörter</item>
+    </plurals>
+    <plurals name="note_stats_characters">
+        <item quantity="one">%1$d Zeichen</item>
+        <item quantity="other">%1$d Zeichen</item>
+    </plurals>
+    <string name="note_stats_show">Wortzähler einblenden</string>
+    <!-- v2.16.0: Konflikt-Auflösung im Editor -->
+    <string name="conflict_banner_title">Auf einem anderen Gerät geändert</string>
+    <string name="conflict_banner_message">Diese Notiz wurde hier und woanders bearbeitet. Wähle, welche Fassung gilt — bis dahin wird sie nicht synchronisiert.</string>
+    <string name="conflict_action_keep_local">Meine behalten</string>
+    <string name="conflict_action_use_server">Server-Fassung nehmen</string>
+    <string name="conflict_action_compare">Vergleichen</string>
+    <string name="conflict_compare_title">Fassungen vergleichen</string>
+    <string name="conflict_compare_local">Deine Fassung</string>
+    <string name="conflict_compare_server">Server-Fassung</string>
+    <string name="conflict_compare_empty">(kein Text)</string>
+    <string name="conflict_resolved_keep_local">Deine Fassung bleibt und wird hochgeladen.</string>
+    <string name="conflict_resolved_use_server">Server-Fassung geladen.</string>
+    <string name="conflict_resolve_failed">Konflikt konnte nicht aufgelöst werden. Serververbindung prüfen.</string>
+    <string name="sync_legend_local_only_label">Nur lokal</string>
+    <string name="sync_legend_local_only_desc">Diese Notiz bleibt nur auf diesem Gerät - entweder wurde sie noch nicht synchronisiert oder sie liegt in einem vom Sync ausgeschlossenen Ordner.</string>
+    <string name="sync_legend_trash_hint">Gelöschte Notizen - und auf einem anderen Gerät entfernte Notizen - landen im Papierkorb, wo du sie %1$d Tage lang wiederherstellen kannst.</string>
+    <string name="sync_legend_deleted_label">Auf Server gelöscht</string>
+    <string name="sync_legend_deleted_desc">Diese Notiz wurde auf einem anderen Gerät oder direkt auf dem Server gelöscht. Sie existiert noch lokal.</string>
+    <!-- 🆕 v1.8.0 (IMPL_022): Sync-Banner Löschungsanzahl -->
+    <!-- unused since v2.9.0 — auf dem Server gelöschte Notizen wandern jetzt in den Papierkorb -->
+    <string name="sync_deleted_on_server_count">%d auf Server gelöscht</string>
+    <!-- 🆕 v2.9.0 (Trash): auf dem Server gelöschte Notizen wandern in den Papierkorb -->
+    <string name="sync_moved_to_trash_count">%d in den Papierkorb verschoben</string>
+    <!-- v2.16.0: Konflikte fehlten im Sync-Abschluss-Banner komplett -->
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%1$d Konflikt wartet auf deine Entscheidung</item>
+        <item quantity="other">%1$d Konflikte warten auf deine Entscheidung</item>
+    </plurals>
+    <plurals name="sync_upload_failed_count">
+        <item quantity="one">%1$d Notiz nicht hochgeladen</item>
+        <item quantity="other">%1$d Notizen nicht hochgeladen</item>
+    </plurals>
+    <!-- 🆕 v2.19.0: Export-Probleme (die Notizen selbst sind synchron) -->
+    <plurals name="sync_markdown_failed_count">
+        <item quantity="one">%1$d Markdown-Datei nicht exportiert</item>
+        <item quantity="other">%1$d Markdown-Dateien nicht exportiert</item>
+    </plurals>
+    <plurals name="sync_assets_failed_count">
+        <item quantity="one">%1$d Bild nicht übertragen</item>
+        <item quantity="other">%1$d Bilder nicht übertragen</item>
+    </plurals>
+    <string name="sync_markdown_import_failed">Markdown-Import fehlgeschlagen</string>
+    <string name="sync_export_resolved">Fehlende Dateien übertragen</string>
+    <plurals name="sync_notes_synced_count">
+        <item quantity="one">%1$d Notiz synchronisiert</item>
+        <item quantity="other">%1$d Notizen synchronisiert</item>
+    </plurals>
+    <!-- 🆕 v2.9.x (Trash): via „Papierkorb leeren" vom Server gelöschte Notizen -->
+    <string name="sync_deleted_from_server_count">%1$d vom Server gelöscht</string>
+    <string name="sync_trashed_from_server_count">%1$d im Papierkorb</string>
+    <!-- 🆕 Issue #128: fälschlich als server-gelöscht markierte Notizen wurden zurückgeholt -->
+    <string name="sync_restored_count">%1$d wiederhergestellt</string>
+    <!-- 🆕 Issue #128: unvollständiges Server-Listing → Löscherkennung übersprungen -->
+    <string name="sync_deletion_check_skipped">Löschprüfung übersprungen (Server-Listing unvollständig)</string>
+    <!-- 🆕 v1.8.0 (IMPL_006): Sync-Phasen Strings -->
+    <string name="sync_phase_preparing">Synchronisiere…</string>
+    <string name="sync_phase_uploading">Hochladen…</string>
+    <string name="sync_phase_uploading_exporting_markdown">Hochladen &amp; Markdown exportieren…</string>
+    <string name="sync_phase_downloading">Herunterladen…</string>
+    <string name="sync_phase_deleting">Vom Server löschen…</string>
+    <!-- 🆕 v1.10.0-P2: WorkManager quota/standby warning -->
+    <string name="sync_quota_warning">Sync wurde durch Androids Energieverwaltung verzögert. Öffne die App regelmäßig oder deaktiviere die Akku-Optimierung für zuverlässigen Hintergrund-Sync.</string>
+    <string name="sync_phase_importing_markdown">Markdown importieren…</string>
+    <string name="sync_phase_completed">Sync abgeschlossen</string>
+    <string name="sync_phase_error">Sync fehlgeschlagen</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sortierung: Notizliste -->
+    <string name="sort_notes">Notizen sortieren</string>
+    <string name="sort_ascending">Aufsteigend</string>
+    <string name="sort_descending">Absteigend</string>
+    <string name="sort_by_updated">Zuletzt bearbeitet</string>
+    <string name="sort_by_created">Erstelldatum</string>
+    <string name="sort_by_name">Name</string>
+    <string name="sort_by_type">Typ</string>
+    <string name="sort_by_color">Farbe</string>
+    <string name="sort_reset_default">Standard</string>
+    <string name="close">Schließen</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sortierung: Checkliste -->
+    <string name="sort_checklist">Checkliste sortieren</string>
+    <string name="sort_checklist_manual">Manuell</string>
+    <string name="sort_checklist_alpha_asc">A → Z</string>
+    <string name="sort_checklist_alpha_desc">Z → A</string>
+    <string name="sort_checklist_unchecked_first">Unerledigte zuerst</string>
+    <string name="sort_checklist_checked_first">Erledigte zuerst</string>
+    <string name="sort_checklist_creation_date">Erstellungsdatum ↑</string>
+    <string name="sort_checklist_creation_date_desc">Erstellungsdatum ↓</string>
+    <string name="apply">Anwenden</string>
+    <!-- ============================= -->
+    <!-- DELETE DIALOGS                -->
+    <!-- ============================= -->
+    <string name="delete_folder_message">Wie möchtest du diesen Ordner löschen?</string>
+    <string name="delete_folders_message">Wie möchtest du diese %1$d Ordner löschen?</string>
+    <string name="delete_selection_message">Wie möchtest du diese Auswahl löschen?</string>
+    <string name="delete">Löschen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="ok">OK</string>
+    <!-- Legacy delete dialogs -->
+    <!-- ============================= -->
+    <!-- SNACKBAR MESSAGES             -->
+    <!-- ============================= -->
+    <string name="snackbar_undo">RÜCKGÄNGIG</string>
+    <plurals name="snackbar_notes_deleted_from_server">
+        <item quantity="one">%d Notiz vom Server gelöscht</item>
+        <item quantity="other">%d Notizen vom Server gelöscht</item>
+    </plurals>
+    <string name="snackbar_notes_deleted_from_server_partial">%1$d von %2$d Notizen vom Server gelöscht</string>
+    <string name="snackbar_server_delete_failed">Server-Löschung fehlgeschlagen</string>
+    <string name="snackbar_delete_queued_for_sync">Server nicht erreichbar – Löschung wird beim nächsten Sync ausgeführt</string>
+    <string name="snackbar_delete_queued_e2ee">Sync pausiert: Löschung vorgemerkt, bis der Sync wieder läuft</string>
+    <string name="snackbar_server_unreachable">Keine Verbindung zum Server</string>
+    <string name="snackbar_connection_timeout">Der Server hat zu lange nicht geantwortet</string>
+    <string name="snackbar_nothing_to_sync">Nichts zu syncen</string>
+    <!-- ============================= -->
+    <!-- TRASH (v2.9.0)                -->
+    <!-- ============================= -->
+    <string name="trash_title">Papierkorb</string>
+    <string name="settings_trash_subtitle">Notizen wiederherstellen oder endgültig löschen</string>
+    <string name="trash_empty_state">Papierkorb ist leer</string>
+    <string name="trash_retention_duration_title">Notizen im Papierkorb löschen nach</string>
+    <string name="trash_retention_immediate">Sofort</string>
+    <string name="trash_retention_immediate_hint">Bereits im Papierkorb liegende Einträge werden sofort gelöscht.</string>
+    <string name="trash_retention_hint">Notizen im Papierkorb werden nach %1$d Tagen endgültig gelöscht.</string>
+    <string name="trash_retention_hint_immediate">Gelöschte Notizen werden direkt nach dem Undo-Fenster endgültig entfernt.</string>
+    <plurals name="days">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">noch %d Tag</item>
+        <item quantity="other">noch %d Tage</item>
+    </plurals>
+    <string name="trash_restore_cd">Notiz wiederherstellen</string>
+    <string name="trash_delete_forever">Endgültig löschen</string>
+    <string name="trash_delete_forever_cd">Notiz endgültig löschen</string>
+    <string name="trash_delete_forever_title">Endgültig löschen?</string>
+    <string name="trash_delete_forever_message">\"%s\" wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="trash_empty_action">Papierkorb leeren</string>
+    <string name="trash_empty_confirm_title">Papierkorb leeren?</string>
+    <plurals name="trash_empty_confirm_message">
+        <item quantity="one">%d Notiz wird endgültig gelöscht. Das kann nicht rückgängig gemacht werden.</item>
+        <item quantity="other">%d Notizen werden endgültig gelöscht. Das kann nicht rückgängig gemacht werden.</item>
+    </plurals>
+    <string name="trash_empty_confirm_server_hint">Synchronisierte Notizen werden auch vom Server gelöscht.</string>
+    <string name="snackbar_note_trashed">\"%s\" in den Papierkorb verschoben</string>
+    <string name="snackbar_note_deleted_permanently">\"%1$s\" endgültig gelöscht</string>
+    <plurals name="snackbar_notes_deleted_permanently">
+        <item quantity="one">%d Notiz endgültig gelöscht</item>
+        <item quantity="other">%d Notizen endgültig gelöscht</item>
+    </plurals>
+    <plurals name="snackbar_notes_trashed">
+        <item quantity="one">%d Notiz in den Papierkorb verschoben</item>
+        <item quantity="other">%d Notizen in den Papierkorb verschoben</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- ACTIVITY LOG (Issue #128 Teil 3) -->
+    <!-- ============================= -->
+    <string name="activity_log_title">Aktivitätsprotokoll</string>
+    <string name="settings_activity_log_subtitle">Sehen, was mit deinen Notizen passiert ist und wann</string>
+    <string name="activity_log_empty_state">Noch keine Aktivität</string>
+    <string name="activity_log_share_cd">Protokoll teilen</string>
+    <string name="activity_log_clear_cd">Protokoll löschen</string>
+    <string name="activity_log_clear_confirm_title">Aktivitätsprotokoll löschen?</string>
+    <string name="activity_log_clear_confirm_message">Löscht nur das Protokoll auf diesem Gerät. Deine Notizen sind davon nicht betroffen.</string>
+    <string name="activity_log_today">Heute</string>
+    <string name="activity_log_yesterday">Gestern</string>
+    <string name="activity_log_note_gone_cd">Notiz existiert nicht mehr</string>
+    <string name="activity_log_origin_local">Gerät</string>
+    <string name="activity_log_origin_remote">Server</string>
+    <string name="activity_op_create">Erstellt</string>
+    <string name="activity_op_edit">Bearbeitet</string>
+    <string name="activity_op_trash">In den Papierkorb verschoben</string>
+    <string name="activity_op_restore">Wiederhergestellt</string>
+    <string name="activity_op_restore_self_heal">Wiederhergestellt (war fälschlich als gelöscht markiert)</string>
+    <string name="activity_op_purge">Endgültig gelöscht</string>
+    <string name="activity_op_purge_auto">Endgültig gelöscht (Aufbewahrungsfrist abgelaufen)</string>
+    <string name="activity_op_upload">Auf Server hochgeladen</string>
+    <string name="activity_op_download">Vom Server heruntergeladen</string>
+    <string name="activity_op_conflict">Konflikt erkannt</string>
+    <string name="activity_op_folder_delete">Ordner gelöscht: %1$s</string>
+    <string name="activity_op_sync_ok">Sync abgeschlossen</string>
+    <string name="activity_op_sync_fail">Sync fehlgeschlagen: %1$s</string>
+    <string name="activity_op_export_fail_markdown">Markdown-Datei nicht exportiert: %1$s</string>
+    <string name="activity_op_export_fail_assets">Bilder nicht übertragen: %1$s</string>
+    <string name="activity_op_export_fail_import">Markdown-Import abgebrochen: %1$s</string>
+    <string name="activity_op_deletion_skipped">Löscherkennung übersprungen — Server-Listing war unvollständig</string>
+    <string name="activity_op_deletion_skipped_mass">Löscherkennung übersprungen: mehr als die Hälfte der Notizen fehlt auf dem Server</string>
+    <string name="activity_op_sync_unblocked">Sync läuft wieder: Der Ordner ist nicht mehr verschlüsselt</string>
+    <string name="activity_folder_suffix">" · %1$s"</string>
+    <string name="activity_trigger_manual">Manuell</string>
+    <string name="activity_trigger_resume">App geöffnet</string>
+    <string name="activity_trigger_onsave">Nach dem Speichern</string>
+    <string name="activity_trigger_wifi">WLAN</string>
+    <string name="activity_trigger_periodic">Zeitplan</string>
+    <string name="activity_untitled_sync_entry">Sync</string>
+    <string name="snackbar_note_restored">Notiz wiederhergestellt</string>
+    <string name="snackbar_trash_emptied">Papierkorb geleert</string>
+    <!-- ============================= -->
+    <!-- ARCHIVE (v2.11.0)             -->
+    <!-- ============================= -->
+    <string name="action_archive">Archivieren</string>
+    <string name="action_unarchive">Archivierung aufheben</string>
+    <string name="archive_empty_state_title">Archiv ist leer</string>
+    <string name="archive_empty_state_message">Archivierte Notizen erscheinen hier</string>
+    <!-- v2.16.0 (#141): Die Suche geht über alle Ordner -->
+    <string name="search_empty_state_title">Keine Notizen gefunden</string>
+    <string name="search_empty_state_message">Nichts passt zu deiner Suche — weder in diesem Ordner noch in einem anderen.</string>
+    <string name="note_card_in_folder">Im Ordner</string>
+    <string name="snackbar_note_archived">\"%s\" archiviert</string>
+    <string name="snackbar_note_unarchived">Archivierung von \"%s\" aufgehoben</string>
+    <plurals name="snackbar_notes_archived">
+        <item quantity="one">%d Notiz archiviert</item>
+        <item quantity="other">%d Notizen archiviert</item>
+    </plurals>
+    <plurals name="snackbar_notes_unarchived">
+        <item quantity="one">Archivierung von %d Notiz aufgehoben</item>
+        <item quantity="other">Archivierung von %d Notizen aufgehoben</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- SYNC ERROR MESSAGES           -->
+    <!-- ============================= -->
+    <string name="sync_error_ssl">SSL-Fehler</string>
+    <string name="sync_error_ssl_untrusted">Zertifikat nicht vertrauenswürdig. In den Server-Einstellungen die Verbindung testen, um ihm zu vertrauen.</string>
+    <string name="sync_error_ssl_hostname">Zertifikat passt nicht zum Hostnamen. Server-Adresse oder das Zertifikat auf dem Server prüfen.</string>
+    <string name="sync_error_ssl_expired">Server-Zertifikat abgelaufen oder noch nicht gültig. Datum auf dem Server und auf diesem Gerät prüfen.</string>
+    <string name="sync_error_auth_failed">Authentifizierung fehlgeschlagen</string>
+    <string name="sync_error_access_denied">Zugriff verweigert</string>
+    <string name="sync_error_path_not_found">Server-Pfad nicht gefunden</string>
+    <string name="sync_error_server">Server-Fehler</string>
+    <string name="sync_error_http">HTTP-Fehler: %d</string>
+    <!-- 🆕 v2.19.0: verständliche Gründe für nicht übertragene Markdown-Dateien/Bilder -->
+    <string name="sync_error_conflict_path">Der Ordner auf dem Server fehlt oder ist durch eine Datei belegt.</string>
+    <string name="sync_error_too_large">Die Datei ist zu groß für den Server.</string>
+    <string name="sync_error_storage_full">Der Speicher auf dem Server ist voll.</string>
+    <string name="sync_error_unknown">Unbekannter Fehler</string>
+    <!-- 🔧 v2.3.0 (Issue #55): Bessere Fehlermeldungen für MKCOL/WebDAV-Fehler -->
+    <string name="sync_error_mkcol_failed">Sync-Ordner kann nicht erstellt werden. Bitte überprüfe, ob die WebDAV-URL den vollständigen Pfad enthält (z. B. /remote.php/dav/files/BENUTZERNAME/).</string>
+    <string name="sync_error_not_webdav">URL ist kein WebDAV-Endpunkt. Bitte überprüfe den vollständigen WebDAV-Pfad (z. B. /remote.php/dav/files/BENUTZERNAME/).</string>
+    <string name="sync_e2ee_blocked_short">Sync pausiert: Der Ordner wurde auf einem anderen Gerät verschlüsselt</string>
+    <string name="restore_e2ee_blocked">Dieser Sync-Ordner wurde auf einem anderen Gerät Ende-zu-Ende verschlüsselt. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb wurde nichts wiederhergestellt. Deine lokalen Notizen wurden nicht verändert.</string>
+    <string name="sync_e2ee_blocked_long">Ein anderes Gerät hat die Ende-zu-Ende-Verschlüsselung für diesen Sync-Ordner eingeschaltet. Diese Version kann verschlüsselte Notizen nicht lesen, deshalb ist der Sync pausiert und auf dem Server wird nichts verändert. Deine Notizen bleiben auf diesem Gerät, deine Änderungen werden aufbewahrt. Aktualisiere die App oder schalte die Verschlüsselung auf dem anderen Gerät aus.</string>
+    <string name="sync_status_paused">Sync pausiert</string>
+    <!-- ============================= -->
+    <!-- URL VALIDATION ERRORS         -->
+    <!-- ============================= -->
+    <string name="error_http_local_only">HTTP ist nur für lokale Server erlaubt (z.B. 192.168.x.x, 10.x.x.x, nas.local). Für öffentliche Server verwende bitte HTTPS.</string>
+    <string name="error_invalid_protocol">Ungültiges Protokoll: %s. Bitte verwende HTTP oder HTTPS.</string>
+    <string name="error_invalid_url">Ungültige URL: %s</string>
+    <string name="error_server_not_configured">WebDAV-Server nicht vollständig konfiguriert</string>
+    <string name="error_sardine_client_failed">WebDAV-Client konnte nicht erstellt werden</string>
+    <string name="error_server_url_not_configured">Server-URL nicht konfiguriert</string>
+    <string name="error_credentials_not_configured">Server-Zugangsdaten nicht konfiguriert</string>
+    <!-- ============================= -->
+    <!-- NOTE EDITOR                   -->
+    <!-- ============================= -->
+    <string name="new_note">Neue Notiz</string>
+    <string name="edit_note">Notiz bearbeiten</string>
+    <string name="new_checklist">Neue Liste</string>
+    <string name="edit_checklist">Liste bearbeiten</string>
+    <string name="toolbar_title_new">Neu</string>
+    <string name="toolbar_title_edit">Bearbeiten</string>
+    <string name="title">Titel</string>
+    <string name="content">Inhalt</string>
+    <string name="back">Zurück</string>
+    <string name="save">Speichern</string>
+    <string name="add_item">Element hinzufügen</string>
+    <string name="item_placeholder">Neues Element…</string>
+    <string name="drag_to_reorder">Ziehen zum Sortieren</string>
+    <string name="delete_item">Element löschen</string>
+    <string name="note_is_empty">Notiz ist leer</string>
+    <string name="note_saved">Notiz gespeichert</string>
+    <string name="note_save_failed">Notiz konnte nicht gespeichert werden. Ist der Speicher voll?</string>
+    <string name="note_deleted">Notiz gelöscht</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MAIN               -->
+    <!-- ============================= -->
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_sync">Synchronisation</string>
+    <string name="settings_group_data">Daten</string>
+    <string name="settings_group_info">Info</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_server">Server-Einstellungen</string>
+    <string name="settings_server_status_reachable">Erreichbar</string>
+    <string name="settings_server_status_unreachable">Nicht erreichbar</string>
+    <string name="settings_server_status_checking">Prüfe…</string>
+    <string name="settings_server_status_offline_mode">Offline-Modus</string>
+    <string name="settings_server_status_not_configured">Nicht konfiguriert</string>
+    <string name="settings_sync">Sync &amp; Benachrichtigungen</string>
+    <string name="settings_sync_offline_mode">Offline-Modus</string>
+    <string name="settings_sync_manual_only">Nur manueller Sync</string>
+    <string name="settings_sync_triggers_active">%d Trigger aktiv</string>
+    <string name="settings_sync_notifications_enabled">Benachrichtigungen aktiv</string>
+    <string name="settings_sync_notifications_errors_only">Nur Fehler und Warnungen</string>
+    <string name="settings_sync_notifications_disabled">Benachrichtigungen deaktiviert</string>
+    <string name="settings_markdown">Markdown Desktop-Integration</string>
+    <string name="settings_backup">Backup &amp; Wiederherstellung</string>
+    <string name="settings_backup_subtitle">Lokales oder Server-Backup</string>
+    <!-- Issue #21: Notizen importieren -->
+    <string name="settings_import_title">Notizen importieren</string>
+    <string name="settings_import_subtitle">Notizen aus Dateien, vom Server oder aus Google Keep importieren</string>
+    <string name="import_section_server">Vom WebDAV-Server</string>
+    <string name="import_section_local">Vom Gerät</string>
+    <string name="import_info_text">Importiere .md-, .json- oder .txt-Dateien als Simple Notes. Importierte Notizen werden bei der nächsten Synchronisation übertragen. Originaldateien bleiben unverändert.</string>
+    <string name="settings_import_from_server">WebDAV-Server scannen</string>
+    <string name="settings_import_from_file">Dateien vom Gerät auswählen</string>
+    <string name="import_dialog_scanning">Wird gescannt…</string>
+    <string name="import_dialog_found">%d importierbare Dateien gefunden</string>
+    <string name="import_button_import">%d Dateien importieren</string>
+    <string name="import_no_files_found">Keine importierbaren Dateien gefunden</string>
+    <string name="import_dialog_complete">%1$d importiert, %2$d übersprungen, %3$d fehlgeschlagen</string>
+    <string name="import_zero_notes_hint">Es konnten keine Notizen importiert werden. Die Datei ist möglicherweise beschädigt oder in einem nicht unterstützten Format.</string>
+    <string name="import_error_backup_file">Das ist eine Simple-Notes-Backup-Datei. Stelle sie unter Einstellungen \u2192 Backup &amp; Wiederherstellung \u2192 Aus Datei wiederherstellen wieder her.</string>
+    <string name="import_server_info">Scannt deinen WebDAV-Server nach importierbaren Notiz-Dateien in allen Unterordnern. JSON-Dateien mit passenden IDs werden direkt synchronisiert.</string>
+    <string name="import_local_info">Wähle .md-, .json- oder .txt-Dateien direkt aus dem Gerätespeicher aus.</string>
+    <string name="import_conflict_label">Konfliktstrategie</string>
+    <string name="import_conflict_always_create">Immer neu erstellen (kann Duplikate erzeugen)</string>
+    <string name="import_conflict_skip">Vorhandene überspringen (Standard)</string>
+    <string name="import_conflict_replace">Vorhandene überschreiben</string>
+    <string name="import_cancel">Abbrechen</string>
+    <string name="import_select_all">Alle auswählen</string>
+    <string name="import_deselect_all">Alle abwählen</string>
+    <string name="settings_about">Über diese App</string>
+    <string name="settings_debug">Debug &amp; Diagnose</string>
+    <string name="settings_debug_logging_on">Logging: An</string>
+    <string name="settings_debug_logging_off">Logging: Aus</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SERVER             -->
+    <!-- ============================= -->
+    <string name="server_settings_title">Server-Einstellungen</string>
+    <string name="server_connection_type">Verbindungstyp</string>
+    <string name="server_connection_http">Intern (HTTP)</string>
+    <string name="server_connection_https">Extern (HTTPS)</string>
+    <string name="server_connection_http_hint">HTTP nur für lokale Netzwerke (z.B. 192.168.x.x, 10.x.x.x)</string>
+    <string name="server_connection_https_hint">HTTPS für sichere Verbindungen über das Internet</string>
+    <string name="server_address">Server-Adresse</string>
+    <string name="server_address_hint">z.B. http://192.168.0.188:8080/notes</string>
+    <string name="server_advanced_settings">Erweitert</string>
+    <string name="sync_folder_name">Sync-Ordner</string>
+    <string name="sync_folder_name_hint">Ordnername auf dem WebDAV-Server (Standard: notes). Betrifft auch den Markdown-Ordner (z. B. notes → notes-md). Nur ändern, wenn du weißt, was du tust.</string>
+    <!-- 🆕 v2.11.0: Bestätigungsdialog beim Ordnerwechsel -->
+    <string name="folder_change_dialog_title">Sync-Ordner wechseln?</string>
+    <string name="folder_change_dialog_message">Du wechselst den Sync-Ordner von \"%1$s\" zu \"%2$s\". Was soll mit deinen aktuellen Notizen passieren?</string>
+    <string name="folder_change_dialog_data_loss_warning">Achtung: %1$d Notiz(en) wurden noch nicht hochgeladen. Wenn du sie nicht mitnimmst, gehen sie verloren.</string>
+    <string name="folder_change_action_migrate">Notizen mitnehmen</string>
+    <string name="folder_change_action_switch">Nicht mitnehmen</string>
+    <string name="folder_change_local_only_confirm_title">Nur lokale Notizen löschen?</string>
+    <string name="folder_change_local_only_confirm_message">%1$d Notiz(en) existieren nur auf diesem Gerät und wurden nie hochgeladen. Der Ordnerwechsel löscht sie unwiederbringlich. Wichtige Notizen? Vorher über \"Backup &amp; Wiederherstellung\" sichern.</string>
+    <string name="folder_change_local_only_confirm_button">Löschen und wechseln</string>
+    <string name="folder_change_in_progress">Ordnerwechsel wird angewendet…</string>
+    <!-- 🆕 v2.12.0: Gleicher Dialog, Server-Wechsel / beides gleichzeitig geändert -->
+    <string name="server_change_dialog_title">Server wechseln?</string>
+    <string name="server_change_dialog_message">Du wechselst den Server von \"%1$s\" zu \"%2$s\". Was soll mit deinen aktuellen Notizen passieren?</string>
+    <string name="remote_change_dialog_title">Server und Ordner wechseln?</string>
+    <string name="remote_change_dialog_message">Du wechselst zu einem anderen Server und Sync-Ordner. Was soll mit deinen aktuellen Notizen passieren?</string>
+    <!-- v1.10.0: Connection Timeout Settings -->
+    <string name="server_timeout_label">Verbindungs-Timeout: %d Sekunden</string>
+    <string name="server_timeout_description">Wartezeit bevor ein Verbindungsversuch als fehlgeschlagen gilt. Niedrigere Werte geben schnellere Rückmeldung wenn der Server nicht erreichbar ist.</string>
+    <string name="username">Benutzername</string>
+    <string name="password">Passwort</string>
+    <string name="server_password_show">Anzeigen</string>
+    <string name="server_password_hide">Verstecken</string>
+    <string name="server_status_label">Server-Status:</string>
+    <string name="server_status_reachable">Erreichbar</string>
+    <string name="server_status_unreachable">Nicht erreichbar</string>
+    <string name="server_status_certificate">Zertifikat nicht vertrauenswürdig</string>
+    <string name="server_status_checking">Prüfe…</string>
+    <string name="server_status_offline_mode">Offline-Modus aktiv</string>
+    <string name="server_status_not_configured">Nicht konfiguriert</string>
+    <string name="server_status_unknown">Unbekannt</string>
+    <string name="server_offline_mode_title">Offline-Modus</string>
+    <string name="server_offline_mode_subtitle">Alle Netzwerkfunktionen deaktivieren</string>
+    <string name="test_connection">Verbindung testen</string>
+    <string name="sync_now">Jetzt synchronisieren</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SYNC               -->
+    <!-- ============================= -->
+    <string name="sync_settings_title">Sync &amp; Benachrichtigungen</string>
+    <string name="sync_interval_15min_title">Alle 15 Minuten</string>
+    <string name="sync_interval_30min_title">Alle 30 Minuten (Empfohlen)</string>
+    <string name="sync_interval_60min_title">Alle 60 Minuten</string>
+    <!-- Legacy -->
+    <!-- 🌟 v1.6.0: Configurable Sync Triggers -->
+    <!-- 🆕 v1.8.0: Sync Settings Restructure -->
+    <string name="sync_section_triggers">Sync-Auslöser</string>
+    <string name="sync_section_network_performance">Netzwerk</string>
+    <string name="sync_section_notifications">Benachrichtigungen</string>
+    <string name="notifications_enabled_title">Benachrichtigungen</string>
+    <string name="notifications_enabled_subtitle">Benachrichtigungen für Sync-Ereignisse anzeigen</string>
+    <string name="notifications_errors_only_title">Nur bei Fehler und Warnung</string>
+    <string name="notifications_errors_only_subtitle">Erfolgs-Benachrichtigungen ausblenden, nur Fehler und Warnungen anzeigen</string>
+    <string name="notifications_server_warning_title">Warnung bei Server nicht erreichbar</string>
+    <string name="notifications_server_warning_subtitle">Warnen, wenn der Server seit über 24 Stunden nicht erreichbar ist</string>
+    <string name="notifications_permission_rationale_title">Benachrichtigungsberechtigung erforderlich</string>
+    <string name="notifications_permission_rationale_message">Um Sync-Benachrichtigungen anzuzeigen, benötigt die App die Berechtigung zum Senden von Benachrichtigungen. Bitte erteile die Berechtigung im nächsten Dialog.</string>
+    <string name="notifications_permission_settings_title">Benachrichtigungen blockiert</string>
+    <string name="notifications_permission_settings_message">Die Benachrichtigungsberechtigung wurde dauerhaft abgelehnt. Um Benachrichtigungen zu aktivieren, erlaube sie bitte in den App-Einstellungen.</string>
+    <string name="notifications_permission_open_settings">Einstellungen öffnen</string>
+    <string name="sync_wifi_only_hint">Der WiFi-Connect Trigger ist davon nicht betroffen, er synchronisiert immer wenn WiFi verbunden wird.</string>
+    <string name="sync_wifi_only_error">Sync funktioniert nur wenn WLAN verbunden ist</string>
+    <string name="sync_trigger_on_save_title">Nach dem Speichern</string>
+    <string name="sync_trigger_on_save_subtitle">Sync sofort nach jeder Änderung</string>
+    <string name="sync_trigger_on_resume_title">Beim App-Start</string>
+    <string name="sync_trigger_on_resume_subtitle">Sync wenn die App geöffnet wird</string>
+    <string name="sync_trigger_wifi_connect_title">Bei WiFi-Verbindung</string>
+    <string name="sync_trigger_wifi_connect_subtitle">Sync wenn WiFi verbunden wird</string>
+    <string name="sync_trigger_periodic_title">Automatisch alle X Minuten</string>
+    <string name="sync_trigger_periodic_subtitle">Regelmäßiger Hintergrund-Sync</string>
+    <string name="sync_trigger_boot_title">Nach Gerät-Neustart</string>
+    <string name="sync_trigger_boot_subtitle">Startet Hintergrund-Sync nach Reboot</string>
+    <!-- 🆕 v1.7.0: WiFi-Only Sync -->
+    <string name="sync_wifi_only_title">Sync nur im WLAN</string>
+    <string name="sync_wifi_only_subtitle">Sync wird nur durchgeführt wenn WLAN verbunden ist. Spart mobiles Datenvolumen und verhindert lange Wartezeit.</string>
+    <string name="sync_manual_hint">Manueller Sync (Toolbar/Pull-to-Refresh) ist ebenfalls verfügbar.</string>
+    <string name="sync_manual_hint_disabled">Sync ist im Offline-Modus nicht verfügbar.</string>
+    <string name="sync_offline_mode_message">Du nutzt die App im Offline-Modus. Richte einen Server ein, um Notizen zu synchronisieren.</string>
+    <string name="sync_no_server_message">Kein Server konfiguriert. Richte einen Server ein, um Notizen zu synchronisieren.</string>
+    <string name="sync_offline_mode_button">Server einrichten</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MARKDOWN           -->
+    <!-- ============================= -->
+    <string name="markdown_dialog_title">Markdown Auto-Sync</string>
+    <string name="markdown_export_complete">Export abgeschlossen</string>
+    <string name="markdown_export_progress">Exportiere %1$d/%2$d Notizen…</string>
+    <string name="markdown_checking_server">Verbindung wird geprüft…</string>
+    <string name="markdown_info">Exportiert Notizen zusätzlich als .md-Dateien. Mounte WebDAV als Netzlaufwerk, um sie mit deinem bevorzugten Markdown-Editor zu bearbeiten. JSON-Sync bleibt das primäre Format.</string>
+    <string name="markdown_auto_sync_title">Markdown Auto-Sync</string>
+    <string name="markdown_auto_sync_subtitle">Synchronisiert Notizen automatisch als .md-Dateien (Upload + Download bei jedem Sync)</string>
+    <string name="markdown_manual_sync_info">Manueller Sync exportiert alle Notizen als .md-Dateien und importiert .md-Dateien vom Server. Nützlich für einmalige Synchronisation.</string>
+    <string name="markdown_manual_sync_button">Manueller Markdown-Sync</string>
+    <string name="markdown_folder_label">MD-Ordner (WebDAV-Netzlaufwerk)</string>
+    <string name="markdown_folder_copy_cd">Pfad kopieren</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - BACKUP             -->
+    <!-- ============================= -->
+    <string name="backup_settings_title">Backup &amp; Wiederherstellung</string>
+    <string name="backup_auto_info">Bei jeder Wiederherstellung wird automatisch ein Sicherheits-Backup erstellt.</string>
+    <string name="backup_local_section">Lokales Backup</string>
+    <string name="backup_create">Backup erstellen</string>
+    <string name="backup_restore_file">Aus Datei wiederherstellen</string>
+    <!-- 🔐 v1.7.0: Verschlüsselung -->
+    <string name="backup_encryption_title">Backup verschlüsseln</string>
+    <string name="backup_encryption_subtitle">Schütze deine Backup-Datei mit Passwort</string>
+    <string name="backup_include_server_settings_title">App-Einstellungen einschließen</string>
+    <string name="backup_include_server_settings_subtitle">Server-Verbindung, Sync, Darstellung und Benachrichtigungseinstellungen mit sichern</string>
+    <string name="backup_server_settings_encryption_hint">App-Einstellungen enthalten Server-Zugangsdaten im Klartext. Verschlüsselung wird dringend empfohlen.</string>
+    <string name="server_credentials_unencrypted_warning">Der Schlüsselspeicher dieses Geräts ist nicht nutzbar, deine Zugangsdaten liegen deshalb unverschlüsselt. Sie sind von Backups ausgeschlossen und werden automatisch verschlüsselt, sobald der Schlüsselspeicher wieder funktioniert.</string>
+    <string name="server_credentials_unencrypted_snackbar">Schlüsselspeicher nicht nutzbar — Zugangsdaten unverschlüsselt gespeichert</string>
+    <string name="server_credentials_missing_warning">Für diesen Server sind keine Zugangsdaten gespeichert — bis du sie einträgst, wird nichts synchronisiert. Auf ein neues Gerät werden Zugangsdaten nicht mitübertragen.</string>
+    <string name="backup_restore_server_settings_label">App-Einstellungen wiederherstellen (wenn im Backup enthalten)</string>
+    <string name="backup_encryption_password">Passwort</string>
+    <string name="backup_encryption_password_hint">Passwort eingeben (min. 8 Zeichen)</string>
+    <string name="backup_encryption_confirm">Passwort bestätigen</string>
+    <string name="backup_encryption_confirm_hint">Passwort erneut eingeben</string>
+    <string name="backup_decryption_required">Verschlüsseltes Backup</string>
+    <string name="backup_server_section">Server-Backup</string>
+    <string name="backup_restore_server">Vom Server wiederherstellen</string>
+    <string name="backup_restore_dialog_title">Backup wiederherstellen?</string>
+    <string name="backup_restore_source">Quelle: %s</string>
+    <string name="backup_restore_source_file">Lokale Datei</string>
+    <string name="backup_restore_source_server">WebDAV Server</string>
+    <string name="backup_restore_mode_label">Wiederherstellungs-Modus:</string>
+    <string name="backup_mode_merge_title">Zusammenführen (Standard)</string>
+    <string name="backup_mode_merge_subtitle">Neue hinzufügen, Bestehende behalten</string>
+    <string name="backup_mode_replace_title">Ersetzen</string>
+    <string name="backup_mode_replace_subtitle">Alle löschen &amp; Backup importieren</string>
+    <string name="backup_mode_overwrite_title">Duplikate überschreiben</string>
+    <string name="backup_mode_overwrite_subtitle">Backup gewinnt bei Konflikten</string>
+    <string name="backup_restore_info">Ein Sicherheits-Backup wird vor dem Wiederherstellen automatisch erstellt.</string>
+    <string name="backup_restore_button">Wiederherstellen</string>
+    <!-- Legacy -->
+    <!-- ============================= -->
+    <!-- SETTINGS - DEBUG              -->
+    <!-- ============================= -->
+    <string name="debug_settings_title">Debug &amp; Diagnose</string>
+    <string name="debug_logging_section">Protokollierung</string>
+    <string name="debug_file_logging_title">Datei-Logging</string>
+    <string name="debug_file_logging_subtitle">Sync-Logs in Datei speichern</string>
+    <!-- 🆕 v2.2.0: Persistentes Sync-Debug-Log -->
+    <string name="debug_sync_debug_logging_title">Persistentes Sync-Debug-Log</string>
+    <string name="debug_sync_debug_logging_subtitle">Speichert Sync-Trigger und Ergebnisse zur Fehleranalyse im Hintergrund-Sync.</string>
+    <string name="debug_privacy_info">Datenschutz: Logs werden lokal auf deinem Gerät gespeichert. Die App lädt sie nirgendwohin hoch; Teilen oder Senden läuft immer über eine App, die du selbst auswählst. Die Logs enthalten Sync-Aktivitäten zur Fehlerdiagnose. Du kannst sie jederzeit löschen oder exportieren. Beim Export werden Serveradresse, Benutzername, Notiztitel und Ordnernamen durch Platzhalter ersetzt. Sehr kurze Namen (unter drei Zeichen) und Notiz-IDs bleiben stehen, sieh die Datei vor dem Senden durch.</string>
+    <string name="debug_send_to_developer">Log an Entwickler senden</string>
+    <string name="debug_logs_mail_subject">Simple Notes Sync %1$s (%2$d) %3$s: Sync-Log</string>
+    <string name="debug_logs_mail_body">Gerät: %1$s\nAndroid: %2$s (API %3$d)\n\nWas ist passiert (optional):\n</string>
+    <string name="debug_send_no_mail_app">Keine E-Mail-App gefunden. Nutze stattdessen \"Logs exportieren\".</string>
+    <string name="debug_log_actions_section">Log-Aktionen</string>
+    <string name="debug_export_logs">Logs exportieren &amp; teilen</string>
+    <string name="debug_logs_subject">SimpleNotes Sync Logs</string>
+    <string name="debug_logs_share_via">Logs teilen via…</string>
+    <string name="debug_delete_logs">Logs löschen</string>
+    <string name="debug_delete_logs_title">Logs löschen?</string>
+    <string name="debug_delete_logs_message">Alle gespeicherten Sync-Logs werden unwiderruflich gelöscht.</string>
+    <string name="debug_after_export_title">Datei-Logging deaktivieren?</string>
+    <string name="debug_after_export_message">Du kannst das Datei-Logging jetzt deaktivieren, da du die Logs bereits geteilt hast. Es kann hier jederzeit wieder aktiviert werden.</string>
+    <string name="debug_after_export_disable">Logging deaktivieren</string>
+    <string name="debug_after_export_keep">Aktiviert lassen</string>
+    <!-- 🆕 v2.2.0: Robuster Log-Export-Feedback -->
+    <string name="debug_export_preparing">Export wird vorbereitet…</string>
+    <string name="debug_export_empty_message">Keine Log-Dateien zum Exportieren gefunden</string>
+    <string name="debug_export_failed_toast">Share-Dialog konnte nicht geöffnet werden — keine kompatible App installiert</string>
+    <string name="debug_test_section">Test-Modus</string>
+    <string name="debug_reset_changelog">Changelog-Dialog zurücksetzen</string>
+    <string name="debug_reset_changelog_desc">Changelog beim nächsten App-Start anzeigen</string>
+    <string name="debug_changelog_reset">Changelog wird beim nächsten Start angezeigt</string>
+    <string name="debug_sync_section">Sync</string>
+    <string name="debug_clear_etag_cache_title">E-Tag-Cache löschen</string>
+    <string name="debug_clear_etag_cache_subtitle">Entfernt gecachte E-Tags und Content-Hashes. Der nächste Sync vergleicht alle Notizen neu mit dem Server.</string>
+    <string name="debug_clear_etag_cache_dialog_title">E-Tag-Cache löschen?</string>
+    <string name="debug_clear_etag_cache_dialog_message">Entfernt E-Tags und Content-Hashes für alle Notizen. Beim nächsten Sync werden alle Notizen neu mit dem Server verglichen. Notiz-Inhalte bleiben unverändert.</string>
+    <string name="debug_clear_etag_cache_confirm">Löschen</string>
+    <string name="debug_etag_cache_cleared">E-Tag-Cache gelöscht.</string>
+    <string name="debug_calendar_experiment_section">Kalender-Parsing (Experiment)</string>
+    <string name="calendar_experiment_open">Parsing-Strategien testen</string>
+    <string name="calendar_experiment_title">Kalender-Parsing testen</string>
+    <string name="calendar_experiment_input_label">Beispieltext</string>
+    <string name="calendar_experiment_input_placeholder">Max Mustermann 0176 12345678 max.mustermann@example.com / Musterstr. 5 / Fenster reparieren / Auftraggeber Meier GmbH</string>
+    <string name="calendar_experiment_strategy_section">Strategie</string>
+    <string name="calendar_experiment_strategy_raw">Rohtext (Baseline)</string>
+    <string name="calendar_experiment_strategy_raw_subtitle">Ganzer Text wird zum Titel, nichts wird geparst.</string>
+    <string name="calendar_experiment_strategy_positional">Feste Reihenfolge</string>
+    <string name="calendar_experiment_strategy_positional_subtitle">1. Segment → Titel, 2. Segment → Ort, Rest → Beschreibung. Beispiel: „Max Mustermann / Musterstr. 5 / Fenster reparieren“</string>
+    <string name="calendar_experiment_strategy_phone_regex">Telefon-Regex + Reihenfolge</string>
+    <string name="calendar_experiment_strategy_phone_regex_subtitle">Wie oben, zusätzlich wird überall im Text eine Telefonnummer erkannt und in die Beschreibung verschoben.</string>
+    <string name="calendar_experiment_strategy_label_prefix">Kürzel-Präfixe</string>
+    <string name="calendar_experiment_strategy_label_prefix_subtitle">Jedes Segment braucht ein Präfix vor \':\', z. B. „N: Max Mustermann / T: 0176 12345678 / A: Musterstr. 5 / E: max@example.com“. Bekannte Präfixe: n/name/titel, t/tel/telefon, a/adresse/str, e/email/gast → Gäste. Unbekanntes oder fehlendes Präfix → Beschreibung.</string>
+    <string name="calendar_experiment_strategy_phone_email_regex">Telefon- + E-Mail-Regex</string>
+    <string name="calendar_experiment_strategy_phone_email_regex_subtitle">Wie Telefon-Regex, zusätzlich wird überall im Text eine E-Mail-Adresse erkannt und ins Gäste-Feld verschoben (für Kalender-Gäste / EXTRA_EMAIL).</string>
+    <string name="calendar_experiment_preview_section">Vorschau</string>
+    <string name="calendar_experiment_preview_title">Titel</string>
+    <string name="calendar_experiment_preview_location">Ort</string>
+    <string name="calendar_experiment_preview_description">Beschreibung</string>
+    <string name="calendar_experiment_preview_attendees">Gäste (E-Mail)</string>
+    <string name="calendar_experiment_hint">Deine Auswahl wird gespeichert und sofort für den Kalender-Export verwendet.</string>
+    <!-- 🔧 v1.10.1: Easter-Egg Entwickleroptionen -->
+    <string name="developer_options_countdown">Noch %d Taps bis zu den Entwickleroptionen</string>
+    <string name="developer_options_unlocked">Entwickleroptionen freigeschaltet</string>
+    <string name="developer_options_already_unlocked">Entwickleroptionen sind bereits freigeschaltet</string>
+    <!-- Legacy -->
+    <!-- ============================= -->
+    <!-- SETTINGS - LANGUAGE           -->
+    <!-- ============================= -->
+    <string name="language_settings_title">Sprache</string>
+    <string name="language_system_default">Systemstandard</string>
+    <string name="language_english">English</string>
+    <string name="language_german">Deutsch</string>
+    <string name="language_spanish">Spanisch</string>
+    <string name="language_french">Französisch</string>
+    <string name="language_indonesian">Indonesisch</string>
+    <string name="language_italian">Italienisch</string>
+    <string name="language_norwegian">Norwegisch (Bokmål)</string>
+    <string name="language_polish">Polnisch</string>
+    <string name="language_russian">Russisch</string>
+    <string name="language_turkish">Türkisch</string>
+    <string name="language_ukrainian">Ukrainisch</string>
+    <string name="language_chinese_simplified">Chinesisch (vereinfacht)</string>
+    <string name="language_info">Wähle deine bevorzugte Sprache. Die Ansicht wird kurz aktualisiert, um die Änderung anzuwenden.</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - DISPLAY            -->
+    <!-- ============================= -->
+    <string name="display_settings_title">Anzeige</string>
+    <string name="settings_section_note_list">Notizliste</string>
+    <string name="display_mode_title">Notizen-Ansicht</string>
+    <string name="display_mode_list">Listen-Ansicht</string>
+    <string name="display_mode_grid">Raster-Ansicht</string>
+    <string name="display_mode_info">Die Raster-Ansicht ordnet Notizen in mehreren Spalten an. Die Spaltenanzahl passt sich automatisch an die Displaygröße und Textskalierung des Geräts an.</string>
+    <!-- 🆕 v2.1.0 (F46): Grid Column Control -->
+    <string name="grid_scaling_title">Raster-Spaltensteuerung</string>
+    <string name="grid_adaptive_scaling_title">Automatische Skalierung</string>
+    <string name="grid_adaptive_scaling_subtitle">Spalten passen sich an Displaygröße und Textskalierung an</string>
+    <string name="grid_manual_columns_title">Spaltenanzahl</string>
+    <string name="grid_scaling_info">Bei automatischer Skalierung passt sich die Spaltenanzahl an die Displaygröße und Textskalierung des Geräts an. Bei deaktivierter Skalierung wird eine feste Spaltenanzahl verwendet.</string>
+    <!-- 🆕 v2.11.0: Vorschaulänge der Notizen -->
+    <string name="note_preview_length_title">Vorschaulänge</string>
+    <string name="note_preview_length_info">Legt fest, wie viele Zeilen (bzw. Checklisten-Einträge) in der Notizvorschau angezeigt werden — in List- und Grid-Ansicht.</string>
+    <!-- 🆕 Discussion #110 -->
+    <string name="note_preview_length_title_only">Nur Titel</string>
+    <string name="note_preview_length_compact">Kurz</string>
+    <string name="note_preview_length_standard">Standard</string>
+    <string name="note_preview_length_long">Lang</string>
+    <string name="note_preview_length_extra_long">Sehr lang</string>
+    <!-- 🆕 v1.9.0 (F05): Custom App Title -->
+    <string name="custom_app_title_section">App-Titel</string>
+    <string name="custom_app_title_label">Eigener Titel</string>
+    <string name="custom_app_title_placeholder">Simple Notes</string>
+    <string name="custom_app_title_info">Lege einen eigenen Titel für den Hauptbildschirm fest. Leer lassen für den Standard-Titel \"Simple Notes\". Maximal 30 Zeichen.</string>
+    <string name="custom_app_title_char_count">%1$d / %2$d</string>
+    <!-- 🆕 v1.9.0: Autosave -->
+    <string name="settings_subtitle_autosave_on">Automatisch speichern</string>
+    <string name="settings_subtitle_autosave_off">Manuell speichern</string>
+    <string name="autosave_section">Editor</string>
+    <string name="autosave_toggle">Automatisches Speichern</string>
+    <string name="autosave_description">Speichert nach 3 s Inaktivität und beim Verlassen des Editors</string>
+    <string name="autosave_info">Wenn aktiviert, wird deine Notiz während des Tippens und beim Zurücknavigieren automatisch gespeichert. Ein Sync wird nur beim manuellen Speichern ausgelöst.</string>
+    <string name="editor_default_preview_mode_toggle">In Vorschau öffnen</string>
+    <string name="editor_default_preview_mode_description">Textnotizen öffnen standardmäßig in der Leseansicht. Deaktivieren, um im Bearbeitungsmodus zu starten.</string>
+    <!-- UI beta (#131) -->
+    <string name="settings_new_design_toggle">Neues Design (Beta)</string>
+    <string name="settings_new_design_description">Neuen Editor und neue Notizliste ausprobieren. Ausschalten führt zurück zum bisherigen Design.</string>
+    <string name="editor_formatting_bar_toggle">Formatierleiste</string>
+    <string name="editor_formatting_bar_description">Markdown-Knöpfe beim Schreiben einer Textnotiz anzeigen.</string>
+    <string name="editor_title_field_toggle">Titelfeld</string>
+    <string name="editor_title_field_description">Leeren Titel über neuen und unbenannten Notizen anzeigen. Notizen mit Titel zeigen ihn immer.</string>
+    <string name="editor_add_title">Titel hinzufügen</string>
+    <string name="editor_meta_edited">Bearbeitet %1$s</string>
+    <string name="editor_checklist_meta">%1$d offen · %2$d erledigt</string>
+    <string name="editor_saved">Gespeichert</string>
+    <!-- 🆕 Issue #156: Checklist read mode -->
+    <string name="editor_checklist_read_mode_toggle">Checklisten in der Leseansicht öffnen</string>
+    <string name="editor_checklist_read_mode_description">Checklisten öffnen schreibgeschützt. Ein Tipp irgendwo auf einen Eintrag hakt ihn ab, zum Bearbeiten das Stift-Symbol nutzen.</string>
+    <!-- 🆕 v2.11.0: Standard-Notizfarbe -->
+    <string name="settings_default_note_color_title">Standard-Notizfarbe</string>
+    <string name="settings_default_note_color_subtitle">Wird auf neue Notizen angewendet</string>
+    <!-- 🆕 v2.11.0: Cursor-Start für neue Notizen -->
+    <string name="editor_new_note_focus_content_toggle">Cursor im Inhalt starten</string>
+    <string name="editor_new_note_focus_content_description">Neue Notizen fokussieren das Inhaltsfeld statt des Titels. Checklisten fokussieren den ersten Eintrag.</string>
+    <!-- 🆕 Issue #112: Scroll-Verhalten der Checkliste beim Abwählen -->
+    <string name="checklist_scroll_top_on_uncheck_toggle">Zum abgewählten Eintrag scrollen</string>
+    <string name="checklist_scroll_top_on_uncheck_description">Das Abwählen eines Eintrags scrollt die Checkliste zu seiner neuen Position. Aus = Position bleibt erhalten.</string>
+    <!-- (#126-Nachgang): Sichtbarkeit des Wortzählers -->
+    <string name="word_counter_toggle">Wortzähler</string>
+    <string name="word_counter_always">Immer</string>
+    <string name="word_counter_preview_only">Nur in der Leseansicht</string>
+    <string name="word_counter_off">Aus</string>
+    <string name="word_counter_description">Zeigt Wörter und Zeichen im Notiz-Editor. Tippen wechselt zu Zeichen, nochmal tippen blendet ihn aus.</string>
+    <!-- 🆕 Issue #100: Zeitstempel/Icon auf Notizkarten -->
+    <string name="note_card_show_timestamp_toggle">Zeitstempel anzeigen</string>
+    <string name="note_card_show_timestamp_description">Zeigt den Zeitstempel der letzten Bearbeitung auf Notizkarten an.</string>
+    <string name="note_card_show_icon_toggle">Notiz-Icon anzeigen</string>
+    <string name="note_card_show_icon_description">Zeigt das Typ-Icon und das Pin-Badge auf Notizkarten an.</string>
+    <string name="note_card_hide_checked_toggle">Erledigte in Vorschauen ausblenden</string>
+    <string name="note_card_hide_checked_description">Checklisten-Vorschauen auf Notizkarten und Widgets zeigen nur offene Einträge und wie viele erledigt sind.</string>
+    <!-- 🆕 Bild-Attachments: Kompressionsmodus -->
+    <string name="settings_image_compression_title">Bildkompression</string>
+    <string name="settings_image_compression_info">Gilt beim Einfügen eines neuen Bilds in eine Notiz. Bereits eingefügte Bilder werden nicht neu verarbeitet.</string>
+    <string name="image_compression_mode_compressed">Komprimiert (empfohlen)</string>
+    <string name="image_compression_mode_compressed_subtitle">WebP, auf max. 1920px verkleinert. Kleinere Dateien; entfernt EXIF-/GPS-Standortdaten.</string>
+    <string name="image_compression_mode_lossless">Verlustfrei</string>
+    <string name="image_compression_mode_lossless_subtitle">WebP ohne Qualitätsverlust, auf max. 1920px verkleinert. Größere Dateien; entfernt EXIF-/GPS-Daten.</string>
+    <string name="image_compression_mode_original">Original</string>
+    <string name="image_compression_mode_original_subtitle">Behält die Datei unverändert, ohne Verkleinerung. Größte Dateien; behält EXIF-/GPS-Standortdaten.</string>
+    <string name="settings_default_image_size_title">Standardgröße für Bilder</string>
+    <string name="settings_default_image_size_info">Gilt beim Einfügen eines neuen Bilds in eine Notiz. Größe bereits eingefügter Bilder bleibt unverändert — per Long-Press am Bild anpassbar.</string>
+    <!-- v2.0.0: Theme System -->
+    <string name="theme_mode_title">Erscheinungsbild</string>
+    <string name="theme_mode_subsection">Modus</string>
+    <string name="theme_mode_system">System (wie Gerät)</string>
+    <string name="theme_mode_light">Hell</string>
+    <string name="theme_mode_dark">Dunkel</string>
+    <string name="theme_mode_amoled">AMOLED (Reines Schwarz)</string>
+    <string name="theme_color_title">Farbschema</string>
+    <string name="theme_color_default">Standard</string>
+    <string name="theme_color_blue">Blau</string>
+    <string name="theme_color_green">Grün</string>
+    <string name="theme_color_red">Rot</string>
+    <string name="theme_color_purple">Lila</string>
+    <string name="theme_color_orange">Orange</string>
+    <string name="theme_color_dynamic">Dynamisch</string>
+    <string name="theme_color_dynamic_unavailable">Dynamische Farben erfordern Android 12+</string>
+    <string name="font_size_title">Schriftgröße</string>
+    <string name="font_size_system">System</string>
+    <string name="font_size_small">Klein</string>
+    <string name="font_size_normal">Normal</string>
+    <string name="font_size_large">Groß</string>
+    <string name="font_size_xlarge">Sehr groß</string>
+    <string name="autosave_indicator">Gespeichert</string>
+    <!-- 🆕 v1.10.0: Undo/Redo -->
+    <string name="editor_undo">Rückgängig</string>
+    <string name="editor_redo">Wiederherstellen</string>
+    <!-- 🆕 v1.9.0 (F06): Note Filter -->
+     <string name="filter_all">Alle</string>
+    <string name="filter_text_only">Text</string>
+    <string name="filter_checklist_only">Listen</string>
+    <!-- 🆕 v2.5.0: Farbfilter -->
+     <string name="filter_color">Nach Farbe filtern</string>
+    <string name="filter_color_all">Alle Farben</string>
+    <!-- 🆕 v2.11.0: Archiv-Eintrag im Overflow-Menü -->
+    <string name="filter_archive">Archiv</string>
+    <!-- v1.9.0 (F10): Suche -->
+    <string name="search_notes_placeholder">Suchen…</string>
+    <string name="search_clear">Suche leeren</string>
+    <!-- v1.9.0 (F11): Filterleiste Toggle -->
+    <string name="toggle_filter_row">Filterleiste ein-/ausblenden</string>
+    <!-- 🆕 v1.9.0 (F07): Markdown-Vorschau -->
+    <string name="editor_toggle_preview">Markdown-Vorschau umschalten</string>
+    <string name="editor_toggle_read_mode">Leseansicht umschalten</string>
+    <!-- 🆕 Issue #156 -->
+    <!-- 🆕 v1.9.0 (F07): Markdown Toolbar -->
+    <string name="md_toolbar_bold">Fett</string>
+    <string name="md_toolbar_italic">Kursiv</string>
+    <string name="md_toolbar_strikethrough">Durchgestrichen</string>
+    <string name="md_toolbar_heading">Überschrift</string>
+    <string name="md_toolbar_code">Code</string>
+    <string name="md_toolbar_code_block">Codeblock</string>
+    <string name="md_toolbar_link">Link</string>
+    <string name="md_toolbar_image">Bild einfügen</string>
+    <string name="image_attach_failed">Bild konnte nicht hinzugefügt werden (nicht genug Speicher oder Datei nicht lesbar)</string>
+    <string name="markdown_image_missing">Bild nicht verfügbar</string>
+    <!-- 🆕 Bild-Attachments v2: Long-Press-Menü auf Block-Bildern -->
+    <string name="image_menu_align_left">Linksbündig</string>
+    <string name="image_menu_align_center">Zentriert</string>
+    <string name="image_menu_align_right">Rechtsbündig</string>
+    <string name="image_menu_align_inline">Im Textfluss</string>
+    <string name="image_menu_size_small">S</string>
+    <string name="image_menu_size_medium">M</string>
+    <string name="image_menu_size_large">L</string>
+    <string name="image_menu_size_full">XL</string>
+    <string name="image_menu_info">Bildinformationen</string>
+    <string name="image_menu_copy">Bild kopieren</string>
+    <string name="image_menu_alt_text">Alt-Text</string>
+    <string name="image_info_title">Bildinformationen</string>
+    <string name="image_info_dimensions">Abmessungen</string>
+    <string name="image_info_file_size">Dateigröße</string>
+    <string name="image_info_date_taken">Aufnahmedatum</string>
+    <string name="image_info_camera">Kamera</string>
+    <string name="image_info_iso">ISO</string>
+    <string name="image_info_exposure">Belichtungszeit</string>
+    <string name="image_info_focal_length">Brennweite</string>
+    <string name="image_info_location">Standort</string>
+    <string name="image_info_close">Schließen</string>
+    <string name="md_toolbar_list">Liste</string>
+    <string name="md_toolbar_rule">Trennlinie</string>
+    <string name="md_toolbar_table">Tabelle</string>
+    <string name="md_table_header_placeholder">Spalte</string>
+    <string name="md_table_cell_placeholder">Zelle</string>
+    <!-- 🆕 v2.2.0: Markdown Checklist Button -->
+    <string name="md_toolbar_checklist">Checkliste</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - ABOUT              -->
+    <!-- ============================= -->
+    <string name="about_settings_title">Über diese App</string>
+    <string name="about_app_name">Simple Notes Sync</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_build_info">Build: %1$s · %2$s</string>
+    <string name="about_beta_notice">Beta-Build. Diagnose-Logging ist an, damit du einem Bericht einen Sync-Log beilegen kannst. Einstellungen → Debug &amp; Diagnose zum Exportieren oder Abschalten. Beim Export werden Serveradresse, Benutzername und Notiztitel ersetzt.</string>
+    <string name="about_links_section">Links</string>
+    <string name="about_app_section">App</string>
+    <string name="about_github_title">GitHub Repository</string>
+    <string name="about_github_subtitle">Quellcode, Issues &amp; Dokumentation</string>
+    <string name="about_developer_title">Entwickler</string>
+    <string name="about_developer_subtitle">GitHub Profil: @inventory69</string>
+    <string name="about_donate_title">Spenden</string>
+    <string name="about_donate_subtitle">Entwicklung über Liberapay unterstützen</string>
+    <string name="about_license_title">Lizenz</string>
+    <string name="about_license_subtitle">AGPL v3 Lizenz - Open Source</string>
+    <!-- v1.8.0: Changelog Link in About -->
+    <string name="about_changelog_title">Changelog</string>
+    <string name="about_changelog_subtitle">Vollständige Versionshistorie</string>
+    <string name="contributors_title">Mitwirkende</string>
+    <string name="contributors_subtitle">Alle, die an dieser App mitgewirkt haben</string>
+    <string name="contributors_role_code">Code</string>
+    <string name="contributors_role_translation">Übersetzungen</string>
+    <string name="contributors_role_testing">Tests</string>
+    <string name="contributors_role_ideas">Ideen &amp; Meldungen</string>
+    <!-- v1.8.0: Post-Update Changelog Dialog -->
+    <string name="update_changelog_title">Was ist neu</string>
+    <string name="update_changelog_dismiss">Alles klar!</string>
+    <string name="update_changelog_view_all">Changelog ansehen</string>
+    <!-- Play-Flavor: In-App-Updates -->
+    <string name="play_update_downloading">Update wird geladen…</string>
+    <string name="play_update_ready">Update bereit</string>
+    <string name="play_update_restart">Neu starten</string>
+    <!-- v1.8.0: Backup Progress -->
+    <string name="backup_progress_creating">Backup wird erstellt…</string>
+    <string name="backup_progress_restoring">Backup wird wiederhergestellt…</string>
+    <string name="backup_progress_restoring_server">Notizen werden vom Server heruntergeladen…</string>
+    <!-- v1.8.0: Backup Progress - Completion -->
+    <string name="backup_progress_complete">Backup erstellt!</string>
+    <string name="restore_progress_complete">Wiederherstellung abgeschlossen!</string>
+    <string name="restore_server_progress_complete">Download abgeschlossen!</string>
+    <!-- v1.8.0: Backup Progress - Error -->
+    <string name="backup_progress_failed">Backup fehlgeschlagen</string>
+    <string name="restore_progress_failed">Wiederherstellung fehlgeschlagen</string>
+    <string name="restore_server_progress_failed">Download fehlgeschlagen</string>
+    <string name="about_privacy_title">Datenschutz</string>
+    <string name="about_privacy_text">Diese App sammelt keine Daten. Alle Notizen werden nur lokal auf deinem Gerät und auf deinem eigenen WebDAV-Server gespeichert. Keine Telemetrie, keine Werbung.</string>
+    <!-- ============================= -->
+    <!-- TOAST MESSAGES                -->
+    <!-- ============================= -->
+    <!-- Issue #21: Verbindungstest-Info mit Sync-Ordner-Status -->
+    <string name="test_connection_success_with_notes">Server erreichbar. Ordner /%1$s/ gefunden (/%1$s-md/ wird automatisch erstellt).</string>
+    <string name="test_connection_success_md_exists">Server erreichbar. Ordner /%1$s/ gefunden (/%1$s-md/ existiert bereits und wird verwendet).</string>
+    <string name="test_connection_success_first_sync">Server erreichbar. Ordner /%1$s/ und /%1$s-md/ werden beim ersten Sync erstellt.</string>
+    <string name="test_connection_e2ee_blocked">Server erreichbar, aber /%1$s/ wurde auf einem anderen Gerät verschlüsselt. Der Sync ist pausiert.</string>
+    <string name="cert_dialog_title">Diesem Zertifikat vertrauen?</string>
+    <string name="cert_dialog_message">Der Server nutzt ein Zertifikat, dem dieses Gerät nicht vertraut, zum Beispiel ein selbstsigniertes. Nur vertrauen, wenn der Fingerabdruck des Zertifikats mit dem auf deinem Server übereinstimmt.</string>
+    <string name="cert_dialog_changed">Das ist nicht mehr das Zertifikat, dem du zuletzt vertraut hast. Wenn du es auf dem Server nicht ausgetauscht hast, nicht fortfahren.</string>
+    <string name="cert_dialog_issuer">Ausgestellt von</string>
+    <string name="cert_dialog_valid">Gültig</string>
+    <string name="cert_dialog_valid_range">%1$s bis %2$s</string>
+    <string name="cert_dialog_fingerprint">Zertifikat-Fingerabdruck (SHA-256)</string>
+    <string name="cert_dialog_trust">Vertrauen</string>
+    <string name="toast_connection_success">Verbindung erfolgreich!</string>
+    <string name="toast_connection_failed">%s</string>
+    <string name="toast_error">Fehler: %s</string>
+    <string name="toast_syncing">Synchronisiere…</string>
+    <string name="toast_already_synced">Bereits synchronisiert</string>
+    <string name="toast_sync_success">%d Notizen synchronisiert</string>
+    <string name="toast_sync_failed">%s</string>
+    <string name="toast_sync_interval">Sync-Intervall: %s</string>
+    <string name="toast_sync_interval_15min">15 Minuten</string>
+    <string name="toast_sync_interval_30min">30 Minuten</string>
+    <string name="toast_sync_interval_60min">60 Minuten</string>
+    <string name="toast_configure_server_first">Bitte zuerst WebDAV-Server konfigurieren</string>
+    <string name="toast_markdown_exported">%d Notizen nach Markdown exportiert</string>
+    <string name="toast_markdown_enabled">Markdown Auto-Sync aktiviert</string>
+    <string name="toast_markdown_disabled">Markdown Auto-Sync deaktiviert</string>
+    <string name="toast_markdown_syncing">Markdown-Sync läuft…</string>
+    <string name="toast_markdown_result">Export: %1$d • Import: %2$d</string>
+    <string name="toast_export_failed">Export fehlgeschlagen: %s</string>
+    <!-- v1.10.0: Markdown Export Timeout -->
+    <string name="toast_export_timeout">Export-Zeitüberschreitung, Server zu langsam oder nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.</string>
+    <string name="toast_notifications_enabled">Benachrichtigungen aktiviert</string>
+    <string name="toast_notifications_disabled">Benachrichtigungen deaktiviert. Du kannst sie in den Einstellungen aktivieren.</string>
+    <string name="toast_logs_deleted">Logs gelöscht</string>
+    <!-- 🔄 v1.7.0: Server change notification -->
+    <string name="toast_server_changed_sync_reset">Server geändert. %d Notizen werden beim nächsten Sync hochgeladen.</string>
+    <!-- 🆕 v2.11.0: Bestätigungsdialog beim Ordnerwechsel -->
+    <string name="toast_folder_migrated">Ordner geändert. %1$d Notizen werden beim nächsten Sync in den neuen Ordner hochgeladen.</string>
+    <string name="toast_folder_switched">Ordner gewechselt. %1$d Notizen aus dem neuen Ordner geladen.</string>
+    <string name="toast_folder_switch_offline">Ordnerwechsel im Offline-Modus nicht möglich — deine Notizen wurden behalten.</string>
+    <!-- 🆕 v2.12.0: Bestätigungsdialog beim Server-Wechsel, Nicht-mitnehmen-Aktion -->
+    <string name="toast_server_switched">Server gewechselt. %1$d Notizen vom neuen Server geladen.</string>
+    <string name="toast_file_logging_enabled">Datei-Logging aktiviert</string>
+    <string name="toast_file_logging_disabled">Datei-Logging deaktiviert</string>
+    <string name="battery_optimization_dialog_title">Hintergrund-Synchronisation</string>
+    <string name="battery_optimization_dialog_full_message">Damit die App im Hintergrund zuverlässig synchronisieren kann, muss die Akku-Optimierung deaktiviert werden.\n\nBitte wähle \'Nicht optimieren\' für Simple Notes.</string>
+    <string name="battery_optimization_open_settings">Einstellungen öffnen</string>
+    <string name="battery_optimization_later">Später</string>
+    <string name="battery_optimization_open_settings_failed">Bitte deaktiviere die Akku-Optimierung für Simple Notes manuell in den Systemeinstellungen.</string>
+    <string name="content_description_back">Zurück</string>
+    <string name="error_invalid_backup_file">Ungültige Backup-Datei</string>
+    <string name="error_backup_version_unsupported">Backup-Version nicht unterstützt (v%1$d benötigt v%2$d+)</string>
+    <string name="error_backup_empty">Backup enthält keine Notizen</string>
+    <string name="error_backup_invalid_notes">Backup enthält %d ungültige Notizen</string>
+    <string name="error_backup_unreadable">Backup-Datei konnte nicht gelesen werden</string>
+    <string name="error_backup_encrypted_password_required">Dieses Backup ist verschlüsselt. Bitte Passwort eingeben.</string>
+    <string name="error_backup_decryption_failed">Entschlüsselung fehlgeschlagen: %s</string>
+    <plurals name="restore_partial_notes_skipped">
+        <item quantity="one">%d Notiz im Backup konnte nicht gelesen werden und wurde übersprungen</item>
+        <item quantity="other">%d Notizen im Backup konnten nicht gelesen werden und wurden übersprungen</item>
+    </plurals>
+    <plurals name="backup_created_notes">
+        <item quantity="one">%d Notiz gesichert</item>
+        <item quantity="other">%d Notizen gesichert</item>
+    </plurals>
+    <plurals name="restore_server_notes_restored">
+        <item quantity="one">%d Notiz vom Server wiederhergestellt</item>
+        <item quantity="other">%d Notizen vom Server wiederhergestellt</item>
+    </plurals>
+    <string name="error_backup_corrupt">Backup-Datei beschädigt oder ungültig: %s</string>
+    <string name="error_backup_out_of_memory">Nicht genug Arbeitsspeicher, um dieses Backup zu verarbeiten.</string>
+    <string name="error_restore_failed">Wiederherstellung fehlgeschlagen: %s</string>
+    <string name="restore_merge_result">%1$d neue Notizen importiert, %2$d übersprungen</string>
+    <string name="restore_overwrite_result">%1$d neu, %2$d überschrieben</string>
+    <string name="restore_replace_result">Alle Notizen ersetzt: %d importiert</string>
+    <!-- ============================= -->
+    <!-- RELATIVE TIME                 -->
+    <!-- ============================= -->
+    <string name="time_just_now">Gerade eben</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">Vor %d Min</item>
+        <item quantity="other">Vor %d Min</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">Vor %d Std</item>
+        <item quantity="other">Vor %d Std</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="one">Vor %d Tag</item>
+        <item quantity="other">Vor %d Tagen</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- NOTIFICATIONS                 -->
+    <!-- ============================= -->
+    <string name="notification_channel_name">Notizen Synchronisierung</string>
+    <string name="notification_channel_desc">Benachrichtigungen über Sync-Status</string>
+    <string name="sync_in_progress">Synchronisierung läuft</string>
+    <string name="sync_in_progress_text">Notizen werden synchronisiert…</string>
+    <string name="notification_sync_success_title">Sync erfolgreich</string>
+    <plurals name="notification_sync_success_message">
+        <item quantity="one">%d Notiz synchronisiert</item>
+        <item quantity="other">%d Notizen synchronisiert</item>
+    </plurals>
+    <string name="notification_sync_failed_title">Sync fehlgeschlagen</string>
+    <string name="notification_sync_progress_title">Synchronisiere…</string>
+    <string name="notification_sync_progress_message">Notizen werden synchronisiert</string>
+    <string name="notification_sync_conflict_title">Sync-Konflikt erkannt</string>
+    <plurals name="notification_sync_conflict_message">
+        <item quantity="one">%d Notiz hat Konflikte</item>
+        <item quantity="other">%d Notizen haben Konflikte</item>
+    </plurals>
+    <!-- 🆕 v2.19.0: leiser Hinweis nach Hintergrund-Syncs -->
+    <string name="notification_sync_export_title">Einige Dateien wurden nicht übertragen</string>
+    <string name="notification_warnings_channel_name">Sync-Warnungen</string>
+    <string name="notification_warnings_channel_desc">Leise Hinweise, wenn Markdown-Dateien oder Bilder nicht übertragen werden konnten</string>
+    <string name="notification_sync_warning_message">Keine Verbindung zum Server seit %d Std.</string>
+    <string name="notification_sync_warning_detail">Seit %d Stunden kommt keine Verbindung zum Server zustande. Prüfe die Netzwerkverbindung oder die Server-Einstellungen.</string>
+    <string name="notification_sync_warning_credentials_message">Server-Zugangsdaten fehlen</string>
+    <string name="notification_sync_warning_certificate_message">Server-Zertifikat nicht vertrauenswürdig</string>
+    <string name="notification_sync_warning_certificate_detail">Seit %d Stunden wurde nichts synchronisiert, weil das Server-Zertifikat nicht vertrauenswürdig ist, zum Beispiel nach einer Erneuerung. In den Server-Einstellungen die Verbindung testen.</string>
+    <string name="notification_sync_warning_credentials_detail">Seit %d Stunden wurde nichts synchronisiert, weil die WebDAV-Zugangsdaten fehlen. Sie werden nicht auf ein neues Gerät übertragen — bitte in den Server-Einstellungen neu eingeben.</string>
+    <string name="notification_sync_in_progress_title">Synchronisierung läuft</string>
+    <string name="notification_sync_in_progress_message">Notizen werden synchronisiert…</string>
+    <string name="notification_sync_error_title">Sync Fehler</string>
+    <string name="keep_import_snackbar_cancelled">Import abgebrochen</string>
+    <string name="keep_import_snackbar_error">Import fehlgeschlagen</string>
+    <string name="keep_import_snackbar_retry_action">Erneut versuchen</string>
+    <!-- 🆕 v2.5.0: Google Keep Import — vollständige UI-Texte -->
+    <string name="keep_import_section_title">Google Keep importieren</string>
+    <string name="keep_import_section_description">Importiere deinen Google-Takeout-Export als simple-notes-sync-Notizen.</string>
+    <string name="keep_import_section_button_pick_zip">ZIP wählen…</string>
+    <string name="keep_import_config_title">Aus Google Keep importieren</string>
+    <string name="keep_import_config_scanning">Archivinhalt wird analysiert…</string>
+    <string name="keep_import_config_include_archived">Archivierte Notizen importieren</string>
+    <string name="keep_import_config_include_trashed">Notizen aus dem Papierkorb importieren</string>
+    <string name="keep_import_config_conflict_label">Bei Konflikt:</string>
+    <string name="keep_import_config_conflict_always_create">Immer neu erstellen (empfohlen, sicherste Option)</string>
+    <string name="keep_import_config_conflict_skip">Überspringen</string>
+    <string name="keep_import_config_conflict_replace">Ersetzen</string>
+    <string name="keep_import_config_info_labels">Etiketten aus Keep werden gespeichert. Sie werden in einer zukünftigen Version als Tags sichtbar.</string>
+    <string name="keep_import_config_info_attachments">Bilder/Anhänge werden in dieser Version nicht importiert. Wenn die App später Bildunterstützung erhält, kannst du den Import erneut durchführen, um die Bilder nachzuladen.</string>
+    <string name="keep_import_config_info_color_pin">Notizfarben werden direkt mitimportiert und angezeigt. Angeheftete Notizen erscheinen im Bereich „Angeheftet“ oben in der Notizliste.</string>
+    <string name="keep_import_config_button_start">Import starten</string>
+    <string name="keep_import_config_button_cancel">Abbrechen</string>
+    <string name="keep_import_prescan_header">Archiv enthält:</string>
+    <string name="keep_import_prescan_active">• %1$d aktive Notizen</string>
+    <string name="keep_import_prescan_archived">• %1$d archivierte Notizen</string>
+    <string name="keep_import_prescan_trashed">• %1$d Notizen im Papierkorb</string>
+    <string name="keep_import_prescan_labels">• %1$d verschiedene Etiketten</string>
+    <string name="keep_import_prescan_shared">• %1$d Notizen aus geteilten Listen</string>
+    <string name="keep_import_prescan_attachments">• %1$d Notizen mit Anhängen (werden nicht importiert)</string>
+    <string name="keep_import_large_zip_title">Großes Archiv</string>
+    <string name="keep_import_large_zip_body">Dieses Archiv ist %1$d MB groß. Der Import kann mehrere Minuten dauern und viel Akku verbrauchen. Trotzdem starten?</string>
+    <string name="keep_import_large_zip_button_continue">Fortfahren</string>
+    <string name="keep_import_large_zip_button_cancel">Abbrechen</string>
+    <string name="keep_import_progress_title">Importiere aus Google Keep…</string>
+    <string name="keep_import_progress_status">Verarbeite %1$d von %2$d: %3$s</string>
+    <string name="keep_import_progress_button_cancel">Abbrechen</string>
+    <string name="keep_import_result_title">Import abgeschlossen</string>
+    <string name="keep_import_result_imported">%1$d Notizen importiert</string>
+    <string name="keep_import_result_replaced">%1$d ersetzt</string>
+    <string name="keep_import_result_skipped">⊘ %1$d übersprungen</string>
+    <string name="keep_import_result_failed">%1$d Fehler</string>
+    <string name="keep_import_result_attachments_dropped">%1$d Notizen hatten Anhänge, die nicht importiert wurden (du kannst den Import wiederholen, sobald Bildunterstützung verfügbar ist).</string>
+    <string name="keep_import_result_labels">%1$d Etiketten gespeichert</string>
+    <string name="keep_import_result_shared">%1$d davon aus geteilten Listen (Kollaborationen)</string>
+    <string name="keep_import_result_color">%1$d mit Farbe importiert</string>
+    <string name="keep_import_result_pinned">%1$d angeheftete Notizen erscheinen im Bereich „Angeheftet“</string>
+    <string name="keep_import_result_show_errors">Details anzeigen</string>
+    <string name="keep_import_result_hide_errors">Details ausblenden</string>
+    <string name="keep_import_error_unreadable">Datei konnte nicht gelesen werden</string>
+    <string name="keep_import_result_button_close">Schließen</string>
+    <!-- ============================= -->
+    <!-- PLURALS                       -->
+    <!-- ============================= -->
+    <!-- v1.8.0 (IMPL_017): Checklist separator -->
+    <plurals name="checked_items_count">
+        <item quantity="one">%d erledigt</item>
+        <item quantity="other">%d erledigt</item>
+    </plurals>
+    <!-- ============================================ -->
+    <!-- PARALLELE VERBINDUNGEN v1.9.0               -->
+    <!-- (Downloads + Uploads vereint)               -->
+    <!-- ============================================ -->
+    <string name="sync_parallel_connections_title">Parallele Verbindungen</string>
+    <string name="sync_parallel_connections_unit">parallel</string>
+    <string name="sync_parallel_connections_desc_1">Sequentiell (langsam, sicher)</string>
+    <string name="sync_parallel_connections_desc_3">Ausgewogen (3x schneller)</string>
+    <string name="sync_parallel_connections_desc_5">Maximum (5x schneller)</string>
+    <!-- ============================= -->
+    <!-- WIDGETS v1.8.0                -->
+    <!-- ============================= -->
+    <string name="widget_name">Simple Notes</string>
+    <string name="widget_description">Zeige eine Notiz oder Checkliste auf dem Startbildschirm</string>
+    <!-- v2.2.0: New Note Shortcut Widget -->
+    <string name="new_note_widget_name">Neue Notiz</string>
+    <string name="new_note_widget_description">Schnell eine neue Notiz oder Checkliste erstellen</string>
+    <string name="new_note_widget_content_description">Neue Notiz erstellen</string>
+    <string name="new_note_widget_checklist_description">Neue Checkliste erstellen</string>
+    <string name="new_note_widget_btn_note">Notiz</string>
+    <string name="new_note_widget_btn_checklist">Liste</string>
+    <string name="widget_config_title">Notiz auswählen</string>
+    <string name="widget_config_hint">Tippe auf eine Notiz, um sie als Widget hinzuzufügen</string>
+    <string name="widget_config_save">Speichern</string>
+    <string name="widget_config_load_error">Die vorherige Widget-Konfiguration konnte nicht geladen werden. Bitte neu konfigurieren.</string>
+    <string name="widget_lock_label">Widget sperren</string>
+    <string name="widget_lock_description">Versehentliches Bearbeiten verhindern</string>
+    <string name="widget_opacity_label">Hintergrund-Transparenz</string>
+    <string name="widget_opacity_description">Transparenz des Widget-Hintergrunds anpassen</string>
+    <string name="widget_font_size_label">Schriftgröße</string>
+    <string name="widget_font_size_description">Schriftgröße im Widget anpassen</string>
+    <string name="widget_cards_opacity_label">Auch auf Notizkarten anwenden</string>
+    <string name="widget_cards_opacity_description">Notizkarten-Hintergründe folgen ebenfalls der Transparenz-Einstellung</string>
+    <string name="widget_preview_title">Einkaufsliste</string>
+    <string name="widget_preview_content">Milch, Eier, Brot, Butter, Käse, Tomaten, Nudeln, Reis, Olivenöl…</string>
+    <string name="widget_note_not_found">Notiz nicht gefunden</string>
+    <string name="widget_tap_to_reconfigure">Tippen zum Neukonfigurieren</string>
+    <!-- Quick-Edit-Overlay (Widget → bearbeiten ohne die App zu öffnen) -->
+    <string name="widget_quick_edit_title">Notiz bearbeiten</string>
+    <string name="widget_quick_edit_hint">Notiztext</string>
+    <string name="widget_quick_edit_add_item_title">Eintrag hinzufügen</string>
+    <string name="widget_quick_edit_add_item_hint">Neuer Eintrag</string>
+    <!-- ============================= -->
+    <!-- SHARE &amp; EXPORT v1.10.0-Papa   -->
+    <!-- ============================= -->
+    <string name="share_overflow_menu">Weitere Optionen</string>
+    <string name="share_to_calendar">Zum Kalender hinzufügen</string>
+    <string name="action_copy_note_text">Text kopieren</string>
+    <string name="toast_note_copied">Text in Zwischenablage kopiert</string>
+    <string name="toast_image_copied">Bild in Zwischenablage kopiert</string>
+    <string name="markdown_code_copy_cd">Code kopieren</string>
+    <string name="share_as_text">Als Text teilen</string>
+    <string name="share_as_pdf">Als PDF teilen</string>
+    <string name="share_chooser_title">Notiz teilen</string>
+    <string name="share_no_calendar_app">Keine Kalender-App gefunden</string>
+    <string name="share_error">Teilen-Dialog konnte nicht geöffnet werden</string>
+    <string name="share_pdf_error">PDF konnte nicht erstellt werden</string>
+    <string name="share_image_placeholder">[🖼]</string>
+    <string name="share_image_placeholder_alt">[🖼 %1$s]</string>
+    <!-- v2.2.0: Share Intent — Notiztyp-Auswahl -->
+    <string name="share_type_dialog_title">Speichern als</string>
+    <string name="share_type_dialog_message">Wie soll der geteilte Text gespeichert werden?</string>
+    <string name="share_type_text_note">Textnotiz</string>
+    <string name="share_type_checklist">Checkliste</string>
+    <string name="share_type_append_note">Zu Notiz hinzufügen…</string>
+    <string name="share_append_picker_title">Notiz auswählen</string>
+    <!-- v2.2.0: Checklist Item Kontextmenü -->
+    <string name="checklist_item_menu">Eintrag-Optionen</string>
+    <string name="checklist_copy_text">Text kopieren</string>
+    <string name="checklist_duplicate_item">Eintrag duplizieren</string>
+    <string name="checklist_indent">Einrücken</string>
+    <string name="checklist_outdent">Ausrücken</string>
+    <string name="checklist_copy_to_checklist">In andere Checkliste kopieren</string>
+    <string name="checklist_copy_to_checklist_title">In Checkliste kopieren</string>
+    <string name="checklist_copy_to_checklist_empty">Keine anderen Checklisten vorhanden. Erstelle zuerst eine weitere Checkliste.</string>
+    <string name="checklist_copy_to_checklist_untitled">Unbenannte Checkliste</string>
+    <string name="checklist_copy_to_checklist_item_count">%d Einträge</string>
+    <string name="checklist_item_copied_toast">Eintrag in Checkliste kopiert</string>
+    <!-- ============================= -->
+    <!-- NOTIZFARBE v2.5.0 (Issue #65) -->
+    <!-- ============================= -->
+    <string name="action_set_note_color">Notizfarbe</string>
+    <string name="cd_note_color_swatch">Notizfarbe: %s</string>
+    <string name="note_color_none">Keine</string>
+    <string name="note_color_red">Rot</string>
+    <string name="note_color_orange">Orange</string>
+    <string name="note_color_yellow">Gelb</string>
+    <string name="note_color_green">Grün</string>
+    <string name="note_color_teal">Blaugrün</string>
+    <string name="note_color_blue">Blau</string>
+    <string name="note_color_dark_blue">Dunkelblau</string>
+    <string name="note_color_purple">Lila</string>
+    <string name="note_color_pink">Rosa</string>
+    <string name="note_color_brown">Braun</string>
+    <string name="note_color_gray">Grau</string>
+    <!-- TYP-KONVERTIERUNG v2.6.0 -->
+    <!-- ========================== -->
+    <string name="action_convert_to_checklist">Als Checkliste konvertieren</string>
+    <string name="action_convert_to_note">Als Notiz konvertieren</string>
+    <string name="confirm_convert_to_checklist">Notiz in eine Checkliste umwandeln? Jede Zeile wird zu einem Eintrag. Zeilen mit Checkbox-Notation (- [ ] / - [x]) behalten ihren Status.</string>
+    <string name="confirm_convert_to_note">Checkliste in eine Notiz umwandeln? Jeder Eintrag wird als Textzeile mit erhaltenem Haken-Status gespeichert.</string>
+    <string name="action_convert">Konvertieren</string>
+    <!-- 🆕 v2.7.0 (Folders) -->
+    <string name="folder_rename_title">Ordner umbenennen</string>
+    <string name="folder_rename_action">Umbenennen</string>
+    <string name="action_rename_folder">Ordner umbenennen</string>
+    <string name="folder_delete_keep_notes">Notizen behalten (nach Root)</string>
+    <string name="folder_delete_selected_title">Auswahl löschen</string>
+    <plurals name="snackbar_folders_deleted">
+        <item quantity="one">%1$d Ordner gelöscht</item>
+        <item quantity="other">%1$d Ordner gelöscht</item>
+    </plurals>
+    <string name="folder_section_header">Ordner</string>
+    <string name="folder_create_title">Neuer Ordner</string>
+    <string name="folder_create_hint">Ordnername</string>
+    <string name="folder_create_action">Erstellen</string>
+    <string name="folder_name_invalid">Ungültiger Ordnername (kein /, \\, : * ? \" &lt; &gt; |, max. 64 Zeichen)</string>
+    <string name="fab_create_folder">Neuer Ordner</string>
+    <string name="folder_move_title">In Ordner verschieben</string>
+    <string name="folder_move_to_root">Root (kein Ordner)</string>
+    <string name="folder_delete_confirm">Ordner \"%1$s\" entfernen? Die Notizen bleiben erhalten.</string>
+    <string name="folder_delete_not_empty">Ordner \"%1$s\" enthält noch Notizen. Er wird nur aus der Liste entfernt; Notizen und Server-Ordner bleiben.</string>
+    <string name="cd_folder_card">Ordner %1$s</string>
+    <string name="action_move_to_folder">In Ordner verschieben</string>
+    <string name="cd_more_options">Weitere Optionen</string>
+    <!-- 🆕 v2.8.0 (Local-Only Folders) -->
+    <string name="folder_exclude_from_sync">Nicht synchronisieren</string>
+    <string name="folder_include_in_sync">Synchronisieren</string>
+    <string name="folder_create_local_only">Nicht synchronisieren (nur dieses Gerät)</string>
+    <string name="folder_exclude_sync_title">Nicht mehr synchronisieren?</string>
+    <string name="folder_exclude_sync_message">Die Notizen bleiben auf diesem Gerät erhalten, werden aber nicht mehr synchronisiert. Was soll mit den bereits vorhandenen Kopien auf dem Server passieren?</string>
+    <string name="folder_exclude_remove_from_server">Vom Server entfernen</string>
+    <string name="folder_exclude_keep_on_server">Auf dem Server behalten</string>
+    <string name="snackbar_folder_removed_from_server">Ordner vom Server entfernt</string>
+    <string name="snackbar_folder_sync_queued">Ordner wird bei Verbindung synchronisiert</string>
+    <!-- Notes List Scroll Widget -->
+    <string name="notes_list_widget_name">Notizliste</string>
+    <string name="notes_list_widget_description">Scrollbare Liste aller Notizen</string>
+    <string name="notes_list_widget_config_title">Notizlisten-Widget</string>
+    <string name="notes_list_widget_config_sort_label">Sortierung</string>
+    <string name="notes_list_widget_config_filter_label">Anzeigen</string>
+    <string name="notes_list_widget_config_save">Speichern</string>
+    <string name="notes_list_widget_empty">Keine Notizen</string>
+    <string name="notes_list_widget_untitled">Ohne Titel</string>
+    <string name="notes_list_widget_section_pinned">Angeheftet</string>
+    <string name="notes_list_widget_section_others">Notizen</string>
+    <string name="notes_list_widget_section_folders">Ordner</string>
+    <string name="notes_list_widget_config_visibility_label">Sichtbarkeit</string>
+    <string name="notes_list_widget_config_hide_header">Widget-Titel ausblenden</string>
+    <string name="notes_list_widget_config_hide_header_desc">Gibt die Zeile oben frei — die Einstellungen bleiben im Plus-Menü</string>
+    <string name="notes_list_widget_config_hide_pinned">Angepinnte Notizen ausblenden</string>
+    <string name="notes_list_widget_config_hide_pinned_desc">Angepinnte Notizen werden nicht im Widget angezeigt</string>
+    <string name="notes_list_widget_config_hide_folders">Ordner ausblenden</string>
+    <string name="notes_list_widget_config_hide_folders_desc">Ordner werden nicht im Widget angezeigt</string>
+    <!-- 🆕 Discussion #110 -->
+    <string name="notes_list_widget_config_hide_preview">Nur Titel</string>
+    <string name="notes_list_widget_config_hide_preview_desc">Karten zeigen nur den Notiztitel, keinen Vorschautext</string>
+    <string name="notes_list_widget_config_folder_label">Ordner</string>
+    <string name="notes_list_widget_config_folder_all">Alle Notizen</string>
+    <!-- ============================= -->
+    <!-- v2.10.0: APP-SPERRE          -->
+    <!-- ============================= -->
+    <string name="settings_security">Sicherheit</string>
+    <string name="settings_security_subtitle_on">App-Sperre aktiv</string>
+    <string name="settings_security_subtitle_off">Biometrische Entsperrung aus</string>
+    <string name="app_lock_section">App-Sperre</string>
+    <string name="app_lock_toggle">Biometrische Entsperrung</string>
+    <string name="app_lock_toggle_subtitle">App mit Fingerabdruck, Gesicht oder Geräte-PIN entsperren</string>
+    <string name="app_lock_timeout_title">Sperren nach</string>
+    <string name="app_lock_timeout_immediately">Sofort</string>
+    <string name="app_lock_timeout_30s">30 Sek.</string>
+    <string name="app_lock_timeout_1min">1 Min.</string>
+    <string name="app_lock_timeout_5min">5 Min.</string>
+    <string name="app_lock_info">Wenn aktiv, wird vor dem Anzeigen der Inhalte eine biometrische Authentifizierung (Fingerabdruck, Gesicht) oder die Geräte-PIN/Muster als Fallback verlangt.</string>
+    <string name="app_lock_locked_title">App gesperrt</string>
+    <string name="app_lock_unlock">Entsperren</string>
+    <string name="app_lock_prompt_title">Simple Notes entsperren</string>
+    <string name="app_lock_prompt_subtitle">Bestätige, dass du es bist</string>
+    <string name="app_lock_no_biometric_title">Keine Sperre eingerichtet</string>
+    <string name="app_lock_no_biometric_message">Richte in den Geräteeinstellungen Fingerabdruck, Gesicht oder eine Bildschirmsperre ein, um die App-Sperre zu nutzen.</string>
+    <string name="app_lock_open_settings">Einstellungen öffnen</string>
+    <!-- Preview placeholder strings (not shown to users) -->
+    <string name="notes_list_widget_preview_title_1">Einkaufsliste</string>
+    <string name="notes_list_widget_preview_content_1">• Milch\n• Brot\n• Eier</string>
+    <string name="notes_list_widget_preview_title_2">Meeting-Notizen</string>
+    <string name="notes_list_widget_preview_content_2">Roadmap und nächste Meilensteine besprechen</string>
+    <string name="notes_list_widget_preview_title_3">Ideen</string>
+    <string name="notes_list_widget_preview_content_3">Neue Feature-Ideen für den nächsten Sprint</string>
+</resources>

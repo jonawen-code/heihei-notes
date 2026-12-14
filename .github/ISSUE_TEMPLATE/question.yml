@@ -1,0 +1,65 @@
+name: "❓ Question"
+description: Ask a question about usage
+title: "[QUESTION] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a question? We're happy to help!
+
+  - type: textarea
+    id: question
+    attributes:
+      label: "❓ Question"
+      description: What would you like to know?
+      placeholder: "e.g. How can I configure the sync URL for an external server?"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: documentation-checked
+    attributes:
+      label: "📚 Documentation checked"
+      options:
+        - label: I have read the [README](https://github.com/inventory69/simple-notes-sync/blob/main/README.md)
+          required: false
+        - label: I have read the [Quick Start Guide](https://github.com/inventory69/simple-notes-sync/blob/main/QUICKSTART.md)
+          required: false
+        - label: I have checked the [Troubleshooting](https://github.com/inventory69/simple-notes-sync/blob/main/docs/TROUBLESHOOTING.md) section
+          required: false
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: "🔍 What have you already tried?"
+      placeholder: "e.g. I tried adjusting the server URL, but..."
+    validations:
+      required: false
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: "📌 Topic"
+      options:
+        - Server Setup
+        - App Configuration
+        - Sync Issues
+        - Network
+        - Android Settings
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "💬 Context"
+      description: Additional information that might be helpful
+      placeholder: |
+        - Android Version: Android 13
+        - App Version: v2.0.1
+        - Server: Raspberry Pi with Docker
+        - Network: Local WiFi
+    validations:
+      required: false

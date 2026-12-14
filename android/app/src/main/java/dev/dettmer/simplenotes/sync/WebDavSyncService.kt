@@ -1,0 +1,1867 @@
+// Version: V2.0-HeyNote
+package dev.dettmer.simplenotes.sync
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import dev.dettmer.simplenotes.BuildConfig
+import dev.dettmer.simplenotes.R
+import dev.dettmer.simplenotes.models.DeletionTracker
+import dev.dettmer.simplenotes.models.Note
+import dev.dettmer.simplenotes.models.SyncStatus
+import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.PendingServerDeletions.PendingDeletion
+import dev.dettmer.simplenotes.sync.webdav.WebDavClient
+import dev.dettmer.simplenotes.sync.webdav.WebDavException
+import dev.dettmer.simplenotes.sync.webdav.WebDavResource
+import dev.dettmer.simplenotes.utils.ActivityLog
+import dev.dettmer.simplenotes.utils.AssetReferences
+import dev.dettmer.simplenotes.utils.Constants
+import dev.dettmer.simplenotes.utils.CredentialStore
+import dev.dettmer.simplenotes.utils.DeviceIdGenerator
+import dev.dettmer.simplenotes.utils.Logger
+import dev.dettmer.simplenotes.utils.SyncException
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+
+/**
+ * Result of manual Markdown sync operation
+ */
+data class ManualMarkdownSyncResult(val exportedCount: Int, val importedCount: Int)
+
+/**
+ * 🆕 v1.11.0: Ergebnis eines Upload-Durchlaufs.
+ * Enthält neben der Anzahl auch die IDs der Notizen, für die ein Markdown-Export
+ * durchgeführt wurde. Diese werden an importMarkdownFiles() weitergegeben, um
+ * Re-Import der soeben exportierten Dateien zu verhindern.
+ */
+data class UploadBatchResult(
+    val uploadedCount: Int,
+    val markdownExportedNoteIds: Set<String>,
+    // 🆕 v2.16.0: Uploads, die der Server per If-Match abgelehnt hat (412) — fremde Änderung.
+    val conflictCount: Int = 0,
+    // 🆕 v2.19.0: MD-Spiegel, deren Export/Löschung scheiterte (id → Fehler) — die JSON ist trotzdem oben.
+    val markdownFailed: Map<String, Exception> = emptyMap(),
+    // Notizen, deren PUT nach allen Versuchen scheiterte. Sie bleiben PENDING.
+    val failedCount: Int = 0
+)
+
+/**
+ * 🆕 v2.19.0: Ergebnis von [NoteUploader.retryMarkdownMirrors].
+ * @param carriedOver ohne Request stehen gelassen — der nächste Upload erledigt sie.
+ */
+data class MarkdownRetryResult(
+    val exportedIds: Set<String> = emptySet(),
+    val failed: Map<String, Exception> = emptyMap(),
+    val carriedOver: Set<String> = emptySet()
+)
+
+// Abbau: TECH_DEBT_ROADMAP.md Slice 4
+@Suppress("LargeClass", "TooManyFunctions") // Functions extracted into NoteUploader/NoteDownloader/MarkdownSyncManager (v2.0.0)
+class WebDavSyncService(private val context: Context, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    /**
+     * 🆕 v2.16.0: Wie viele **Notizen** auf eine Konfliktentscheidung warten.
+     *
+     * Die Phasenzähler summieren Ereignisse, nicht Notizen: Dieselbe Notiz wird in der
+     * Upload-Phase erkannt (Server-ETag weicht ab → kein PUT) und in der Download-Phase gleich
+     * noch einmal (sie hält jetzt eine lokale Änderung) — das Banner meldete dafür „2 Konflikte".
+     * Der Ist-Zustand im Storage zählt dagegen pro Notiz und erfasst zusätzlich die, die aus
+     * einem früheren Zyklus unentschieden liegengeblieben sind.
+     *
+     * Kostet einen Storage-Read pro Sync; der Cache ist an dieser Stelle warm, weil die
+     * Phasen davor ohnehin über alle Notizen gelaufen sind. [fallback] greift, falls der Read
+     * scheitert — lieber eine zu hohe Zahl als eine verschwiegene Warnung.
+     */
+    private suspend fun unresolvedConflicts(fallback: Int): Int = try {
+        storage.loadAllNotes().count { it.syncStatus == SyncStatus.CONFLICT }
+    } catch (e: java.io.IOException) {
+        Logger.w(TAG, "⚠️ Could not count unresolved conflicts: ${e.message}")
+        fallback
+    }
+
+    companion object {
+        private const val TAG = "WebDavSyncService"
+        private const val HTTP_UNAUTHORIZED = 401
+
+        // � v1.3.1: Mutex um parallele Syncs zu verhindern
+        private val syncMutex = Mutex()
+
+        /**
+         * Darf [url] gelöscht werden? Nur wenn das PROPFIND das Verzeichnis geliefert hat und es
+         * ausser sich selbst nichts enthält.
+         *
+         * - `entries == null` heisst 404 (siehe [WebDavClient.listOrNull]) — das Verzeichnis
+         *   existiert nicht und ist damit *nicht* "leer"; ein DELETE liefe ins Leere (🔧 v2.14.0).
+         * - depth=1 liefert das Verzeichnis selbst als Eintrag mit → "leer" = nur Self. Der
+         *   Vergleich läuft über den dekodierten Pfad, damit Ordnernamen mit Sonderzeichen
+         *   ("Test neu" → "Test%20neu" im href) korrekt als Self erkannt werden.
+         */
+        internal fun isDeletableEmptyDir(url: String, entries: List<WebDavResource>?): Boolean {
+            if (entries == null) return false
+            val dirPath = java.net.URI(url).path.trimEnd('/')
+            return entries.none { it.href.path.trimEnd('/') != dirPath }
+        }
+
+        /**
+         * 🔧 v1.9.0 / 🆕 v2.19.0: Löscht alle server-spezifischen Caches. Einzige Räumstelle für
+         * Server-/Ordner-Wechsel, Restore und ab E2EE-Slice 4 die Migration.
+         *
+         * Ohne diesen Clear greift die Content-Hash-Skip-Logik in uploadSingleNoteParallel():
+         * Hash matcht (Inhalt gleich) + E-Tag vom alten Server noch vorhanden → Upload übersprungen,
+         * Note auf SYNCED gesetzt ohne je auf neuen Server hochgeladen zu werden.
+         *
+         * Gelöscht werden:
+         * - etag_json_*    (JSON-Datei E-Tags, inkl. [Constants.KEY_FOLDERS_JSON_ETAG])
+         * - etag_md_*      (Markdown-Datei E-Tags, inkl. etag_md_path_*)
+         * - content_hash_* (JSON- und Markdown-Content-Hashes)
+         * - lastSyncTimestamp + lastSuccessfulSync (damit hasUnsyncedChanges() korrekt funktioniert)
+         * - DeletionTracker (alte Lösch-Historie ist für den neuen Server irrelevant)
+         */
+        fun clearServerCaches(prefs: SharedPreferences, storage: NotesStorage) {
+            prefs.edit {
+                prefs.all.keys.filter {
+                    it.startsWith("etag_json_") ||
+                        it.startsWith("etag_md_") ||
+                        it.startsWith("content_hash_") ||
+                        it.startsWith("size_json_")
+                }.forEach { key -> remove(key) }
+                remove(Constants.KEY_LAST_SYNC)
+                remove(Constants.KEY_LAST_SUCCESSFUL_SYNC)
+            }
+            storage.clearDeletionTracker()
+            Logger.d(TAG, "🧹 Cleared server caches (E-Tags, content hashes, sync timestamps, deletion tracker)")
+        }
+
+        /**
+         * V2.0-HeyNote: 单向模式（仅上传 / 仅下载）切回双向同步时，重置拉取游标并清理过期 ETag/大小缓存，
+         * 确保首次切回双向同步时执行完整元数据比对，不因单向运行期间的缓存状态漏拉远端更新。
+         */
+        fun resetSyncCursorForModeSwitch(prefs: SharedPreferences) {
+            prefs.edit {
+                putLong(Constants.KEY_LAST_SYNC, 0L)
+                prefs.all.keys.filter { key ->
+                    key.startsWith("etag_json_") ||
+                        (key.startsWith("etag_md_") && !key.startsWith("etag_md_path_")) ||
+                        key.startsWith("size_json_")
+                }.forEach { key -> remove(key) }
+            }
+            Logger.d(TAG, "🔄 Mode switched back to TWO_WAY: reset last_sync_timestamp=0L and cleared ETag caches")
+        }
+    }
+
+    private val storage: NotesStorage
+    private val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+    private val gateChecker = SyncGateChecker(context, prefs, ioDispatcher)
+    private val eTagCache = ETagCache(prefs)
+    private val timestampManager = SyncTimestampManager(prefs)
+    private val exceptionMapper = SyncExceptionMapper(context)
+    private val urlBuilder = SyncUrlBuilder(prefs)
+    private val connectionManager = ConnectionManager(context, prefs)
+
+    /** 🆕 v1.9.0: Configured sync folder name (loaded at sync start). */
+    private var activeSyncFolderName: String = Constants.DEFAULT_SYNC_FOLDER_NAME
+
+    init {
+        if (BuildConfig.DEBUG) {
+            Logger.d(TAG, "═══════════════════════════════════════")
+            Logger.d(TAG, "🏗️ WebDavSyncService INIT")
+            Logger.d(TAG, "Context: ${context.javaClass.simpleName}")
+            Logger.d(TAG, "Thread: ${Thread.currentThread().name}")
+        }
+
+        try {
+            if (BuildConfig.DEBUG) {
+                Logger.d(TAG, "    Creating NotesStorage...")
+            }
+            storage = NotesStorage(context)
+            if (BuildConfig.DEBUG) {
+                Logger.d(TAG, "    ✅ NotesStorage created successfully")
+                Logger.d(TAG, "    Notes dir: ${storage.getNotesDir()}")
+            }
+        } catch (e: Exception) {
+            Logger.e(TAG, "💥 CRASH in NotesStorage creation!", e)
+            Logger.e(TAG, "Exception: ${e.javaClass.name}: ${e.message}")
+            throw e
+        }
+
+        if (BuildConfig.DEBUG) {
+            Logger.d(TAG, "    SharedPreferences: $prefs")
+            Logger.d(TAG, "✅ WebDavSyncService INIT complete")
+            Logger.d(TAG, "═══════════════════════════════════════")
+        }
+    }
+
+    private val folderStore = dev.dettmer.simplenotes.storage.FolderStore(context) // 🆕 v2.7.0 (Folders)
+
+    private val markdownSyncManager = MarkdownSyncManager(
+        prefs = prefs,
+        storage = storage,
+        eTagCache = eTagCache,
+        urlBuilder = urlBuilder,
+        connectionManager = connectionManager,
+        timestampManager = timestampManager,
+        ioDispatcher = ioDispatcher,
+        folderStore = folderStore
+    )
+
+    private val noteUploader = NoteUploader(
+        prefs = prefs,
+        storage = storage,
+        eTagCache = eTagCache,
+        urlBuilder = urlBuilder,
+        ioDispatcher = ioDispatcher,
+        folderStore = folderStore, // 🆕 v2.8.0 (Local-Only Folders)
+        markdownExporter = { webdav, serverUrl, note, mdDirExists, forceExport, skipIfExistsOnServer ->
+            markdownSyncManager.exportSingle(
+                webdav = webdav,
+                serverUrl = serverUrl,
+                note = note,
+                markdownDirExists = mdDirExists,
+                forceExport = forceExport,
+                skipIfExistsOnServer = skipIfExistsOnServer
+            )
+        },
+        // 🆕 v2.9.0 (Trash): getrashte Notiz → Server-MD löschen statt exportieren.
+        markdownDeleter = { webdav, serverUrl, note ->
+            markdownSyncManager.deleteSingle(webdav, serverUrl, note)
+        },
+        // 🆕 v2.14.0 Self-Heal: PUT-404/409 → das persistierte notes/-Flag ist stale.
+        onMissingServerDir = { connectionManager.notesDirEnsured = false },
+        connectionManager = connectionManager
+    )
+
+    private val noteDownloader = NoteDownloader(
+        prefs = prefs,
+        storage = storage,
+        eTagCache = eTagCache,
+        urlBuilder = urlBuilder,
+        connectionManager = connectionManager,
+        markdownSyncManager = markdownSyncManager,
+        ioDispatcher = ioDispatcher,
+        folderStore = folderStore
+    )
+
+    private val folderSyncManager = FolderSyncManager( // 🆕 v2.7.0 (Folders)
+        urlBuilder = urlBuilder,
+        folderStore = folderStore,
+        prefs = prefs
+    )
+
+    private val deletionSyncManager = DeletionSyncManager(urlBuilder) // 🆕 shared ledger
+
+    // 🆕 Bild-Attachments
+    private val assetStore = AssetStore(context)
+    private val assetSyncManager = AssetSyncManager(
+        prefs = prefs,
+        assetStore = assetStore,
+        urlBuilder = urlBuilder,
+        connectionManager = connectionManager,
+        ioDispatcher = ioDispatcher
+    )
+
+    /**
+     * ⚡ v1.3.1: Gecachten WebDavClient-Client zurückgeben oder erstellen
+     * Spart ~100ms pro Aufruf durch Wiederverwendung
+     * 🆕 Issue #21: internal für NotesImportWizard-Zugriff
+     */
+    internal fun getOrCreateWebDavClient(): WebDavClient? = connectionManager.getOrCreateClient()
+
+    /**
+     * 🆕 v2.0.0: Delegiert an SyncUrlBuilder (extrahiert in Commit 17).
+     */
+    internal fun getServerUrl(): String? = urlBuilder.getServerUrl()
+
+    /**
+     * 🔧 v2.3.0: Checks if an IOException signals an HTTP 401 authentication failure.
+     * Used in directory-ensure methods to let auth errors propagate
+     * instead of being masked by the exists/list fallback logic.
+     * See: bug-401-error-mapping.md
+     */
+    private fun isAuthException(e: IOException): Boolean {
+        if (e is WebDavException) {
+            return e.statusCode == HTTP_UNAUTHORIZED
+        }
+        val msg = e.message?.lowercase().orEmpty()
+        return msg.contains("authentication failed")
+    }
+
+    /**
+     * Stellt sicher dass notes-md/ Ordner existiert
+     *
+     * Wird beim ersten erfolgreichen Sync aufgerufen (unabhängig von MD-Feature).
+     * Cached in Memory - nur einmal pro App-Session.
+     */
+
+    /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
+    private fun markdownFeaturesEnabled(): Boolean =
+        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) ||
+            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+
+    private fun ensureMarkdownDirectoryExists(webdav: WebDavClient, serverUrl: String) {
+        if (connectionManager.markdownDirEnsured) return
+
+        try {
+            val mdUrl = urlBuilder.getMarkdownUrl(serverUrl)
+
+            // 🔧 v2.0.0 (Issue #44): exists() may throw IOException on servers with auth quirks.
+            // Fallback: try list() — if it succeeds, the directory exists.
+            val dirExists = try {
+                webdav.exists(mdUrl)
+            } catch (e: IOException) {
+                if (isAuthException(e)) throw e
+                Logger.w(TAG, "⚠️ notes-md/ exists() check failed: ${e.message}, trying list()")
+                try {
+                    webdav.list(mdUrl)
+                    true
+                } catch (listEx: IOException) {
+                    if (isAuthException(listEx)) throw listEx
+                    Logger.w(TAG, "⚠️ notes-md/ list() fallback also failed: ${listEx.message}")
+                    false
+                }
+            }
+
+            if (!dirExists) {
+                webdav.createDirectory(mdUrl)
+                Logger.d(TAG, "📁 Created notes-md/ directory (for future use)")
+            }
+
+            connectionManager.markdownDirEnsured = true
+        } catch (e: Exception) {
+            Logger.e(TAG, "Failed to create notes-md/: ${e.message}")
+            // Nicht kritisch - User kann später manuell erstellen
+        }
+    }
+
+    /**
+     * ⚡ v1.3.1: Stellt sicher dass notes/ Ordner existiert (mit Cache)
+     *
+     * Spart ~500ms pro Sync durch Caching
+     * 🔧 v2.0.0 (Issue #44): Fallback auf list() wenn exists() fehlschlägt
+     *
+     * @return true, wenn der Ordner eben erst angelegt wurde (MKCOL 2xx), siehe [resetAfterFolderRecreated].
+     */
+    @Suppress("ThrowsCount") // Auth re-throws in exists/list fallback + outer re-throw
+    private fun ensureNotesDirectoryExists(webdav: WebDavClient, notesUrl: String): Boolean {
+        if (connectionManager.notesDirEnsured) {
+            Logger.d(TAG, "⚡ $activeSyncFolderName/ directory already verified (cached)")
+            return false
+        }
+
+        try {
+            Logger.d(TAG, "🔍 Checking if $activeSyncFolderName/ directory exists...")
+            // 🔧 v2.0.0 (Issue #44): exists() may throw if server returns unexpected HTTP code.
+            // Fallback: try list() — PROPFIND works universally (Jianguoyun, Nextcloud, Apache).
+            val dirExists = try {
+                webdav.exists(notesUrl)
+            } catch (e: IOException) {
+                if (isAuthException(e)) throw e
+                Logger.w(TAG, "⚠️ exists() check failed: ${e.message}, trying list()")
+                try {
+                    webdav.list(notesUrl)
+                    true
+                } catch (listEx: IOException) {
+                    if (isAuthException(listEx)) throw listEx
+                    Logger.w(TAG, "⚠️ list() fallback also failed: ${listEx.message}")
+                    false
+                }
+            }
+            var created = false
+            if (!dirExists) {
+                Logger.d(TAG, "📁 Creating $activeSyncFolderName/ directory...")
+                created = webdav.createDirectory(notesUrl)
+            }
+            Logger.d(TAG, "    ✅ $activeSyncFolderName/ directory ready")
+            connectionManager.notesDirEnsured = true
+            return created
+        } catch (e: Exception) {
+            Logger.e(TAG, "💥 CRASH checking/creating $activeSyncFolderName/ directory!", e)
+            throw e
+        }
+    }
+
+    /**
+     * Der Sync-Ordner fehlte auf dem Server (gelöscht, Server neu aufgesetzt): was dort lag, ist weg.
+     * Wie bei einem Serverwechsel alles wieder hochladen. Sonst hielte detectDeletions die bisher
+     * synchronisierten Notizen für serverseitig gelöscht und legte sie in den Papierkorb. Die Flags
+     * der Nachbarordner sind dann genauso veraltet.
+     */
+    private suspend fun resetAfterFolderRecreated() {
+        clearServerCaches(prefs, storage)
+        connectionManager.markdownDirEnsured = false
+        connectionManager.assetsDirEnsured = false
+        val count = storage.resetAllSyncStatusToPending()
+        Logger.w(TAG, "🔄 $activeSyncFolderName/ was missing on the server, $count notes queued for upload again")
+    }
+
+    /**
+     * Prüft ob lokale Änderungen seit letztem Sync vorhanden sind (v1.1.2)
+     * Performance-Optimierung: Vermeidet unnötige Sync-Operationen
+     *
+     * @return true wenn unsynced changes vorhanden, false sonst
+     */
+    // Abbau: TECH_DEBT_ROADMAP.md Slice 4
+    @Suppress("CyclomaticComplexMethod")
+    suspend fun hasUnsyncedChanges(): Boolean = withContext(ioDispatcher) {
+        return@withContext try {
+            // 🆕 v2.17.0: Fehlende Zugangsdaten bei konfiguriertem Server sind ein Fehler, kein
+            // „nichts zu synchronisieren". Bisher endete der Sync hier lautlos mit „Bereits
+            // synchronisiert" — nach einem Gerätewechsel (Credentials kommen by design nicht mit)
+            // war der einzige Hinweis eine Notification nach 24 Stunden, mit falscher Diagnose.
+            // true → syncNotesInternal() läuft an und liefert die echte Fehlermeldung, die von dort
+            // als Banner und Notification hochkommt.
+            if (getServerUrl() != null && !CredentialStore.hasCredentials(context)) {
+                Logger.w(TAG, "⚠️ Server configured but credentials missing - surfacing as sync error")
+                return@withContext true
+            }
+
+            // 🆕 v2.20.0 (E2EE-Slice 1): Solange gesperrt, muss jeder Lauf neu prüfen, sonst hebt
+            // sich die Sperre bei „Server immer prüfen = aus" ohne lokale Änderung nie auf.
+            if (isE2eeBlocked()) {
+                Logger.d(TAG, "🔒 Sync paused by encryption marker - re-checking: true")
+                return@withContext true
+            }
+
+            // 🆕 v1.1.0-heynote: 单向模式（仅上传/仅下载）不做跳过短路，确保手动触发立即生效
+            if (SyncPolicyConfig.fromPrefs(prefs).mode != SyncMode.TWO_WAY) {
+                return@withContext getServerUrl() != null
+            }
+
+            val lastSyncTime = getLastSyncTimestamp()
+
+            // Check 1: Never synced
+            if (lastSyncTime == 0L) {
+                Logger.d(TAG, "📝 Never synced - has changes: true")
+                return@withContext true
+            }
+
+            // 🆕 v2.7.0 (Folders): ungesyncte Ordner-Metadaten (Farbe/Anlage/Rename/Löschung)
+            if (prefs.getBoolean(Constants.KEY_FOLDERS_DIRTY, false)) {
+                Logger.d(TAG, "📁 Folder metadata dirty - has changes: true")
+                return@withContext true
+            }
+
+            // 🆕 v2.8.0 (Local-Only Folders): ausstehende „Vom Server entfernen"-Tombstones
+            if (folderStore.getServerRemovalQueue().isNotEmpty()) {
+                Logger.d(TAG, "📁 Folder server-removal queue pending - has changes: true")
+                return@withContext true
+            }
+
+            // 🆕 v2.9.x (Trash): ausstehende Server-Löschungen aus „Papierkorb leeren"
+            if (PendingServerDeletions(context).getForCurrentTarget().isNotEmpty()) {
+                Logger.d(TAG, "🗑️ Pending server deletions - has changes: true")
+                return@withContext true
+            }
+
+            // 🆕 v2.19.0: offene Export-Probleme — sonst täte ein manueller Sync bei ausgeschaltetem
+            // „Server immer prüfen" nichts, und der Retry bliebe wirkungslos. Kostet nur, solange
+            // ein Fehler offen ist.
+            if (ExportProblems.load(prefs) != null) {
+                Logger.d(TAG, "⚠️ Export problems pending - has changes: true")
+                return@withContext true
+            }
+
+            // Check 2: Local changes (Timestamp ODER SyncStatus)
+            // 🛡️ v1.8.2 (IMPL_19a): Klassen-Feld nutzen statt neue Instanz
+            val allNotes = storage.loadAllNotes()
+            // 🆕 v2.8.0: local-only-Ordner-Notizen ausschließen — PENDING-Notizen dort werden
+            // nie hochgeladen und würden sonst eine Endlosschleife im Sync-Scheduler auslösen.
+            val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
+            // 🛡️ v1.8.2 (IMPL_22): Auch PENDING-Status prüfen —
+            // nach Server-Wechsel wird syncStatus auf PENDING gesetzt, aber updatedAt bleibt gleich
+            val hasLocalChanges = allNotes.any { note ->
+                note.folderName?.lowercase() !in localOnlyFolders &&
+                    (
+                        note.updatedAt > lastSyncTime ||
+                            note.syncStatus == dev.dettmer.simplenotes.models.SyncStatus.PENDING
+                        )
+            }
+
+            if (hasLocalChanges) {
+                val unsyncedByTime = allNotes.count { it.updatedAt > lastSyncTime }
+                val unsyncedByStatus = allNotes.count {
+                    it.syncStatus ==
+                        dev.dettmer.simplenotes.models.SyncStatus.PENDING
+                }
+                Logger.d(TAG, "📝 Local changes: $unsyncedByTime by timestamp, $unsyncedByStatus PENDING")
+                return@withContext true
+            }
+
+            // Check 3: Server changes (respects user preference)
+            val alwaysCheckServer = prefs.getBoolean(Constants.KEY_ALWAYS_CHECK_SERVER, true)
+
+            if (!alwaysCheckServer) {
+                Logger.d(TAG, "⏭️ Server check disabled by user - has changes: false")
+                return@withContext false
+            }
+
+            // 🆕 v2.14.0: Kein Pre-Check-Request mehr. Der frühere checkServerForChanges()
+            // konnte nie false liefern (JSON galt immer als potenziell geändert) — seine
+            // 2–3 Requests waren reine Kosten. Die eigentliche Ersparnis liefern die
+            // Datei-E-Tags während des Downloads.
+            if (getServerUrl() == null) {
+                // Kein Server konfiguriert: Konfigurationsfall, kein Fehler.
+                Logger.d(TAG, "⏭️ Cannot check server - no server URL configured")
+                return@withContext false
+            }
+
+            Logger.d(TAG, "📊 Final check: local=false, server assumed changed (file E-Tags decide)")
+            true
+        } catch (e: Exception) {
+            // 🔧 v1.7.2 KRITISCH: Bei Server-Fehler (Timeout, etc.) return TRUE!
+            // Grund: Besser fälschlich synchen als "Already synced" zeigen obwohl Server nicht erreichbar
+            Logger.e(TAG, "❌ Failed to check server for changes: ${e.message}")
+            Logger.d(TAG, "⚠️ Returning TRUE (will attempt sync) - server check failed")
+            true // Sicherheitshalber TRUE → Sync wird versucht und gibt dann echte Fehlermeldung
+        }
+    }
+
+    /**
+     * Prüft ob WebDAV-Server erreichbar ist (ohne Sync zu starten)
+     * Verwendet einen HTTP-HEAD-Request als Erreichbarkeitsprüfung.
+     *
+     * @param userAction 🆕 v2.21.0: true bei Nutzeraktionen, dann zählt ein TLS-Fehler als erreichbar
+     *   und der folgende Request zeigt die echte Zertifikatsmeldung ([Reachability.TlsError]).
+     * @return true wenn Server erreichbar ist, false sonst
+     */
+    suspend fun isServerReachable(userAction: Boolean = false): Boolean = when (reachability()) {
+        Reachability.Reachable -> true
+        is Reachability.TlsError -> userAction
+        Reachability.Unreachable -> false
+    }
+
+    /** 🆕 v2.21.0: Für Hintergrund-Syncs, die einen Zertifikatsfehler anders melden als „nicht erreichbar". */
+    suspend fun reachability(): Reachability = gateChecker.checkReachability()
+
+    /** 🆕 v2.20.0 (E2EE-Slice 1): Letzter Sync fand den Ordner verschlüsselt. Kein Request. */
+    fun isE2eeBlocked(): Boolean = E2eeGate.isBlocked(prefs, urlBuilder)
+
+    /**
+     * 🆕 v2.20.0 (E2EE-Slice 1): Für Direktpfade außerhalb des Syncs (Löschen, Ordner räumen,
+     * Markdown). Ein GET pro Nutzeraktion, fail-closed, schreibt keinen Zustand. Ohne
+     * Zugangsdaten oder URL erreicht der Aufrufer den Server ohnehin nicht.
+     */
+    suspend fun isServerLocked(): Boolean = withContext(ioDispatcher) {
+        val webdav = getOrCreateWebDavClient() ?: return@withContext false
+        val serverUrl = getServerUrl() ?: return@withContext false
+        E2eeGate.isLocked(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))
+    }
+
+    fun isOnWiFi(): Boolean = gateChecker.isOnWiFi()
+
+    fun canSync(): SyncGateResult = gateChecker.canSync()
+
+    suspend fun testConnection(): SyncResult = withContext(ioDispatcher) {
+        return@withContext try {
+            val webdav = getOrCreateWebDavClient() ?: return@withContext SyncResult(
+                isSuccess = false,
+                errorMessage = "Server-Zugangsdaten nicht konfiguriert"
+            )
+
+            val serverUrl = getServerUrl() ?: return@withContext SyncResult(
+                isSuccess = false,
+                errorMessage = "Server-URL nicht konfiguriert"
+            )
+
+            // Only test if directory exists or can be created
+            // 🔧 v2.0.0 (Issue #44): exists() may throw on Jianguoyun — let it propagate;
+            // the outer catch maps it to an error message properly.
+            val exists = webdav.exists(serverUrl)
+            if (!exists) {
+                webdav.createDirectory(serverUrl)
+            }
+
+            // 🔧 v2.3.0 (Issue #55): Verify WebDAV capability with PROPFIND.
+            // HEAD/exists() can return 200 on any HTTP server, but PROPFIND verifies
+            // the URL is an actual WebDAV collection. Without this check, testConnection()
+            // reports "Reachable" for non-WebDAV URLs, and the subsequent MKCOL fails with 404.
+            try {
+                webdav.list(serverUrl)
+            } catch (e: Exception) {
+                Logger.w(TAG, "⚠️ PROPFIND failed on base URL: ${e.message}")
+                return@withContext SyncResult(
+                    isSuccess = false,
+                    errorMessage = context.getString(R.string.sync_error_not_webdav)
+                )
+            }
+
+            // 🔧 v1.9.0 Fix: activeSyncFolderName VOR getNotesUrl() laden
+            activeSyncFolderName = prefs.getString(
+                Constants.KEY_SYNC_FOLDER_NAME,
+                Constants.DEFAULT_SYNC_FOLDER_NAME
+            ) ?: Constants.DEFAULT_SYNC_FOLDER_NAME
+
+            // 🆕 v2.20.0 (E2EE-Slice 1): verbunden, aber der Ordner ist verschlüsselt → kein
+            // „bereit für den ersten Sync". Schreibt keinen Zustand; Prüffehler → normaler Text.
+            val e2eeActive = try {
+                E2eeGate.isActive(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))
+            } catch (e: IOException) {
+                Logger.d(TAG, "e2ee probe failed during testConnection: ${e.message}")
+                false
+            }
+            if (e2eeActive) {
+                return@withContext SyncResult(
+                    isSuccess = true,
+                    infoMessage = context.getString(R.string.test_connection_e2ee_blocked, activeSyncFolderName)
+                )
+            }
+
+            // 🆕 Issue #21: Sync-Ordner prüfen und Status mit Ordnernamen kommunizieren
+            val notesUrl = urlBuilder.getNotesUrl(serverUrl)
+            val notesExist = try {
+                webdav.exists(notesUrl)
+            } catch (e: Exception) {
+                Logger.d(TAG, "exists() check failed during testConnection: ${e.message}")
+                false
+            }
+            val folderName = activeSyncFolderName
+            val infoMessage = if (notesExist) {
+                val mdExists = try {
+                    webdav.exists(urlBuilder.getMarkdownUrl(serverUrl))
+                } catch (e: Exception) {
+                    Logger.d(TAG, "md exists() check failed during testConnection: ${e.message}")
+                    false
+                }
+                if (mdExists) {
+                    context.getString(R.string.test_connection_success_md_exists, folderName)
+                } else {
+                    context.getString(R.string.test_connection_success_with_notes, folderName)
+                }
+            } else {
+                context.getString(R.string.test_connection_success_first_sync, folderName)
+            }
+
+            SyncResult(
+                isSuccess = true,
+                syncedCount = 0,
+                errorMessage = null,
+                infoMessage = infoMessage
+            )
+        } catch (e: Exception) {
+            SyncResult(
+                isSuccess = false,
+                errorMessage = mapSyncExceptionToMessage(e),
+                untrustedCertificate = untrustedCertificateOf(e)
+            )
+        }
+    }
+
+    /**
+     * 🆕 v2.21.0: Zertifikat abgelehnt → Leaf auslesen, der Nutzer kann ihm vertrauen. Nur bei
+     * UNTRUSTED: Ein CA-gültiges Zertifikat mit falschem Hostnamen zu pinnen hebelte die
+     * Hostname-Prüfung aus. Self-signed ohne SAN scheitert zuerst am Trust und bleibt abgedeckt.
+     */
+    private fun untrustedCertificateOf(e: Exception): CertificateInfo? {
+        if (SyncExceptionMapper.sslKind(e) != SslKind.UNTRUSTED) return null
+        return getServerUrl()?.let { TrustedCertificate.fetchLeaf(it, prefs) }
+    }
+
+    suspend fun syncNotes(trigger: ActivityLog.Trigger?): SyncResult =
+        syncNotesInternal().also { logSyncOutcome(it, trigger) }
+
+    // Ein Ort für alle vier Aufrufer (Worker, pullToRefresh, onResume, Einstellungen):
+    // vorher schrieb nur der Worker, ein manueller Sync blieb unsichtbar.
+    private fun logSyncOutcome(result: SyncResult, trigger: ActivityLog.Trigger?) {
+        when {
+            // Die Sperre protokolliert E2eeGate.record beim Übergang, nicht jeder Lauf.
+            result.e2eeBlocked -> Unit
+            !result.isSuccess -> ActivityLog.log(
+                ActivityLog.Op.SYNC_FAIL,
+                ActivityLog.Src.LOCAL,
+                err = result.errorMessage ?: "unknown",
+                trigger = trigger
+            )
+            // Guard bleibt: Leerlauf-Syncs verdrängen sonst die Zeilen, wegen derer es das Log gibt.
+            result.syncedCount > 0 -> ActivityLog.log(
+                ActivityLog.Op.SYNC_OK,
+                ActivityLog.Src.LOCAL,
+                why = "synced=${result.syncedCount}",
+                trigger = trigger
+            )
+        }
+    }
+
+    /**
+     * 🆕 v2.19.0: Protokolliert Export-Probleme nur beim Übergang, nicht bei jedem Sync, der sie
+     * stehen lässt. Sonst verdrängt ein offener Fehler das restliche Protokoll.
+     */
+    private suspend fun logExportFailTransitions(before: ExportProblems?, after: ExportProblems) {
+        val known = before?.markdownFailedIds.orEmpty()
+        (after.markdownFailedIds - known).forEach { id ->
+            val note = storage.loadNote(id)
+            ActivityLog.log(
+                ActivityLog.Op.EXPORT_FAIL,
+                ActivityLog.Src.LOCAL,
+                id = id,
+                title = note?.title,
+                folder = note?.folderName,
+                why = "markdown",
+                err = after.markdownReason
+            )
+        }
+        if (after.assetsFailed > 0 && (before?.assetsFailed ?: 0) == 0) {
+            ActivityLog.log(ActivityLog.Op.EXPORT_FAIL, ActivityLog.Src.LOCAL, why = "assets", err = after.assetsReason)
+        }
+        if (after.markdownImportFailed && before?.markdownImportFailed != true) {
+            ActivityLog.log(
+                ActivityLog.Op.EXPORT_FAIL,
+                ActivityLog.Src.LOCAL,
+                why = "markdown_import",
+                err = after.markdownReason
+            )
+        }
+    }
+
+    // Abbau: TECH_DEBT_ROADMAP.md Slice 4
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    private suspend fun syncNotesInternal(): SyncResult = withContext(ioDispatcher) {
+        // 🔒 v1.3.1: Verhindere parallele Syncs
+        if (!syncMutex.tryLock()) {
+            Logger.d(TAG, "⏭️ Sync already in progress - skipping")
+            return@withContext SyncResult(
+                isSuccess = true,
+                syncedCount = 0,
+                errorMessage = null
+            )
+        }
+
+        try {
+            Logger.d(TAG, "═══════════════════════════════════════")
+            Logger.d(TAG, "🔄 syncNotes() ENTRY")
+            Logger.d(TAG, "Context: ${context.javaClass.simpleName}")
+            Logger.d(TAG, "Thread: ${Thread.currentThread().name}")
+
+            return@withContext try {
+                // 🆕 v1.8.0: Banner bleibt in PREPARING bis echte Arbeit (Upload/Download) anfällt
+
+                Logger.d(TAG, "📍 Step 1: Getting WebDavClient client")
+
+                val webdav = try {
+                    getOrCreateWebDavClient()
+                } catch (e: Exception) {
+                    Logger.e(TAG, "💥 CRASH in getOrCreateWebDavClient()!", e)
+                    e.printStackTrace()
+                    throw e
+                }
+
+                if (webdav == null) {
+                    Logger.e(TAG, "❌ WebDavClient is null - credentials missing")
+                    return@withContext SyncResult(
+                        isSuccess = false,
+                        errorMessage = context.getString(R.string.error_credentials_not_configured)
+                    )
+                }
+                Logger.d(TAG, "    ✅ WebDavClient client created")
+
+                Logger.d(TAG, "📍 Step 2: Getting server URL")
+                val serverUrl = getServerUrl()
+                if (serverUrl == null) {
+                    Logger.e(TAG, "❌ Server URL is null")
+                    return@withContext SyncResult(
+                        isSuccess = false,
+                        errorMessage = context.getString(R.string.error_server_url_not_configured)
+                    )
+                }
+
+                Logger.d(TAG, "📡 Server URL: $serverUrl")
+                // 🆕 v1.9.0: Load configured sync folder name at sync start
+                activeSyncFolderName =
+                    prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, Constants.DEFAULT_SYNC_FOLDER_NAME)
+                        ?: Constants.DEFAULT_SYNC_FOLDER_NAME
+                Logger.d(TAG, "📁 Sync folder: $activeSyncFolderName")
+                Logger.d(TAG, "🔐 Credentials configured: ${CredentialStore.getUsername(context) != null}")
+
+                // 🆕 v2.20.0 (E2EE-Slice 1): allererster Server-Zugriff, vor jedem MKCOL/PROPFIND/PUT.
+                // Bewusst ohne Cache: ein einziger Lauf reicht, um in einen toten Ordner zu schreiben.
+                // Prüffehler werfen → normaler Fehlerpfad unten, nichts geschrieben.
+                val markerUrl = urlBuilder.getE2eeMarkerUrl(serverUrl)
+                val e2eeActive = E2eeGate.isActive(webdav, markerUrl)
+                E2eeGate.record(context, prefs, markerUrl, e2eeActive)
+                if (e2eeActive) {
+                    return@withContext SyncResult(
+                        isSuccess = false,
+                        e2eeBlocked = true,
+                        errorMessage = context.getString(R.string.sync_e2ee_blocked_short)
+                    )
+                }
+
+                var syncedCount = 0
+                var conflictCount = 0
+                var purgedFromServerCount = 0
+                // 🆕 v2.19.0: Export-Probleme — die Notizen selbst sind trotzdem synchron.
+                val mdFailedIds = mutableSetOf<String>()
+                var mdLastError: Exception? = null
+                var markdownImportFailed = false
+                var assetFailedCount = 0
+                var assetLastError: Exception? = null
+                var uploadFailedCount = 0
+
+                val syncPolicy = SyncPolicyConfig.fromPrefs(prefs)
+                Logger.d(
+                    TAG,
+                    "⚙️ Sync policy: mode=${syncPolicy.mode}, " +
+                        "uploadOverwrite=${syncPolicy.uploadOverwriteServer}, " +
+                        "downloadOverwrite=${syncPolicy.downloadOverwriteLocal}"
+                )
+
+                val notesUrl = urlBuilder.getNotesUrl(serverUrl)
+                val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+
+                // ── 单向模式 A：仅上传（绝不拉取或删除本地笔记）──
+                if (syncPolicy.mode == SyncMode.UPLOAD_ONLY) {
+                    Logger.d(TAG, "📍 [UPLOAD_ONLY] Checking server directory")
+                    ensureNotesDirectoryExists(webdav, notesUrl)
+                    if (markdownFeaturesEnabled()) {
+                        markdownSyncManager.beginSyncCycle()
+                        ensureMarkdownDirectoryExists(webdav, serverUrl)
+                    }
+                    val referencedAssets = AssetReferences.extractAllReferenced(storage.loadAllNotes())
+                    val serverAssets = assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
+                    uploadReferencedAssets(webdav, serverUrl, referencedAssets, serverAssets).let {
+                        assetFailedCount += it.failed
+                        assetLastError = it.lastError ?: assetLastError
+                    }
+                    val uploadPolicy = if (syncPolicy.uploadOverwriteServer) {
+                        UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER
+                    } else {
+                        UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                    }
+                    val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
+                        SyncStateManager.updateProgress(
+                            phase = if (mdExport) SyncPhase.UPLOADING_EXPORTING_MARKDOWN else SyncPhase.UPLOADING,
+                            current = current,
+                            total = total,
+                            currentFileName = noteTitle
+                        )
+                    }
+                    val uploadResult = uploadLocalNotes(webdav, serverUrl, onUploadProgress, uploadPolicy)
+                    uploadFailedCount = uploadResult.failedCount
+                    syncedCount += uploadResult.uploadedCount
+                    mdFailedIds += uploadResult.markdownFailed.keys
+                    mdLastError = uploadResult.markdownFailed.values.lastOrNull() ?: mdLastError
+
+                    // V2.0-HeyNote: UPLOAD_ONLY 模式下仅执行推送，严禁推进全局拉取游标 last_sync_timestamp，
+                    // 防止切回双向同步时误以为远端旧于 now 的更新均已拉取。
+                    Logger.d(TAG, "⏭️ [UPLOAD_ONLY] Keeping pull cursor last_sync_timestamp untouched")
+
+                    val exportProblems = ExportProblems(
+                        markdownFailedIds = mdFailedIds,
+                        markdownImportFailed = false,
+                        assetsFailed = assetFailedCount,
+                        markdownReason = mdLastError?.let(::mapSyncExceptionToMessage),
+                        assetsReason = assetLastError?.let(::mapSyncExceptionToMessage)
+                    )
+                    ExportProblems.save(prefs, exportProblems)
+
+                    val oneWayResult = SyncResult(
+                        isSuccess = true,
+                        syncedCount = syncedCount,
+                        markdownFailedCount = mdFailedIds.size,
+                        assetFailedCount = assetFailedCount,
+                        uploadFailedCount = uploadFailedCount
+                    )
+                    SyncStateManager.updateProgress(
+                        phase = if (oneWayResult.isWarning) SyncPhase.WARNING else SyncPhase.COMPLETED,
+                        current = syncedCount,
+                        total = syncedCount
+                    )
+                    return@withContext oneWayResult
+                }
+
+                // ── 单向模式 B：仅下载（绝不上传或删除远端文件）──
+                if (syncPolicy.mode == SyncMode.DOWNLOAD_ONLY) {
+                    Logger.d(TAG, "📍 [DOWNLOAD_ONLY] Downloading remote notes (read-only server)")
+                    val downloadPolicy = if (syncPolicy.downloadOverwriteLocal) {
+                        DownloadPolicy.DOWNLOAD_ONLY_OVERWRITE_LOCAL
+                    } else {
+                        DownloadPolicy.DOWNLOAD_ONLY_NEW_ONLY
+                    }
+                    val downloadResult = downloadRemoteNotes(
+                        webdav = webdav,
+                        serverUrl = serverUrl,
+                        includeRootFallback = false,
+                        forceOverwrite = syncPolicy.downloadOverwriteLocal,
+                        deletionTracker = DeletionTracker(),
+                        onProgress = { current, total, noteTitle ->
+                            SyncStateManager.updateProgress(
+                                phase = SyncPhase.DOWNLOADING,
+                                current = current,
+                                total = total,
+                                currentFileName = noteTitle
+                            )
+                        },
+                        policy = downloadPolicy
+                    )
+                    if (downloadResult.downloadFailed) {
+                        throw IOException("Download failed: ${downloadResult.downloadError ?: "Unknown error"}")
+                    }
+                    syncedCount += downloadResult.downloadedCount
+
+                    var mdImportedCount = 0
+                    var mdServerIds = emptySet<String>()
+                    val shouldImportMd = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false) ||
+                        markdownFeaturesEnabled() ||
+                        downloadResult.serverNoteIds.isEmpty()
+                    if (shouldImportMd) {
+                        try {
+                            val mdOutcome = markdownSyncManager.importAllWithPolicy(
+                                webdav = webdav,
+                                serverUrl = serverUrl,
+                                excludeNoteIds = downloadResult.adoptedNoteIds,
+                                readOnlyServer = true,
+                                newOnly = !syncPolicy.downloadOverwriteLocal,
+                                forceOverwriteLocal = syncPolicy.downloadOverwriteLocal
+                            )
+                            mdImportedCount = mdOutcome.importedCount
+                            mdServerIds = mdOutcome.serverNoteIds
+                        } catch (e: Exception) {
+                            Logger.e(TAG, "⚠️ [DOWNLOAD_ONLY] Markdown import failed (non-fatal)", e)
+                            markdownImportFailed = true
+                            mdLastError = e
+                        }
+                    }
+
+                    // 若开启“覆盖本地同名文件（并清理本地多余笔记）”，清理服务器上已不存在的多余本地笔记
+                    var prunedLocalCount = 0
+                    val authoritativeIds = downloadResult.serverNoteIds + mdServerIds
+                    if (syncPolicy.downloadOverwriteLocal &&
+                        downloadResult.listingComplete &&
+                        authoritativeIds.isNotEmpty()
+                    ) {
+                        val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
+                        val localNotes = storage.loadAllNotes(forceReload = true)
+                        for (local in localNotes) {
+                            if (local.folderName?.lowercase() in localOnlyFolders) continue
+                            if (local.id !in authoritativeIds) {
+                                storage.deleteNote(local.id)
+                                eTagCache.clearForNote(local.id)
+                                eTagCache.clearMdPath(local.id)
+                                prefs.edit {
+                                    remove("content_hash_${local.id}")
+                                    remove("content_hash_md_${local.id}")
+                                }
+                                prunedLocalCount++
+                                Logger.d(TAG, "   🧹 [DOWNLOAD_ONLY] Pruned extra local note: ${local.id} (${local.title})")
+                            }
+                        }
+                    }
+
+                    // 刷新已拉取笔记的本地内容哈希游标，确保切回双向同步时不误判为本地待上传
+                    val freshAfterPull = storage.loadAllNotes(forceReload = true)
+                    val hashUpdates = mutableMapOf<String, String?>()
+                    for (n in freshAfterPull) {
+                        if (n.syncStatus == SyncStatus.SYNCED) {
+                            hashUpdates["content_hash_${n.id}"] = noteUploader.computeContentHash(n)
+                        }
+                    }
+                    if (hashUpdates.isNotEmpty()) {
+                        eTagCache.batchUpdate(hashUpdates)
+                    }
+
+                    // 仅下载本地缺失附件，严禁远端 GC 删除服务器附件
+                    downloadAndGcAssets(webdav, serverUrl, serverAssets = null, allowRemoteSweep = false).let {
+                        assetFailedCount += it.failed
+                        assetLastError = it.lastError ?: assetLastError
+                    }
+
+                    // V2.0-HeyNote: 仅在勾选“覆盖本地同名文件”全量镜像拉取时才推进全局拉取游标；
+                    // 未勾选覆盖（仅拉取新增文件）时绝不推进游标，防止已有文件的远端更新在切回双向同步后被跳过。
+                    if (syncPolicy.downloadOverwriteLocal) {
+                        saveLastSyncTimestamp()
+                    } else {
+                        Logger.d(TAG, "⏭️ [DOWNLOAD_ONLY_NEW_ONLY] Keeping pull cursor last_sync_timestamp untouched")
+                    }
+
+                    val effectiveCount = syncedCount + mdImportedCount
+                    val oneWayResult = SyncResult(
+                        isSuccess = true,
+                        syncedCount = effectiveCount,
+                        downloadedCount = effectiveCount,
+                        deletedOnServerCount = prunedLocalCount,
+                        markdownImportFailed = markdownImportFailed,
+                        assetFailedCount = assetFailedCount
+                    )
+                    SyncStateManager.updateProgress(
+                        phase = if (oneWayResult.isWarning) SyncPhase.WARNING else SyncPhase.COMPLETED,
+                        current = effectiveCount,
+                        total = effectiveCount
+                    )
+                    return@withContext oneWayResult
+                }
+
+                Logger.d(TAG, "📍 Step 3: Checking server directory")
+                // ⚡ v1.3.1: Verwende gecachte Directory-Checks
+                if (ensureNotesDirectoryExists(webdav, notesUrl)) resetAfterFolderRecreated()
+
+                // Ensure notes-md/ directory exists (for Markdown export).
+                // 🆕 v2.14.0: nur wenn ein MD-Feature aktiv ist — alle nachgelagerten MD-Pfade
+                // legen das Verzeichnis bei Bedarf selbst an.
+                if (markdownFeaturesEnabled()) {
+                    markdownSyncManager.beginSyncCycle()
+                    ensureMarkdownDirectoryExists(webdav, serverUrl)
+                }
+
+                // 🆕 Bild-Attachments: -assets/ sicherstellen + einziges PROPFIND für alle drei Diffs
+                val referencedAssets = AssetReferences.extractAllReferenced(storage.loadAllNotes())
+                var serverAssets =
+                    assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
+
+                uploadReferencedAssets(webdav, serverUrl, referencedAssets, serverAssets).let {
+                    assetFailedCount += it.failed
+                    assetLastError = it.lastError ?: assetLastError
+                }
+
+                Logger.d(TAG, "📍 Step 4: Uploading local notes")
+                // Upload local notes
+                // 🆕 v1.11.0: UploadBatchResult enthält zusätzlich MD-Export-IDs für Import-Exclusion
+                var markdownExportedNoteIds: Set<String> = emptySet()
+                // 🆕 IDs whose JSON was adopted at a tied timestamp (server edit wins) — these
+                // must be excluded from MD import so a divergent MD mirror cannot override JSON.
+                var adoptedFromDownloadIds: Set<String> = emptySet()
+                try {
+                    Logger.d(TAG, "⬆️ Uploading local notes...")
+                    val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
+                        SyncStateManager.updateProgress(
+                            phase = if (mdExport) SyncPhase.UPLOADING_EXPORTING_MARKDOWN else SyncPhase.UPLOADING,
+                            current = current,
+                            total = total,
+                            currentFileName = noteTitle
+                        )
+                    }
+                    var uploadResult = uploadLocalNotes(webdav, serverUrl, onUploadProgress)
+                    // Ordner fehlt auf dem Server, obwohl das Flag ihn als vorhanden führte: der PUT hat mit
+                    // 404/409 das Flag gelöscht. Im selben Lauf anlegen und alles einmal nachschieben, sonst
+                    // meldete dieser Sync Erfolg und erst der nächste lud hoch. Fehlte nur ein Unterordner,
+                    // legt ensure nichts an und es bleibt bei einem Versuch.
+                    if (uploadResult.failedCount > 0 &&
+                        !connectionManager.notesDirEnsured &&
+                        ensureNotesDirectoryExists(webdav, notesUrl)
+                    ) {
+                        resetAfterFolderRecreated()
+                        serverAssets = assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referencedAssets)
+                        uploadReferencedAssets(webdav, serverUrl, referencedAssets, serverAssets).let {
+                            assetFailedCount = it.failed
+                            assetLastError = it.lastError
+                        }
+                        val retry = uploadLocalNotes(webdav, serverUrl, onUploadProgress)
+                        uploadResult = retry.copy(
+                            uploadedCount = uploadResult.uploadedCount + retry.uploadedCount,
+                            markdownExportedNoteIds = uploadResult.markdownExportedNoteIds + retry.markdownExportedNoteIds,
+                            conflictCount = uploadResult.conflictCount + retry.conflictCount,
+                            markdownFailed = uploadResult.markdownFailed + retry.markdownFailed
+                        )
+                    }
+                    uploadFailedCount = uploadResult.failedCount
+                    syncedCount += uploadResult.uploadedCount
+                    conflictCount += uploadResult.conflictCount // 🆕 v2.16.0 (If-Match → 412)
+                    mdFailedIds += uploadResult.markdownFailed.keys
+                    mdLastError = uploadResult.markdownFailed.values.lastOrNull() ?: mdLastError
+                    markdownExportedNoteIds = uploadResult.markdownExportedNoteIds
+                    Logger.d(
+                        TAG,
+                        "✅ Uploaded: ${uploadResult.uploadedCount} notes, " +
+                            "Conflicts: ${uploadResult.conflictCount}"
+                    )
+                } catch (e: Exception) {
+                    Logger.e(TAG, "💥 CRASH in uploadLocalNotes()!", e)
+                    e.printStackTrace()
+                    throw e
+                }
+
+                // 🆕 v2.19.0: Step 4.1 — gescheiterte MD-Kopien früherer Syncs nachziehen. Vor dem
+                // Import, damit der die frisch geschriebenen Dateien ausschließt.
+                val storedExportProblems = ExportProblems.load(prefs)
+                if (mdExport) {
+                    // ponytail: Hat der Upload eben eine getrashte Notiz aus dem Set gelöscht, löscht
+                    // der Retry sie ein zweites Mal — ein DELETE, 404 toleriert, nur im Fehlerfall.
+                    val retry = noteUploader.retryMarkdownMirrors(
+                        webdav,
+                        serverUrl,
+                        storedExportProblems?.markdownFailedIds.orEmpty() - markdownExportedNoteIds - mdFailedIds
+                    )
+                    mdFailedIds += retry.carriedOver + retry.failed.keys
+                    mdLastError = retry.failed.values.lastOrNull() ?: mdLastError
+                    markdownExportedNoteIds = markdownExportedNoteIds + retry.exportedIds
+                }
+
+                // Step 4.5: Process pending server deletions (queued from offline deletes)
+                Logger.d(TAG, "📍 Step 4.5: Processing pending server deletions")
+                val pendingOutcome = processPendingServerDeletions(webdav, serverUrl)
+                purgedFromServerCount = pendingOutcome.purgedCount
+
+                // Re-Seed ist Pflicht: deleteFromServer entfernt die ID lokal, das Seeding fügt
+                // sie aus dem Ledger wieder ein (nötig für detectDeletions.purgedRemotely).
+                seedDeletionTrackerFromSharedLedger(webdav, serverUrl, pendingOutcome.ledger)
+
+                // 🆕 v1.8.0: Phase 3 - Downloading (Phase wird nur bei echten Downloads gesetzt)
+                Logger.d(TAG, "📍 Step 5: Downloading remote notes")
+                // Download remote notes
+                var remoteDownloadedCount = 0
+                var deletedOnServerCount = 0 // 🆕 v1.8.0
+                var folderReconciledCount = 0 // 🆕 v2.7.2
+                var trashedFromServerCount = 0
+                var restoredCount = 0 // 🆕 Issue #128
+                var deletionDetectionSkipped = false // 🆕 Issue #128
+                // 🆕 v2.14.0: aus dem Root-Listing für den folders.json-Fast-Path.
+                var foldersJsonEtag: String? = null
+                var newFoldersDiscovered = false
+                try {
+                    Logger.d(TAG, "⬇️ Downloading remote notes...")
+                    val downloadResult = downloadRemoteNotes(
+                        webdav,
+                        serverUrl,
+                        // 🔧 v2.3.0 (Issue #62): Normal sync must NOT scan WebDAV root.
+                        // v1.2.0 compat-scan caused phantom "Untitled" notes when foreign
+                        // JSONs (info.json, google-services.json, …) sat in the root and
+                        // were parsed into Notes with a fresh random UUID each sync.
+                        // Legacy v1.2.0 users can still migrate via restoreFromServer().
+                        includeRootFallback = false,
+                        onProgress = { current, total, noteTitle ->
+                            // 🆕 v1.10.0-P2: Pass actual total from ParallelDownloader for determinate progress
+                            SyncStateManager.updateProgress(
+                                phase = SyncPhase.DOWNLOADING,
+                                current = current,
+                                total = total,
+                                currentFileName = noteTitle
+                            )
+                        }
+                    )
+                    syncedCount += downloadResult.downloadedCount
+                    remoteDownloadedCount = downloadResult.downloadedCount
+                    conflictCount += downloadResult.conflictCount
+                    deletedOnServerCount = downloadResult.deletedOnServerCount // 🆕 v1.8.0
+                    folderReconciledCount = downloadResult.folderReconciledCount // 🆕 v2.7.2
+                    trashedFromServerCount = downloadResult.trashedDownloadedCount
+                    restoredCount = downloadResult.healedCount // 🆕 Issue #128
+                    deletionDetectionSkipped = downloadResult.deletionDetectionSkipped // 🆕 Issue #128
+                    adoptedFromDownloadIds = downloadResult.adoptedNoteIds
+                    foldersJsonEtag = downloadResult.foldersJsonEtag
+                    newFoldersDiscovered = downloadResult.newFoldersDiscovered
+                    Logger.d(
+                        TAG,
+                        "✅ Downloaded: ${downloadResult.downloadedCount} notes, " +
+                            "Conflicts: ${downloadResult.conflictCount}, " +
+                            "Deleted on server: ${downloadResult.deletedOnServerCount}" // 🆕 v1.8.0
+                    )
+
+                    // 🛡️ v1.8.2 (IMPL_21): Download-Fehler nicht verschlucken
+                    if (downloadResult.downloadFailed) {
+                        Logger.e(TAG, "⚠️ Download hatte Fehler — Sync wird als fehlgeschlagen gemeldet")
+                        throw IOException(
+                            "Download failed: ${downloadResult.downloadError ?: "Unknown error"}"
+                        )
+                    }
+                } catch (e: Exception) {
+                    Logger.e(TAG, "💥 CRASH in downloadRemoteNotes()!", e)
+                    e.printStackTrace()
+                    throw e
+                }
+
+                downloadAndGcAssets(webdav, serverUrl, serverAssets).let {
+                    assetFailedCount += it.failed
+                    assetLastError = it.lastError ?: assetLastError
+                }
+
+                // 🆕 v2.7.0 (Folders): Step 5.6 — Ordner-Metadaten syncen (Namen + Farben + Tombstones).
+                // 🆕 v2.14.0: Skip nur, wenn der Download sauber lief UND keine reinen
+                // Discovery-Ordner dazukamen (die setzen kein dirty-Flag, müssten aber hoch).
+                val foldersChanged = syncFolderMetadataSafe(
+                    webdav,
+                    serverUrl,
+                    remoteEtag = foldersJsonEtag,
+                    // Ein fehlgeschlagener Download hat oben bereits geworfen — hier zählt nur noch,
+                    // ob Discovery-Ordner injiziert werden müssen.
+                    allowSkip = !newFoldersDiscovered
+                )
+
+                // 🆕 v2.19.0: Step 5.7: einmal pro Server-Config alte MD-Kopien räumen. Nach den
+                // Downloads (lokale Notizen + Ledger vollständig), vor dem Import (keine Zwillinge
+                // als Änderung übernehmen).
+                if (mdExport) markdownSyncManager.healStaleMirrors(webdav, serverUrl)
+
+                Logger.d(TAG, "📍 Step 6: Auto-import Markdown (if enabled)")
+
+                // Auto-import Markdown files from server
+                var markdownImportedCount = 0
+                try {
+                    val markdownAutoImportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                    if (markdownAutoImportEnabled) {
+                        // 🆕 v1.10.0-P2: Cancel checkpoint before potentially long Markdown import
+                        currentCoroutineContext().ensureActive()
+
+                        // 🔧 v1.11.0: Phase IMPORTING_MARKDOWN wird jetzt erst innerhalb von
+                        // importMarkdownFiles() gesetzt, und nur wenn tatsächlich Dateien
+                        // verarbeitet werden müssen (nicht beim Fast-Path).
+
+                        Logger.d(TAG, "📥 Auto-importing Markdown files...")
+                        // 🆕 v1.11.0: Pass exported note IDs to prevent re-import of just-exported files.
+                        // 🆕 Also exclude IDs whose JSON was just taken from the server (new, remote
+                        // newer, tied-timestamp edit) so a stale MD mirror cannot override it this cycle.
+                        markdownImportedCount = importMarkdownFiles(
+                            webdav,
+                            serverUrl,
+                            markdownExportedNoteIds + adoptedFromDownloadIds
+                        )
+                        Logger.d(TAG, "✅ Auto-imported: $markdownImportedCount Markdown files")
+
+                        // 🔧 v1.7.2 (IMPL_014): Re-upload notes that were updated from Markdown
+                        if (markdownImportedCount > 0) {
+                            Logger.d(TAG, "📤 Re-uploading notes updated from Markdown (JSON sync)...")
+                            val reUploadResult = uploadLocalNotes(webdav, serverUrl)
+                            mdFailedIds -= reUploadResult.markdownExportedNoteIds
+                            mdFailedIds += reUploadResult.markdownFailed.keys
+                            mdLastError = reUploadResult.markdownFailed.values.lastOrNull() ?: mdLastError
+                            Logger.d(
+                                TAG,
+                                "✅ Re-uploaded: ${reUploadResult.uploadedCount} notes (JSON updated on server)"
+                            )
+                            // 🔧 v1.11.0: Re-Uploads NICHT zum syncedCount addieren.
+                            // Re-Uploads sind ein technisches Artefakt der MD→JSON-Sync-Kette,
+                            // keine vom User initiierten Aktionen. Die importierten Markdown-Änderungen
+                            // werden bereits über markdownImportedCount in effectiveSyncedCount berücksichtigt.
+                            // Vorher: syncedCount += reUploadedCount → führte zu Doppelzählung.
+                        }
+                    } else {
+                        // 🔧 v2.2.1 (Issue #50): Include pref values for easier diagnosis
+                        val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
+                        val mdImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                        Logger.d(
+                            TAG,
+                            "⏭️ Markdown auto-import disabled " +
+                                "(KEY_MARKDOWN_EXPORT=$mdExport, KEY_MARKDOWN_AUTO_IMPORT=$mdImport)"
+                        )
+                    }
+                } catch (e: Exception) {
+                    Logger.e(TAG, "⚠️ Markdown auto-import failed (non-fatal)", e)
+                    // Non-fatal, continue — aber sichtbar machen (v2.19.0)
+                    markdownImportFailed = true
+                    mdLastError = e
+                }
+
+                Logger.d(TAG, "📍 Step 7: Saving sync timestamp")
+
+                // Update last sync timestamp
+                try {
+                    saveLastSyncTimestamp()
+                    Logger.d(TAG, "    ✅ Timestamp saved")
+                } catch (e: Exception) {
+                    Logger.e(TAG, "💥 CRASH saving timestamp!", e)
+                    e.printStackTrace()
+                    // Non-fatal, continue
+                }
+
+                // ✅ v1.3.0 / 🔧 v1.11.0: Hybrid counting to prevent double-counting
+                // - syncedCount = JSON uploads + downloads (unique notes)
+                // - markdownImportedCount = .md files that introduced NEW content from desktop editors
+                // - Re-uploads (JSON sync after MD import) are NOT counted to prevent inflation
+                //
+                // 🔧 v1.11.0: Addiere markdownImportedCount nur wenn die Notizen NICHT bereits
+                // im syncedCount enthalten sind (= nicht vom Upload stammen). Desktop-Edited
+                // Notes werden durch importMarkdownFiles() importiert und via Re-Upload gesynct,
+                // aber markdownImportedCount zählt nur echte externe Änderungen.
+                val effectiveSyncedCount = syncedCount + markdownImportedCount
+
+                Logger.d(TAG, "🎉 Sync completed successfully: $effectiveSyncedCount notes")
+                if (markdownImportedCount > 0 && syncedCount > 0) {
+                    Logger.d(TAG, "📝 Including $markdownImportedCount Markdown file updates")
+                }
+                if (deletedOnServerCount > 0) { // 🆕 v1.8.0
+                    Logger.d(TAG, "🗑️ Detected $deletedOnServerCount notes deleted on server")
+                }
+                Logger.d(TAG, "═══════════════════════════════════════")
+
+                // Ohne neuen Versuch (nur stehen gelassene IDs) bleibt der gespeicherte Grund.
+                val exportProblems = ExportProblems(
+                    markdownFailedIds = mdFailedIds,
+                    markdownImportFailed = markdownImportFailed,
+                    assetsFailed = assetFailedCount,
+                    markdownReason = mdLastError?.let(::mapSyncExceptionToMessage) ?: storedExportProblems?.markdownReason,
+                    assetsReason = assetLastError?.let(::mapSyncExceptionToMessage)
+                )
+                logExportFailTransitions(storedExportProblems, exportProblems)
+                ExportProblems.save(prefs, exportProblems)
+
+                val result = SyncResult(
+                    isSuccess = true,
+                    syncedCount = effectiveSyncedCount,
+                    downloadedCount = remoteDownloadedCount + markdownImportedCount,
+                    conflictCount = unresolvedConflicts(conflictCount),
+                    deletedOnServerCount = deletedOnServerCount, // 🆕 v1.8.0
+                    purgedFromServerCount = purgedFromServerCount, // 🆕 v2.9.x (Trash)
+                    trashedFromServerCount = trashedFromServerCount,
+                    foldersChanged = foldersChanged, // 🆕 v2.7.0 (Folders)
+                    foldersReconciled = folderReconciledCount > 0, // 🆕 v2.7.2
+                    restoredCount = restoredCount, // 🆕 Issue #128
+                    deletionDetectionSkipped = deletionDetectionSkipped, // 🆕 Issue #128
+                    markdownFailedCount = mdFailedIds.size,
+                    markdownImportFailed = markdownImportFailed,
+                    assetFailedCount = assetFailedCount,
+                    uploadFailedCount = uploadFailedCount,
+                    // Sonst meldete ein Retry, der nur Kopien nachholt, „Nichts zu synchronisieren".
+                    exportProblemsResolved = storedExportProblems != null && exportProblems.isEmpty
+                )
+
+                // 🆕 v1.8.0: Phase 6 - Completed
+                // 🆕 v2.19.0: gleich WARNING — sonst blitzt vor dem Warn-Banner kurz der Erfolgs-Haken auf
+                SyncStateManager.updateProgress(
+                    phase = if (result.isWarning) SyncPhase.WARNING else SyncPhase.COMPLETED,
+                    current = effectiveSyncedCount,
+                    total = effectiveSyncedCount
+                )
+                result
+            } catch (e: Exception) {
+                Logger.e(TAG, "═══════════════════════════════════════")
+                Logger.e(TAG, "💥💥💥 FATAL EXCEPTION in syncNotes() 💥💥💥")
+                Logger.e(TAG, "Exception type: ${e.javaClass.name}")
+                Logger.e(TAG, "Exception message: ${e.message}")
+                Logger.e(TAG, "Stack trace:")
+                e.printStackTrace()
+                Logger.e(TAG, "═══════════════════════════════════════")
+
+                // 🆕 v1.8.0: Phase ERROR
+                SyncStateManager.updateProgress(phase = SyncPhase.ERROR)
+
+                SyncResult(
+                    isSuccess = false,
+                    errorMessage = mapSyncExceptionToMessage(e)
+                )
+            }
+        } finally {
+            // ⚡ v1.3.1: Session-Caches leeren
+            // 🛡️ v1.8.2 (IMPL_13): try-catch verhindert dass eine Exception in
+            // clearSessionCache() den syncMutex.unlock() blockiert → permanenter Deadlock
+            try {
+                connectionManager.clearSession()
+                Logger.d(TAG, "🧹 Session caches cleared")
+            } catch (e: Exception) {
+                Logger.e(TAG, "⚠️ Session cache clear failed (non-fatal): ${e.message}")
+            }
+            // 🆕 v1.8.0: Reset progress state
+            SyncStateManager.resetProgress()
+            // 🔒 v1.3.1: Sync-Mutex freigeben
+            syncMutex.unlock()
+        }
+    }
+
+    /**
+     * @param ledger der frisch gemergte Lösch-Ledger, wenn dieser Sync welche geschrieben hat —
+     * spart dem nachgelagerten Seeding ein erneutes GET.
+     */
+    private data class PendingDeletionsOutcome(val purgedCount: Int, val ledger: DeletionTracker?)
+
+    private suspend fun processPendingServerDeletions(
+        webdav: WebDavClient,
+        serverUrl: String
+    ): PendingDeletionsOutcome {
+        return try {
+            val pendingDeletions = PendingServerDeletions(context)
+            // 🔧 v2.22.0: nur Löschungen, die für dieses Ziel eingereiht wurden
+            val pendingIds = pendingDeletions.getForCurrentTarget()
+            if (pendingIds.isEmpty()) {
+                Logger.d(TAG, "    ✅ No pending deletions")
+                return PendingDeletionsOutcome(0, null)
+            }
+            Logger.d(TAG, "🗑️ Processing ${pendingIds.size} pending server deletions")
+            val successIds = mutableListOf<String>()
+            // Nur echte Löschungen zählen für die UI ("X vom Server gelöscht"). Move-Cleanups
+            // (Ordner-Rename / Notiz verschieben) räumen nur den alten Pfad auf und sind keine
+            // benutzer­sichtbare Löschung — sonst irreführende Sync-Meldung.
+            val purgedIds = mutableListOf<String>()
+            val localNotes = storage.loadAllNotes().associateBy { it.id }
+            pendingIds.forEach { pd ->
+                val local = localNotes[pd.id]
+                if (pd.isMove && local != null) {
+                    // Wieder im alten Ordner (Undo, Zurückschieben): der alte Pfad ist der aktuelle.
+                    if (local.folderName == pd.folderName) {
+                        successIds.add(pd.id)
+                        return@forEach
+                    }
+                    // Neuer Pfad noch nicht oben (Fehler, Konflikt): alte Kopie behalten, sonst
+                    // liegt die Notiz nirgends mehr auf dem Server.
+                    if (local.syncStatus != SyncStatus.SYNCED) return@forEach
+                }
+                try {
+                    val deleted = noteDownloader.deleteFromServer(pd.id, pd.folderName, pd.isMove)
+                    if (!deleted) return@forEach
+                    successIds.add(pd.id)
+                    // 🔒 Moves räumen nur den alten Pfad auf — die Note-ID darf NICHT ins geteilte
+                    // Lösch-Ledger, sonst wird die nur verschobene Notiz geräteweit als gelöscht
+                    // markiert und beim Download wieder getilgt (Datenverlust bei Ordner-Rename).
+                    if (!pd.isMove) purgedIds.add(pd.id)
+                } catch (e: Exception) {
+                    Logger.w(TAG, "⚠️ Failed to delete pending note ${pd.id} from server: ${e.message}")
+                }
+            }
+            // Ein GET + ein PUT für alle Löschungen statt read-modify-write pro Notiz.
+            val ledger = if (purgedIds.isEmpty()) {
+                null
+            } else {
+                deletionSyncManager.appendAllAndUpload(
+                    webdav,
+                    deletionSyncManager.deletionsFileUrl(serverUrl),
+                    purgedIds,
+                    DeviceIdGenerator.getDeviceId(context)
+                )
+            }
+            if (successIds.isNotEmpty()) {
+                pendingDeletions.remove(successIds, onlyCurrentTarget = true)
+                Logger.d(
+                    TAG,
+                    "✅ Processed ${successIds.size}/${pendingIds.size} pending " +
+                        "(${purgedIds.size} deletions, ${successIds.size - purgedIds.size} moves)"
+                )
+                cleanupEmptyFolderDirs(pendingIds, successIds)
+            }
+            PendingDeletionsOutcome(purgedIds.size, ledger)
+        } catch (e: Exception) {
+            Logger.e(TAG, "⚠️ Pending deletions step failed (non-fatal)", e)
+            PendingDeletionsOutcome(0, null)
+        }
+    }
+
+    private suspend fun cleanupEmptyFolderDirs(
+        pendingIds: List<PendingDeletion>,
+        successIds: List<String>
+    ) {
+        val folderNames = pendingIds
+            .filter { it.id in successIds && !it.folderName.isNullOrBlank() }
+            .mapNotNull { it.folderName }
+            .toSet()
+        if (folderNames.isEmpty()) return
+        Logger.d(TAG, "📍 Step 4.6: Cleaning up empty folder directories (${folderNames.size})")
+        folderNames.forEach { folderName ->
+            try {
+                deleteServerFolderIfEmpty(folderName)
+            } catch (e: Exception) {
+                Logger.w(TAG, "⚠️ Folder dir cleanup '$folderName' failed (non-fatal): ${e.message}")
+            }
+        }
+    }
+
+    /** @param prefetched frisch gemergter Ledger aus [processPendingServerDeletions] — spart das GET. */
+    private fun seedDeletionTrackerFromSharedLedger(
+        webdav: WebDavClient,
+        serverUrl: String,
+        prefetched: DeletionTracker? = null
+    ) {
+        try {
+            val url = deletionSyncManager.deletionsFileUrl(serverUrl)
+            val remoteLedger = prefetched ?: deletionSyncManager.downloadRemote(webdav, url)
+            if (remoteLedger.deletedNotes.isEmpty()) return
+            val localTracker = storage.loadDeletionTracker()
+            val now = System.currentTimeMillis()
+            remoteLedger.deletedNotes.forEach { record -> localTracker.upsertIfNewer(record) }
+            localTracker.pruneOlderThan(Constants.TRASH_RETENTION_MS, now)
+            storage.saveDeletionTracker(localTracker)
+            Logger.d(TAG, "📋 Seeded local DeletionTracker from shared ledger (${remoteLedger.deletedNotes.size} remote records)")
+        } catch (e: Exception) {
+            Logger.w(TAG, "⚠️ Shared deletions ledger seed failed (non-fatal): ${e.message}")
+        }
+    }
+
+    private suspend fun syncFolderMetadataSafe(
+        webdav: WebDavClient,
+        serverUrl: String,
+        remoteEtag: String? = null,
+        allowSkip: Boolean = false
+    ): Boolean =
+        try {
+            folderSyncManager.sync(webdav, serverUrl, remoteEtag, allowSkip)
+        } catch (e: Exception) {
+            Logger.w(TAG, "folder metadata sync failed (non-fatal): ${e.message}")
+            false
+        }
+
+    /**
+     * 🆕 Bild-Attachments: Assets-first (E1) — kein Gerät sieht eine Notiz ohne deren Bilder.
+     * Best-effort: ein einzelner fehlgeschlagener Upload blockiert den Notiz-Upload nicht,
+     * der Markdown-Renderer zeigt bis zum nächsten Sync einen Platzhalter.
+     *
+     * @return nicht übertragene Assets samt letztem Fehler (🆕 v2.19.0; Abbruch des Schritts zählt als 1).
+     */
+    private suspend fun uploadReferencedAssets(
+        webdav: WebDavClient,
+        serverUrl: String,
+        referenced: Set<String>,
+        serverAssets: Map<String, WebDavResource>?
+    ): AssetTransferCount {
+        if (serverAssets == null) return AssetTransferCount(0, 0)
+        return try {
+            assetSyncManager.uploadMissing(webdav, serverUrl, referenced, serverAssets).also {
+                Logger.d(TAG, "✅ Assets uploaded: ${it.succeeded}, failed: ${it.failed}")
+            }
+        } catch (e: Exception) {
+            Logger.e(TAG, "⚠️ Asset upload failed (non-fatal)", e)
+            AssetTransferCount(0, 1, e)
+        }
+    }
+
+    /**
+     * 🆕 Bild-Attachments: Download referenzierter, lokal fehlender Assets — Referenzen aus dem
+     * frisch aktualisierten Korpus (inkl. der soeben heruntergeladenen Notizen). Danach
+     * Mark-and-Sweep-GC. Best-effort, wie [uploadReferencedAssets].
+     *
+     * @return nicht übertragene Assets, wie [uploadReferencedAssets].
+     */
+    private suspend fun downloadAndGcAssets(
+        webdav: WebDavClient,
+        serverUrl: String,
+        serverAssets: Map<String, WebDavResource>?,
+        allowRemoteSweep: Boolean = true
+    ): AssetTransferCount {
+        return try {
+            val freshNotes = storage.loadAllNotes(forceReload = true)
+            val referenced = AssetReferences.extractAllReferenced(freshNotes)
+            // Late-List-Pflicht: der Skip oben galt für den Stand VOR dem Download. Bringen die
+            // frisch geladenen Notizen Asset-Referenzen mit, muss jetzt gelistet werden — sonst
+            // zeigt der Renderer bis zum nächsten Sync Platzhalter statt Bilder.
+            val assets = serverAssets
+                ?: assetSyncManager.listServerAssetsIfNeeded(webdav, serverUrl, referenced)
+                ?: return AssetTransferCount(0, 0)
+            val count = assetSyncManager.downloadMissing(webdav, serverUrl, referenced, assets)
+            Logger.d(TAG, "✅ Assets downloaded: ${count.succeeded}, failed: ${count.failed}")
+
+            // Guard analog ALL_DELETED_GUARD_THRESHOLD: eine leere Notizliste deutet auf einen
+            // fehlgeschlagenen Load hin, nicht auf "alle Assets sind Waisen" — Remote-GC würde
+            // sonst serverseitige Assets aller Geräte fälschlich löschen.
+            assetSyncManager.garbageCollect(
+                webdav,
+                serverUrl,
+                freshNotes,
+                assets,
+                allowRemoteSweep = allowRemoteSweep && freshNotes.isNotEmpty()
+            )
+            count
+        } catch (e: Exception) {
+            Logger.e(TAG, "⚠️ Asset download/GC failed (non-fatal)", e)
+            AssetTransferCount(0, 1, e)
+        }
+    }
+
+    /**
+     * 🔧 v1.9.0: Parallele Uploads mit bounded concurrency
+     * Analog zu ParallelDownloader-Pattern, aber für Uploads.
+     */
+    private suspend fun uploadLocalNotes(
+        webdav: WebDavClient,
+        serverUrl: String,
+        onProgress: (current: Int, total: Int, noteTitle: String) -> Unit = { _, _, _ -> },
+        policy: UploadPolicy = UploadPolicy.TWO_WAY
+    ): UploadBatchResult = noteUploader.uploadAll(webdav, serverUrl, onProgress, policy)
+
+    /**
+     * 🆕 v1.9.0 (Opt 5): Berechnet SHA-256-Hash des JSON-Inhalts einer Notiz.
+     * Sichtbarkeit `internal` für Testbarkeit aus dem test-Source-Set.
+     */
+    internal fun computeNoteContentHash(note: Note): String = noteUploader.computeContentHash(note)
+
+    /**
+     * Exportiert ALLE lokalen Notizen als Markdown — delegiert an MarkdownSyncManager.
+     */
+    suspend fun exportAllNotesToMarkdown(
+        serverUrl: String,
+        username: String,
+        password: String,
+        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ): Int {
+        // 🆕 v2.20.0 (E2EE-Slice 1): vor dem ersten Request. Deckt auch manualMarkdownSync ab,
+        // das zuerst hierher exportiert.
+        if (isServerLocked()) throw SyncException(context.getString(R.string.sync_e2ee_blocked_short))
+        return markdownSyncManager.exportAll(serverUrl, username, password, onProgress)
+    }
+
+    /**
+     * Delegiert an NoteDownloader (v2.0.0 Commit 21).
+     */
+    private suspend fun downloadRemoteNotes(
+        webdav: WebDavClient,
+        serverUrl: String,
+        includeRootFallback: Boolean = false,
+        forceOverwrite: Boolean = false,
+        deletionTracker: DeletionTracker = storage.loadDeletionTracker(),
+        onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> },
+        policy: DownloadPolicy = DownloadPolicy.TWO_WAY
+    ): DownloadResult = noteDownloader.downloadAll(
+        webdav = webdav,
+        serverUrl = serverUrl,
+        includeRootFallback = includeRootFallback,
+        forceOverwrite = forceOverwrite,
+        deletionTracker = deletionTracker,
+        onProgress = onProgress,
+        policy = policy
+    )
+
+    private fun saveLastSyncTimestamp() = timestampManager.save()
+
+    fun getLastSyncTimestamp(): Long = timestampManager.getLast()
+
+    fun getLastSuccessfulSyncTimestamp(): Long = timestampManager.getLastSuccessful()
+
+    /**
+     * 🆕 v1.10.0: Zentrale Exception-zu-Fehlermeldung-Konvertierung.
+     * Delegiert an SyncExceptionMapper (extrahiert in v2.0.0, Commit 16).
+     */
+    internal fun mapSyncExceptionToMessage(e: Exception): String = exceptionMapper.mapToUserMessage(e)
+
+    /**
+     * Restore all notes from server with different modes (v1.3.0)
+     * @param mode RestoreMode (REPLACE, MERGE, or OVERWRITE_DUPLICATES)
+     * @return RestoreResult with count of restored notes
+     */
+    // Abbau: TECH_DEBT_ROADMAP.md Slice 4
+    @Suppress("CyclomaticComplexMethod", "LongMethod")
+    suspend fun restoreFromServer(
+        mode: dev.dettmer.simplenotes.backup.RestoreMode = dev.dettmer.simplenotes.backup.RestoreMode.REPLACE,
+        // 🆕 v2.11.0: Ordnerwechsel-Dialog ("Nicht mitnehmen") — ein legitim leerer
+        // neuer Ordner ist kein Fehler. Default false lässt den Backup-Restore-Aufrufer
+        // (echte "keine Notizen auf Server" Situation) unverändert.
+        emptyIsSuccess: Boolean = false
+    ): RestoreResult = withContext(ioDispatcher) {
+        return@withContext try {
+            val webdav = getOrCreateWebDavClient() ?: return@withContext RestoreResult(
+                isSuccess = false,
+                errorMessage = "Server-Zugangsdaten nicht konfiguriert",
+                restoredCount = 0
+            )
+
+            val serverUrl = getServerUrl() ?: return@withContext RestoreResult(
+                isSuccess = false,
+                errorMessage = "Server-URL nicht konfiguriert",
+                restoredCount = 0
+            )
+
+            Logger.d(TAG, "═══════════════════════════════════════")
+            Logger.d(TAG, "🔄 restoreFromServer() ENTRY")
+            Logger.d(TAG, "Mode: $mode")
+            Logger.d(TAG, "Thread: ${Thread.currentThread().name}")
+
+            // 🆕 v2.20.0 (E2EE-Slice 1, Gefahr 4): vor jedem Löschen. Ohne Schlüssel fände der
+            // Download nichts und meldete das erst, nachdem REPLACE alles gelöscht hat. Kein
+            // record: Der Ordnerwechsel-Restore prüft ein Ziel, das bei Ablehnung verworfen wird.
+            // Prüffehler werfen → catch unten, ebenfalls vor dem Löschen.
+            if (E2eeGate.isActive(webdav, urlBuilder.getE2eeMarkerUrl(serverUrl))) {
+                Logger.w(TAG, "🔒 Restore refused: sync folder is end-to-end encrypted")
+                return@withContext RestoreResult(
+                    isSuccess = false,
+                    errorMessage = context.getString(R.string.restore_e2ee_blocked),
+                    restoredCount = 0
+                )
+            }
+
+            // Restore bedeutet: "Server ist die Quelle der Wahrheit" → Deletion-Tracker, Sync-Timestamps,
+            // E-Tags und Content-Hashes weg, damit alles neu geladen (und neu hochgeladen) wird.
+            clearServerCaches(prefs, storage)
+
+            // Determine forceOverwrite flag
+            val forceOverwrite = (mode == dev.dettmer.simplenotes.backup.RestoreMode.OVERWRITE_DUPLICATES)
+            Logger.d(TAG, "forceOverwrite: $forceOverwrite")
+
+            // Mode-specific preparation
+            when (mode) {
+                dev.dettmer.simplenotes.backup.RestoreMode.REPLACE -> {
+                    // Clear everything
+                    Logger.d(TAG, "🗑️ REPLACE mode: Clearing local storage...")
+                    storage.deleteAllNotes()
+                    // Tracker already cleared above
+                    // 🐛 Fix: lokale Ordner-Metadaten wurden bei REPLACE nie zurückgesetzt — NoteDownloader
+                    // fügt beim Re-Download nur neue Namen hinzu (folderStore.addFolders), entfernt nie alte.
+                    // REPLACE = Server ist die Quelle der Wahrheit → Ordnerliste komplett zurücksetzen,
+                    // bevor der Download sie aus den Server-Daten neu aufbaut.
+                    Logger.d(TAG, "🗑️ REPLACE mode: Clearing local folder store...")
+                    folderStore.clear()
+                }
+                dev.dettmer.simplenotes.backup.RestoreMode.MERGE -> {
+                    // Keep local notes, just add from server
+                    Logger.d(TAG, "🔀 MERGE mode: Keeping local notes...")
+                    // ✅ Tracker cleared → Server notes will NOT be skipped
+                }
+                dev.dettmer.simplenotes.backup.RestoreMode.OVERWRITE_DUPLICATES -> {
+                    // Will overwrite in downloadRemoteNotes if needed
+                    Logger.d(TAG, "♻️ OVERWRITE mode: Will force update duplicates...")
+                    // ✅ Tracker cleared → Server notes will NOT be skipped
+                }
+            }
+
+            // 🆕 v1.2.2: Use downloadRemoteNotes() with Root fallback + forceOverwrite
+            // 🆕 v1.3.0: Pass FRESH empty tracker to avoid loading stale cached data
+            Logger.d(
+                TAG,
+                "📡 Calling downloadRemoteNotes() - " +
+                    "includeRootFallback: true, forceOverwrite: $forceOverwrite"
+            )
+            val emptyTracker = DeletionTracker() // Fresh empty tracker after clear
+            val result = downloadRemoteNotes(
+                webdav = webdav,
+                serverUrl = serverUrl,
+                includeRootFallback = true, // ✅ Enable backward compatibility for restore
+                forceOverwrite = forceOverwrite, // ✅ v1.3.0: Force overwrite for OVERWRITE_DUPLICATES mode
+                deletionTracker = emptyTracker // ✅ v1.3.0: Use fresh tracker to prevent skipping
+            )
+
+            Logger.d(TAG, "📊 Download result: downloaded=${result.downloadedCount}, conflicts=${result.conflictCount}")
+
+            if (result.downloadedCount == 0 && mode == dev.dettmer.simplenotes.backup.RestoreMode.REPLACE) {
+                if (emptyIsSuccess) {
+                    Logger.d(TAG, "📭 No notes found on server — treated as success (emptyIsSuccess)")
+                    return@withContext RestoreResult(isSuccess = true, errorMessage = null, restoredCount = 0)
+                }
+                Logger.w(TAG, "⚠️ No notes found on server!")
+                return@withContext RestoreResult(
+                    isSuccess = false,
+                    errorMessage = "Keine Notizen auf Server gefunden",
+                    restoredCount = 0
+                )
+            }
+
+            // NOTE: Code that removes restored notes from deletion tracker is now REDUNDANT
+            // because we cleared the tracker at the start. But keep it for safety:
+            if (result.downloadedCount > 0) {
+                val deletionTracker = storage.loadDeletionTracker()
+                val allNotes = storage.loadAllNotes()
+                var trackingModified = false
+
+                allNotes.forEach { note ->
+                    if (deletionTracker.isDeleted(note.id)) {
+                        deletionTracker.removeDeletion(note.id)
+                        trackingModified = true
+                        Logger.d(TAG, "🔓 Removed from deletion tracker: ${note.id} (restored from server)")
+                    }
+                }
+
+                if (trackingModified) {
+                    storage.saveDeletionTracker(deletionTracker)
+                    Logger.d(TAG, "💾 Updated deletion tracker after restore")
+                }
+            }
+
+            // 🐛 Fix: Ordner-Metadaten (Farben, Tombstones, leere Ordner) aus folders.json anwenden.
+            // downloadRemoteNotes() legt nur nackte Ordnernamen an — Farben/leere Ordner kommen nur hierüber.
+            syncFolderMetadataSafe(webdav, serverUrl)
+
+            saveLastSyncTimestamp()
+
+            Logger.d(TAG, "✅ Restore completed: ${result.downloadedCount} notes")
+            Logger.d(TAG, "═══════════════════════════════════════")
+
+            RestoreResult(
+                isSuccess = true,
+                errorMessage = null,
+                restoredCount = result.downloadedCount
+            )
+        } catch (e: Exception) {
+            Logger.e(TAG, "═══════════════════════════════════════")
+            Logger.e(TAG, "💥 restoreFromServer() EXCEPTION")
+            Logger.e(TAG, "Exception type: ${e.javaClass.name}")
+            Logger.e(TAG, "Exception message: ${e.message}")
+            e.printStackTrace()
+            Logger.e(TAG, "═══════════════════════════════════════")
+            RestoreResult(
+                isSuccess = false,
+                errorMessage = e.message ?: "Unbekannter Fehler",
+                restoredCount = 0
+            )
+        }
+    }
+
+    /**
+     * Auto-Import Markdown files during regular sync — delegiert an MarkdownSyncManager.
+     */
+    private suspend fun importMarkdownFiles(webdav: WebDavClient, serverUrl: String, excludeNoteIds: Set<String> = emptySet()): Int =
+        markdownSyncManager.importAll(webdav, serverUrl, excludeNoteIds)
+
+    /**
+     * Deletes a note from the server (JSON + Markdown)
+     * Does NOT delete from local storage!
+     *
+     * v1.4.1: Now supports v1.2.0 compatibility mode - also checks ROOT folder
+     * for notes that were created before the /notes/ directory structure.
+     *
+     * @param noteId The ID of the note to delete
+     * @return true if at least one file was deleted, false otherwise
+     */
+    suspend fun deleteNoteFromServer(noteId: String, folderName: String? = null): Boolean =
+        noteDownloader.deleteFromServer(noteId, folderName)
+
+    /**
+     * 🆕 v2.7.0 (Folders): Löscht das JSON- und Markdown-Server-Verzeichnis eines Ordners,
+     * aber nur wenn beide leer sind. Nicht-leere Verzeichnisse bleiben unangetastet.
+     */
+    suspend fun deleteServerFolderIfEmpty(folderName: String): Boolean = withContext(Dispatchers.IO) {
+        val webdav = connectionManager.getOrCreateClient() ?: return@withContext false
+        val serverUrl = urlBuilder.getServerUrl() ?: return@withContext false
+        var ok = true
+        // 🔧 v2.14.0: MD-Spiegel nur anfassen, wenn ein MD-Feature aktiv ist — dasselbe Gate wie
+        // in NoteDownloader.deleteFromServer. Ohne das kostet jeder Ordner-Cleanup einen PROPFIND
+        // plus ein 404-DELETE gegen ein Verzeichnis, das es nie gab.
+        val urls = buildList {
+            add(urlBuilder.getNotesFolderUrl(serverUrl, folderName))
+            if (markdownFeaturesEnabled()) add(urlBuilder.getMarkdownFolderUrl(serverUrl, folderName))
+        }
+        for (url in urls) {
+            try {
+                if (isDeletableEmptyDir(url, webdav.listOrNull(url))) {
+                    webdav.delete(url)
+                    Logger.d(TAG, "🗑️ Deleted empty server folder: $url")
+                }
+            } catch (e: Exception) {
+                Logger.w(TAG, "deleteServerFolderIfEmpty($url) skipped: ${e.message}")
+                ok = false
+            }
+        }
+        ok
+    }
+
+    /**
+     * Manual Markdown sync: Export all notes + Import all MD files
+     * Used by manual sync button in settings (when Auto-Sync is OFF)
+     *
+     * @return ManualMarkdownSyncResult with export and import counts
+     */
+    suspend fun manualMarkdownSync(): ManualMarkdownSyncResult = withContext(ioDispatcher) {
+        return@withContext try {
+            val webdav = getOrCreateWebDavClient()
+                ?: throw SyncException(context.getString(R.string.error_sardine_client_failed))
+            val serverUrl = getServerUrl()
+                ?: throw SyncException(context.getString(R.string.error_server_url_not_configured))
+
+            val username = CredentialStore.getUsername(context).orEmpty()
+            val password = CredentialStore.getPassword(context).orEmpty()
+
+            if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
+                throw SyncException(context.getString(R.string.error_server_not_configured))
+            }
+
+            Logger.d(TAG, "🔄 Manual Markdown Sync START")
+
+            // Step 1: Export alle lokalen Notizen nach Markdown
+            val exportedCount = exportAllNotesToMarkdown(
+                serverUrl = serverUrl,
+                username = username,
+                password = password
+            )
+            Logger.d(TAG, "   ✅ Export: $exportedCount notes")
+
+            // Step 2: Import alle Server-Markdown-Dateien
+            val importedCount = importMarkdownFiles(webdav, serverUrl)
+            Logger.d(TAG, "   ✅ Import: $importedCount notes")
+
+            Logger.d(TAG, "🎉 Manual Markdown Sync COMPLETE: exported=$exportedCount, imported=$importedCount")
+
+            ManualMarkdownSyncResult(
+                exportedCount = exportedCount,
+                importedCount = importedCount
+            )
+        } catch (e: Exception) {
+            Logger.e(TAG, "❌ Manual Markdown Sync FAILED", e)
+            throw e
+        }
+    }
+}
+
+data class RestoreResult(val isSuccess: Boolean, val errorMessage: String?, val restoredCount: Int)
+// Version: V2.0-HeyNote

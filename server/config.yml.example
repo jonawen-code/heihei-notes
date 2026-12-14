@@ -1,0 +1,51 @@
+address: 0.0.0.0
+port: 8080
+
+# Directory for WebDAV storage (mapped via docker-compose volume)
+directory: /data
+
+# Default permissions (R=Read, C=Create, U=Update, D=Delete)
+permissions: CRUD
+
+debug: false
+
+log:
+  format: console
+  colors: false
+  outputs:
+    - stderr
+
+# CORS configuration — only needed if accessing via a web browser/app
+# cors:
+#   enabled: true
+#   credentials: true
+#   allowed_headers:
+#     - Depth
+#     - Content-Type
+#     - Authorization
+#   allowed_origins:
+#     - http://localhost:8080
+#   allowed_methods:
+#     - GET
+#     - HEAD
+#     - POST
+#     - PUT
+#     - DELETE
+#     - OPTIONS
+#     - PROPFIND
+#     - PROPPATCH
+#     - MKCOL
+#     - COPY
+#     - MOVE
+
+# Users: the password is a bcrypt hash, not the password itself.
+# Create one with: docker run --rm -i ghcr.io/hacdias/webdav:v6 bcrypt
+# Keep the {bcrypt} in front and the single quotes around it.
+users:
+  - username: noteuser
+    password: '{bcrypt}PASTE_HASH_HERE'
+    permissions: CRUD
+  # Add more users if needed:
+  # - username: user2
+  #   password: '{bcrypt}PASTE_ANOTHER_HASH_HERE'
+  #   permissions: CRUD

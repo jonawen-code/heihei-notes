@@ -1,0 +1,18 @@
+🐛 Bugfixes v1.1.1
+
+✅ Keine Fehler-Notifications in fremden WiFi-Netzwerken
+- Server-Check vor Sync (2s Timeout)
+- Stiller Abbruch wenn Server offline
+
+✅ WiFi-Connect Fixes
+- Pre-Check wartet bis Netzwerk bereit ist
+- Keine Fehler bei Netzwerk-Init
+
+🔧 Notifications
+- Alte Notifications beim Start gelöscht
+- Fehler verschwinden nach 30s
+
+📱 UI
+- Sync-Icon nur wenn konfiguriert
+- Swipe-to-Delete ohne Flackern
+- Nach Speichern: Scroll to top

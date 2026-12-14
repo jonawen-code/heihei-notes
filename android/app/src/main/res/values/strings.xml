@@ -1,0 +1,1358 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version: V2.0-HeyNote -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- ============================= -->
+    <!-- APP IDENTITY                  -->
+    <!-- ============================= -->
+    <string name="app_name">HeyNote</string>
+    <!-- ============================= -->
+    <!-- MAIN SCREEN                   -->
+    <!-- ============================= -->
+    <string name="main_title">HeyNote</string>
+    <string name="action_sync">Sync</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_close_selection">Close selection</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_delete_selected">Delete selected</string>
+    <string name="action_toggle_pin">Toggle pin</string>
+    <string name="selection_count">%d selected</string>
+    <string name="section_pinned">Pinned</string>
+    <string name="section_notes">Notes</string>
+    <string name="action_collapse_section">Collapse %1$s</string>
+    <string name="action_expand_section">Expand %1$s</string>
+    <string name="action_move_section_up">Move up</string>
+    <string name="action_move_section_down">Move down</string>
+    <string name="section_reorder_hint">Tip: Long-press the arrow button to reorder sections.</string>
+    <!-- ============================= -->
+    <!-- EMPTY STATE                   -->
+    <!-- ============================= -->
+    <string name="empty_state_title">No notes yet</string>
+    <string name="empty_state_message">Tap + to create a new note</string>
+    <!-- ============================= -->
+    <!-- FAB MENU                      -->
+    <!-- ============================= -->
+    <string name="fab_new_note">New Note</string>
+    <string name="fab_close">Close menu</string>
+    <string name="fab_text_note">Text Note</string>
+    <string name="fab_checklist">Checklist</string>
+    <!-- ============================= -->
+    <!-- NOTE CARD                     -->
+    <!-- ============================= -->
+    <string name="untitled">Untitled</string>
+    <string name="checklist_items_more">+%d more</string>
+    <!-- ============================= -->
+    <!-- SYNC STATUS BANNER            -->
+    <!-- ============================= -->
+    <string name="sync_status_completed">Sync completed</string>
+    <string name="sync_status_error">Sync failed</string>
+    <string name="sync_already_running">Sync already in progress</string>
+    <!-- 🆕 v1.8.0: SyncStatus enum values -->
+    <string name="sync_status_synced">Synced with server</string>
+    <string name="sync_status_pending">Waiting for sync</string>
+    <string name="sync_status_conflict">Sync conflict detected</string>
+    <string name="sync_status_local_only">Not yet synced</string>
+    <string name="sync_status_deleted_on_server">Deleted on server</string>
+    <!-- 🆕 v1.8.0: Sync Status Legend Dialog -->
+    <string name="sync_legend_button">Sync status</string>
+    <string name="sync_legend_description">Each note shows a small icon indicating its sync status:</string>
+    <string name="sync_legend_synced_label">Synced</string>
+    <string name="sync_legend_synced_desc">This note is up to date on all devices.</string>
+    <string name="sync_legend_pending_label">Pending</string>
+    <string name="sync_legend_pending_desc">This note has local changes waiting to be synced.</string>
+    <string name="sync_legend_conflict_label">Conflict</string>
+    <string name="sync_legend_conflict_desc">This note was changed on another device too. Your version is kept and no longer synced until you open the note and choose which one to keep.</string>
+    <!-- 🆕 v2.19.0: export problems of the last sync -->
+    <!-- 🆕 v2.19.0: sync status dialog -->
+    <string name="sync_status_attention">Needs your attention</string>
+    <plurals name="sync_status_pending_changes">
+        <item quantity="one">%1$d change waiting</item>
+        <item quantity="other">%1$d changes waiting</item>
+    </plurals>
+    <string name="sync_status_last_sync">Last synced: %1$s</string>
+    <string name="sync_status_never">never</string>
+    <plurals name="sync_status_conflicts">
+        <item quantity="one">%1$d note needs your decision</item>
+        <item quantity="other">%1$d notes need your decision</item>
+    </plurals>
+    <string name="sync_status_retry">Try again</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_cannot_sync">Can\'t sync right now</string>
+    <string name="sync_status_notes_safe">Your notes stay on this device and will be uploaded with the next sync.</string>
+    <string name="sync_status_stale">Not synced for a while</string>
+    <string name="sync_status_stale_hint">No sync has gone through for over a day. Check your connection and server settings.</string>
+    <string name="sync_legend_expand">Explain icons</string>
+    <string name="sync_status_notes_in_sync">Your notes themselves are in sync.</string>
+    <string name="sync_status_reason">Reason: %1$s</string>
+    <!-- v2.16.0 (#126): word / character counter in the editor -->
+    <plurals name="note_stats_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <plurals name="note_stats_characters">
+        <item quantity="one">%1$d character</item>
+        <item quantity="other">%1$d characters</item>
+    </plurals>
+    <string name="note_stats_show">Show word counter</string>
+    <!-- v2.16.0: conflict resolution in the editor -->
+    <string name="conflict_banner_title">Changed on another device</string>
+    <string name="conflict_banner_message">This note was edited here and somewhere else. Pick the version to keep — until then it is not synced.</string>
+    <string name="conflict_action_keep_local">Keep mine</string>
+    <string name="conflict_action_use_server">Use server version</string>
+    <string name="conflict_action_compare">Compare</string>
+    <string name="conflict_compare_title">Compare versions</string>
+    <string name="conflict_compare_local">Your version</string>
+    <string name="conflict_compare_server">Server version</string>
+    <string name="conflict_compare_empty">(no text)</string>
+    <string name="conflict_resolved_keep_local">Your version is kept and will be uploaded.</string>
+    <string name="conflict_resolved_use_server">Server version loaded.</string>
+    <string name="conflict_resolve_failed">Could not resolve the conflict. Check the server connection.</string>
+    <string name="sync_legend_local_only_label">Local only</string>
+    <string name="sync_legend_local_only_desc">This note stays on this device only - either it hasn\'t been synced yet, or it\'s in a folder you excluded from sync.</string>
+    <string name="sync_legend_trash_hint">Deleted notes - and notes removed on another device - move to the trash, where you can restore them for %1$d days.</string>
+    <!-- unused since v2.9.0 — DELETED_ON_SERVER legend removed; strings kept to avoid ExtraTranslation in community locales -->
+    <string name="sync_legend_deleted_label" tools:ignore="UnusedResources">Deleted on server</string>
+    <string name="sync_legend_deleted_desc" tools:ignore="UnusedResources">This note was deleted on another device or directly on the server. It still exists locally.</string>
+    <!-- 🆕 v1.8.0 (IMPL_022): Sync banner deletion count -->
+    <!-- unused since v2.9.0 — server-deleted notes now move to trash (see sync_moved_to_trash_count) -->
+    <string name="sync_deleted_on_server_count" tools:ignore="UnusedResources">%d deleted on server</string>
+    <!-- 🆕 v2.9.0 (Trash): server-deleted notes are moved to the trash -->
+    <string name="sync_moved_to_trash_count">%d moved to trash</string>
+    <!-- v2.16.0: conflicts were missing from the sync result banner entirely -->
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%1$d conflict needs your decision</item>
+        <item quantity="other">%1$d conflicts need your decision</item>
+    </plurals>
+    <plurals name="sync_upload_failed_count">
+        <item quantity="one">%1$d note not uploaded</item>
+        <item quantity="other">%1$d notes not uploaded</item>
+    </plurals>
+    <!-- 🆕 v2.19.0: export problems (notes themselves are in sync) -->
+    <plurals name="sync_markdown_failed_count">
+        <item quantity="one">%1$d Markdown file not exported</item>
+        <item quantity="other">%1$d Markdown files not exported</item>
+    </plurals>
+    <plurals name="sync_assets_failed_count">
+        <item quantity="one">%1$d image not transferred</item>
+        <item quantity="other">%1$d images not transferred</item>
+    </plurals>
+    <string name="sync_markdown_import_failed">Markdown import failed</string>
+    <string name="sync_export_resolved">Missing files transferred</string>
+    <plurals name="sync_notes_synced_count">
+        <item quantity="one">%1$d note synced</item>
+        <item quantity="other">%1$d notes synced</item>
+    </plurals>
+    <!-- 🆕 v2.9.x (Trash): notes purged from server via „Empty trash" -->
+    <string name="sync_deleted_from_server_count">%1$d deleted from server</string>
+    <string name="sync_trashed_from_server_count">%1$d in trash</string>
+    <!-- 🆕 Issue #128: notes wrongly marked as deleted on server were brought back -->
+    <string name="sync_restored_count">%1$d restored</string>
+    <!-- 🆕 Issue #128: the server listing was incomplete, so deletion detection was skipped -->
+    <string name="sync_deletion_check_skipped">Deletion check skipped (server listing incomplete)</string>
+    <!-- 🆕 v1.8.0 (IMPL_006): Sync phase strings -->
+    <string name="sync_phase_preparing">Synchronizing…</string>
+    <string name="sync_phase_uploading">Uploading…</string>
+    <string name="sync_phase_uploading_exporting_markdown">Uploading &amp; exporting Markdown…</string>
+    <string name="sync_phase_downloading">Downloading…</string>
+    <string name="sync_phase_deleting">Deleting from server…</string>
+    <!-- 🆕 v1.10.0-P2: WorkManager quota/standby warning -->
+    <string name="sync_quota_warning">Sync was delayed by Android power management. Open the app regularly or disable battery optimization for reliable background sync.</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sort: Note List -->
+    <string name="sort_notes">Sort notes</string>
+    <string name="sort_ascending">Ascending</string>
+    <string name="sort_descending">Descending</string>
+    <string name="sort_by_updated">Last modified</string>
+    <string name="sort_by_created">Date created</string>
+    <string name="sort_by_name">Name</string>
+    <string name="sort_by_type">Type</string>
+    <string name="sort_by_color">Color</string>
+    <string name="sort_reset_default">Default</string>
+    <string name="close">Close</string>
+    <!-- 🔀 v1.8.0 (IMPL_020): Sort: Checklist -->
+    <string name="sort_checklist">Sort checklist</string>
+    <string name="sort_checklist_manual">Manual</string>
+    <string name="sort_checklist_alpha_asc">A → Z</string>
+    <string name="sort_checklist_alpha_desc">Z → A</string>
+    <string name="sort_checklist_unchecked_first">Unchecked first</string>
+    <string name="sort_checklist_checked_first">Checked first</string>
+    <string name="sort_checklist_creation_date" tools:ignore="MissingTranslation">Date created ↑</string>
+    <string name="sort_checklist_creation_date_desc" tools:ignore="MissingTranslation">Date created ↓</string>
+    <string name="apply">Apply</string>
+    <string name="sync_phase_importing_markdown">Importing Markdown…</string>
+    <string name="sync_phase_completed">Sync complete</string>
+    <string name="sync_phase_error">Sync failed</string>
+    <!-- ============================= -->
+    <!-- DELETE DIALOGS                -->
+    <!-- ============================= -->
+    <string name="delete_folder_message">How do you want to delete this folder?</string>
+    <string name="delete_folders_message">How do you want to delete these %1$d folders?</string>
+    <string name="delete_selection_message">How do you want to delete this selection?</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <!-- ============================= -->
+    <!-- SNACKBAR MESSAGES             -->
+    <!-- ============================= -->
+    <string name="snackbar_undo">UNDO</string>
+    <plurals name="snackbar_notes_deleted_from_server">
+        <item quantity="one">%d note deleted from server</item>
+        <item quantity="other">%d notes deleted from server</item>
+    </plurals>
+    <string name="snackbar_notes_deleted_from_server_partial">%1$d of %2$d notes deleted from server</string>
+    <string name="snackbar_server_delete_failed">Server deletion failed</string>
+    <string name="snackbar_delete_queued_for_sync">Server not reachable – deletion queued for next sync</string>
+    <string name="snackbar_delete_queued_e2ee">Sync paused: deletion queued until syncing resumes</string>
+    <string name="snackbar_folder_removed_from_server">Folder removed from server</string>
+    <string name="snackbar_folder_sync_queued">Folder will sync when reconnected</string>
+    <string name="snackbar_server_unreachable">Couldn\'t connect to the server</string>
+    <string name="snackbar_connection_timeout">The server took too long to respond</string>
+    <string name="snackbar_nothing_to_sync">Nothing to sync</string>
+    <!-- ============================= -->
+    <!-- TRASH (v2.9.0)                -->
+    <!-- ============================= -->
+    <string name="trash_title">Trash</string>
+    <string name="settings_trash_subtitle">Restore notes or delete them permanently</string>
+    <string name="trash_empty_state">Trash is empty</string>
+    <string name="trash_retention_duration_title">Delete notes in trash after</string>
+    <string name="trash_retention_immediate">Immediately</string>
+    <string name="trash_retention_immediate_hint">Existing items in the trash will be removed immediately.</string>
+    <string name="trash_retention_hint">Notes in the trash are deleted permanently after %1$d days.</string>
+    <string name="trash_retention_hint_immediate">Deleted notes are removed permanently right after the undo window.</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="trash_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="trash_restore_cd">Restore note</string>
+    <string name="trash_delete_forever">Delete permanently</string>
+    <string name="trash_delete_forever_cd">Delete note permanently</string>
+    <string name="trash_delete_forever_title">Delete permanently?</string>
+    <string name="trash_delete_forever_message">\"%s\" will be permanently deleted. This cannot be undone.</string>
+    <string name="trash_empty_action">Empty trash</string>
+    <string name="trash_empty_confirm_title">Empty trash?</string>
+    <plurals name="trash_empty_confirm_message">
+        <item quantity="one">%d note will be permanently deleted. This cannot be undone.</item>
+        <item quantity="other">%d notes will be permanently deleted. This cannot be undone.</item>
+    </plurals>
+    <string name="trash_empty_confirm_server_hint">Synced notes are also deleted from the server.</string>
+    <string name="snackbar_note_trashed">\"%s\" moved to trash</string>
+    <string name="snackbar_note_deleted_permanently">\"%1$s\" permanently deleted</string>
+    <plurals name="snackbar_notes_deleted_permanently">
+        <item quantity="one">%d note permanently deleted</item>
+        <item quantity="other">%d notes permanently deleted</item>
+    </plurals>
+    <plurals name="snackbar_notes_trashed">
+        <item quantity="one">%d note moved to trash</item>
+        <item quantity="other">%d notes moved to trash</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- ACTIVITY LOG (Issue #128 Teil 3) -->
+    <!-- ============================= -->
+    <string name="activity_log_title">Activity log</string>
+    <string name="settings_activity_log_subtitle">See what happened to your notes and when</string>
+    <string name="activity_log_empty_state">No activity yet</string>
+    <string name="activity_log_share_cd">Share log</string>
+    <string name="activity_log_clear_cd">Clear log</string>
+    <string name="activity_log_clear_confirm_title">Clear activity log?</string>
+    <string name="activity_log_clear_confirm_message">This only deletes the log on this device. It does not affect your notes.</string>
+    <string name="activity_log_today">Today</string>
+    <string name="activity_log_yesterday">Yesterday</string>
+    <string name="activity_log_note_gone_cd">Note no longer exists</string>
+    <string name="activity_log_origin_local">Device</string>
+    <string name="activity_log_origin_remote">Server</string>
+    <string name="activity_op_create">Created</string>
+    <string name="activity_op_edit">Edited</string>
+    <string name="activity_op_trash">Moved to trash</string>
+    <string name="activity_op_restore">Restored</string>
+    <string name="activity_op_restore_self_heal">Restored (was mistakenly marked deleted)</string>
+    <string name="activity_op_purge">Deleted permanently</string>
+    <string name="activity_op_purge_auto">Deleted permanently (trash retention expired)</string>
+    <string name="activity_op_upload">Uploaded to server</string>
+    <string name="activity_op_download">Downloaded from server</string>
+    <string name="activity_op_conflict">Conflict detected</string>
+    <string name="activity_op_folder_delete">Folder deleted: %1$s</string>
+    <string name="activity_op_sync_ok">Sync completed</string>
+    <string name="activity_op_sync_fail">Sync failed: %1$s</string>
+    <string name="activity_op_export_fail_markdown">Markdown file not exported: %1$s</string>
+    <string name="activity_op_export_fail_assets">Images not transferred: %1$s</string>
+    <string name="activity_op_export_fail_import">Markdown import aborted: %1$s</string>
+    <string name="activity_op_deletion_skipped">Deletion check skipped — server listing was incomplete</string>
+    <string name="activity_op_deletion_skipped_mass">Deletion check skipped: more than half of the notes are missing on the server</string>
+    <string name="activity_op_sync_unblocked">Sync resumed: the folder is no longer encrypted</string>
+    <string name="activity_folder_suffix">" · %1$s"</string>
+    <string name="activity_trigger_manual">Manual</string>
+    <string name="activity_trigger_resume">App opened</string>
+    <string name="activity_trigger_onsave">After saving</string>
+    <string name="activity_trigger_wifi">Wi-Fi</string>
+    <string name="activity_trigger_periodic">Scheduled</string>
+    <string name="activity_untitled_sync_entry">Sync</string>
+    <string name="snackbar_note_restored">Note restored</string>
+    <string name="snackbar_trash_emptied">Trash emptied</string>
+    <!-- ============================= -->
+    <!-- ARCHIVE (v2.11.0)             -->
+    <!-- ============================= -->
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Unarchive</string>
+    <string name="archive_empty_state_title">Archive is empty</string>
+    <string name="archive_empty_state_message">Archived notes appear here</string>
+    <!-- v2.16.0 (#141): search runs across every folder -->
+    <string name="search_empty_state_title">No notes found</string>
+    <string name="search_empty_state_message">Nothing matches your search — in this folder or any other.</string>
+    <string name="note_card_in_folder">In folder</string>
+    <string name="snackbar_note_archived">\"%s\" archived</string>
+    <string name="snackbar_note_unarchived">\"%s\" unarchived</string>
+    <plurals name="snackbar_notes_archived">
+        <item quantity="one">%d note archived</item>
+        <item quantity="other">%d notes archived</item>
+    </plurals>
+    <plurals name="snackbar_notes_unarchived">
+        <item quantity="one">%d note unarchived</item>
+        <item quantity="other">%d notes unarchived</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- SYNC ERROR MESSAGES           -->
+    <!-- ============================= -->
+    <string name="sync_error_ssl">SSL error</string>
+    <string name="sync_error_ssl_untrusted">Certificate not trusted. Test the connection in server settings to trust it.</string>
+    <string name="sync_error_ssl_hostname">Certificate does not match the host name. Check the server address or the certificate on the server.</string>
+    <string name="sync_error_ssl_expired">Server certificate expired or not yet valid. Check the date on the server and on this device.</string>
+    <string name="sync_error_auth_failed">Authentication failed</string>
+    <string name="sync_error_access_denied">Access denied</string>
+    <string name="sync_error_path_not_found">Server path not found</string>
+    <string name="sync_error_server">Server error</string>
+    <string name="sync_error_http">HTTP error: %d</string>
+    <!-- 🆕 v2.19.0: readable reasons for failed Markdown/image transfers -->
+    <string name="sync_error_conflict_path">The folder on the server is missing or blocked by a file.</string>
+    <string name="sync_error_too_large">The file is too large for the server.</string>
+    <string name="sync_error_storage_full">The server storage is full.</string>
+    <string name="sync_error_unknown">Unknown error</string>
+    <!-- 🔧 v2.3.0 (Issue #55): Better error messages for MKCOL/WebDAV failures -->
+    <string name="sync_error_mkcol_failed">Cannot create sync folder. Please verify your WebDAV URL includes the full path (e.g. /remote.php/dav/files/USERNAME/).</string>
+    <string name="sync_error_not_webdav">URL is not a WebDAV endpoint. Please verify the full WebDAV path (e.g. /remote.php/dav/files/USERNAME/).</string>
+    <string name="sync_e2ee_blocked_short">Sync paused: this folder was encrypted on another device</string>
+    <string name="restore_e2ee_blocked">This sync folder was end-to-end encrypted on another device. This version can\'t read encrypted notes, so nothing was restored. Your local notes were not changed.</string>
+    <string name="sync_e2ee_blocked_long">Another device turned on end-to-end encryption for this sync folder. This version can\'t read encrypted notes, so syncing is paused and nothing on the server is changed. Your notes stay on this device and your changes are kept. Update the app, or turn encryption off on the other device.</string>
+    <string name="sync_status_paused">Sync paused</string>
+    <!-- ============================= -->
+    <!-- URL VALIDATION ERRORS         -->
+    <!-- ============================= -->
+    <string name="error_http_local_only">HTTP is only allowed for local servers (e.g. 192.168.x.x, 10.x.x.x, nas.local). For public servers, please use HTTPS.</string>
+    <string name="error_invalid_protocol">Invalid protocol: %s. Please use HTTP or HTTPS.</string>
+    <string name="error_invalid_url">Invalid URL: %s</string>
+    <string name="error_server_not_configured">WebDAV server not fully configured</string>
+    <string name="error_sardine_client_failed">WebDAV client could not be created</string>
+    <string name="error_server_url_not_configured">Server URL not configured</string>
+    <string name="error_credentials_not_configured">Server credentials not configured</string>
+    <!-- ============================= -->
+    <!-- NOTE EDITOR                   -->
+    <!-- ============================= -->
+    <string name="new_note">New Note</string>
+    <string name="edit_note">Edit Note</string>
+    <string name="new_checklist">New List</string>
+    <string name="edit_checklist">Edit List</string>
+    <string name="toolbar_title_new">New</string>
+    <string name="toolbar_title_edit">Edit</string>
+    <string name="title">Title</string>
+    <string name="content">Content</string>
+    <string name="back">Back</string>
+    <string name="save">Save</string>
+    <string name="add_item">Add item</string>
+    <string name="item_placeholder">New item…</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="delete_item">Delete item</string>
+    <string name="note_is_empty">Note is empty</string>
+    <string name="note_saved">Note saved</string>
+    <string name="note_save_failed">Could not save the note. Is the storage full?</string>
+    <string name="note_deleted">Note deleted</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MAIN               -->
+    <!-- ============================= -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_group_sync">Synchronization</string>
+    <string name="settings_group_data">Data</string>
+    <string name="settings_group_info">Info</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_server">Server Settings</string>
+    <string name="settings_server_status_reachable">Reachable</string>
+    <string name="settings_server_status_unreachable">Not reachable</string>
+    <string name="settings_server_status_checking">Checking…</string>
+    <string name="settings_server_status_offline_mode">Offline Mode</string>
+    <string name="settings_server_status_not_configured">Not configured</string>
+    <string name="settings_sync">Sync &amp; Notifications</string>
+    <string name="settings_sync_offline_mode">Offline Mode</string>
+    <string name="settings_sync_manual_only">Manual sync only</string>
+    <string name="settings_sync_triggers_active">%d triggers active</string>
+    <string name="settings_sync_notifications_enabled">Notifications enabled</string>
+    <string name="settings_sync_notifications_errors_only">Errors and warnings only</string>
+    <string name="settings_sync_notifications_disabled">Notifications disabled</string>
+    <string name="settings_markdown">Markdown Desktop Integration</string>
+    <string name="settings_backup">Backup &amp; Restore</string>
+    <string name="settings_backup_subtitle">Local or server backup</string>
+    <!-- Issue #21: Notes Import -->
+    <string name="settings_import_title">Import Notes</string>
+    <string name="settings_import_subtitle">Import notes from files, server, or Google Keep</string>
+    <string name="import_section_server">From WebDAV Server</string>
+    <string name="import_section_local">From Device</string>
+    <string name="import_info_text">Import .md, .json, or .txt files as HeyNote. Imported notes will be synced on next synchronization. Original files remain unchanged.</string>
+    <string name="settings_import_from_server">Scan WebDAV Server</string>
+    <string name="settings_import_from_file">Select Files from Device</string>
+    <string name="import_dialog_scanning">Scanning…</string>
+    <string name="import_dialog_found">%d importable files found</string>
+    <string name="import_button_import">Import %d files</string>
+    <string name="import_no_files_found">No importable files found</string>
+    <string name="import_dialog_complete">%1$d imported, %2$d skipped, %3$d failed</string>
+    <string name="import_zero_notes_hint">No notes could be imported. The file may be corrupted or in an unsupported format.</string>
+    <string name="import_error_backup_file">This is a HeyNote backup file. Restore it under Settings \u2192 Backup &amp; Restore \u2192 Restore from File.</string>
+    <string name="import_server_info">Scans your WebDAV server for importable note files in all subfolders. JSON files with matching note IDs will be synced directly.</string>
+    <string name="import_local_info">Select .md, .json, or .txt files directly from your device storage.</string>
+    <string name="import_conflict_label">Conflict strategy</string>
+    <string name="import_conflict_always_create">Always create (may duplicate)</string>
+    <string name="import_conflict_skip">Skip existing (default)</string>
+    <string name="import_conflict_replace">Replace existing</string>
+    <string name="import_cancel">Cancel</string>
+    <string name="import_select_all">Select all</string>
+    <string name="import_deselect_all">Deselect all</string>
+    <string name="settings_about">About this App</string>
+    <string name="settings_debug">Debug &amp; Diagnostics</string>
+    <string name="settings_debug_logging_on">Logging: On</string>
+    <string name="settings_debug_logging_off">Logging: Off</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SERVER             -->
+    <!-- ============================= -->
+    <string name="server_settings_title">Server Settings</string>
+    <string name="server_connection_type">Connection Type</string>
+    <string name="server_connection_http">Internal (HTTP)</string>
+    <string name="server_connection_https">External (HTTPS)</string>
+    <string name="server_connection_http_hint">HTTP only for local networks (e.g. 192.168.x.x, 10.x.x.x)</string>
+    <string name="server_connection_https_hint">HTTPS for secure connections over the internet</string>
+    <string name="server_address">Server Address</string>
+    <string name="server_address_hint">e.g. http://192.168.0.188:8080/notes</string>
+    <string name="server_advanced_settings">Advanced</string>
+    <string name="sync_folder_name">Sync folder</string>
+    <string name="sync_folder_name_hint">Folder name on the WebDAV server (default: notes). This also affects the Markdown folder (e.g. notes → notes-md). Only change this if you know what you\'re doing.</string>
+    <!-- 🆕 v2.11.0: Folder change confirmation dialog -->
+    <string name="folder_change_dialog_title">Change sync folder?</string>
+    <string name="folder_change_dialog_message">You are switching the sync folder from \"%1$s\" to \"%2$s\". What should happen to your current notes?</string>
+    <string name="folder_change_dialog_data_loss_warning">Warning: %1$d note(s) have not been uploaded yet. If you don\'t take them along, they will be lost.</string>
+    <string name="folder_change_action_migrate">Take notes along</string>
+    <string name="folder_change_action_switch">Don\'t take along</string>
+    <string name="folder_change_local_only_confirm_title">Delete local-only notes?</string>
+    <string name="folder_change_local_only_confirm_message">%1$d note(s) exist only on this device and were never uploaded. Switching folders deletes them permanently. Important notes? Back them up first via \"Backup &amp; Restore\".</string>
+    <string name="folder_change_local_only_confirm_button">Delete and switch</string>
+    <string name="folder_change_in_progress">Applying folder change…</string>
+    <!-- 🆕 v2.12.0: Same dialog, server change / both changed at once -->
+    <string name="server_change_dialog_title">Change server?</string>
+    <string name="server_change_dialog_message">You are switching the server from \"%1$s\" to \"%2$s\". What should happen to your current notes?</string>
+    <string name="remote_change_dialog_title">Change server and folder?</string>
+    <string name="remote_change_dialog_message">You are switching to a different server and sync folder. What should happen to your current notes?</string>
+    <!-- v1.10.0: Connection Timeout Settings -->
+    <string name="server_timeout_label">Connection Timeout: %d seconds</string>
+    <string name="server_timeout_description">Time to wait before a connection attempt is considered failed. Lower values give faster feedback when the server is unreachable.</string>
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="server_password_show">Show</string>
+    <string name="server_password_hide">Hide</string>
+    <string name="server_status_label">Server Status:</string>
+    <string name="server_status_reachable">Reachable</string>
+    <string name="server_status_unreachable">Not reachable</string>
+    <string name="server_status_certificate">Certificate not trusted</string>
+    <string name="server_status_checking">Checking…</string>
+    <string name="server_status_offline_mode">Offline mode active</string>
+    <string name="server_status_not_configured">Not configured</string>
+    <string name="server_status_unknown">Unknown</string>
+    <string name="server_offline_mode_title">Offline Mode</string>
+    <string name="server_offline_mode_subtitle">Disable all network features</string>
+    <string name="test_connection">Test Connection</string>
+    <string name="sync_now">Sync now</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - SYNC               -->
+    <!-- ============================= -->
+    <string name="sync_settings_title">Sync &amp; Notifications</string>
+    <string name="sync_interval_15min_title">Every 15 minutes</string>
+    <string name="sync_interval_30min_title">Every 30 minutes (Recommended)</string>
+    <string name="sync_interval_60min_title">Every 60 minutes</string>
+    <!-- Legacy -->
+
+    <!-- 🌟 v1.6.0: Configurable Sync Triggers -->
+
+    <!-- 🆕 v1.8.0: Sync Settings Restructure -->
+    <string name="sync_section_triggers">Sync Triggers</string>
+    <string name="sync_section_network_performance">Network</string>
+    <string name="sync_section_notifications">Notifications</string>
+    <string name="notifications_enabled_title">Notifications</string>
+    <string name="notifications_enabled_subtitle">Show notifications for sync events</string>
+    <string name="notifications_errors_only_title">Errors and warnings only</string>
+    <string name="notifications_errors_only_subtitle">Hide success notifications, only show errors and warnings</string>
+    <string name="notifications_server_warning_title">Server unreachable warning</string>
+    <string name="notifications_server_warning_subtitle">Warn when the server has been unreachable for over 24 hours</string>
+    <string name="notifications_permission_rationale_title">Notification permission required</string>
+    <string name="notifications_permission_rationale_message">To show sync notifications, the app needs permission to send notifications. Please grant the permission in the next dialog.</string>
+    <string name="notifications_permission_settings_title">Notifications blocked</string>
+    <string name="notifications_permission_settings_message">Notification permission was permanently denied. To enable notifications, please allow them in the app settings.</string>
+    <string name="notifications_permission_open_settings">Open Settings</string>
+    <string name="sync_wifi_only_hint">WiFi-Connect Trigger is not affected by this setting \u2013 it always syncs when WiFi is connected.</string>
+    <string name="sync_wifi_only_error">Sync only works when WiFi is connected</string>
+    <string name="sync_trigger_on_save_title">After Saving</string>
+    <string name="sync_trigger_on_save_subtitle">Sync immediately after each change</string>
+    <string name="sync_trigger_on_resume_title">On App Start</string>
+    <string name="sync_trigger_on_resume_subtitle">Sync when the app is opened</string>
+    <string name="sync_trigger_wifi_connect_title">On WiFi Connection</string>
+    <string name="sync_trigger_wifi_connect_subtitle">Sync when WiFi is connected</string>
+    <string name="sync_trigger_periodic_title">Automatically every X minutes</string>
+    <string name="sync_trigger_periodic_subtitle">Regular background sync</string>
+    <string name="sync_trigger_boot_title">After Device Restart</string>
+    <string name="sync_trigger_boot_subtitle">Starts background sync after reboot</string>
+    <!-- 🆕 v1.7.0: WiFi-Only Sync -->
+    <string name="sync_wifi_only_title">WiFi-only sync</string>
+    <string name="sync_wifi_only_subtitle">Sync only when connected to WiFi. Saves mobile data and prevents long wait times.</string>
+    <string name="sync_manual_hint">Manual sync (toolbar/pull-to-refresh) is also available.</string>
+    <string name="sync_manual_hint_disabled">Sync is not available in offline mode.</string>
+    <string name="sync_offline_mode_message">You are using the app in offline mode. Set up a server to synchronize notes.</string>
+    <string name="sync_no_server_message">No server configured. Set up a server to synchronize notes.</string>
+    <string name="sync_offline_mode_button">Set Up Server</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - MARKDOWN           -->
+    <!-- ============================= -->
+    <string name="markdown_dialog_title">Markdown Auto-Sync</string>
+    <string name="markdown_export_complete">Export complete</string>
+    <string name="markdown_export_progress">Exporting %1$d/%2$d notes…</string>
+    <string name="markdown_checking_server">Checking server connection…</string>
+    <string name="markdown_info">Exports notes additionally as .md files. Mount WebDAV as a network drive to edit them with your favorite Markdown editor. JSON sync remains the primary format.</string>
+    <string name="markdown_auto_sync_title">Markdown Auto-Sync</string>
+    <string name="markdown_auto_sync_subtitle">Automatically syncs notes as .md files (upload + download on each sync)</string>
+    <string name="markdown_manual_sync_info">Manual sync exports all notes as .md files and imports .md files from the server. Useful for one-time sync.</string>
+    <string name="markdown_manual_sync_button">Manual Markdown Sync</string>
+    <string name="markdown_folder_label">MD folder (WebDAV network drive)</string>
+    <string name="markdown_folder_copy_cd">Copy path</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - BACKUP             -->
+    <!-- ============================= -->
+    <string name="backup_settings_title">Backup &amp; Restore</string>
+    <string name="backup_auto_info">A safety backup is automatically created before each restore.</string>
+    <string name="backup_local_section">Local Backup</string>
+    <string name="backup_create">Create Backup</string>
+    <string name="backup_restore_file">Restore from File</string>
+    <!-- 🔐 v1.7.0: Encryption -->
+    <string name="backup_encryption_title">Encrypt Backup</string>
+    <string name="backup_encryption_subtitle">Password-protect your backup file</string>
+    <string name="backup_include_server_settings_title">Include App Settings</string>
+    <string name="backup_include_server_settings_subtitle">Also back up server connection, sync, display, and notification settings</string>
+    <string name="backup_server_settings_encryption_hint">App settings include your server credentials in plain text. Enabling encryption is strongly recommended.</string>
+    <string name="server_credentials_unencrypted_warning">This device\'s key store is unavailable, so your credentials are stored unencrypted. They are excluded from backups and will be encrypted automatically as soon as the key store works again.</string>
+    <string name="server_credentials_unencrypted_snackbar">Key store unavailable — credentials stored unencrypted</string>
+    <string name="server_credentials_missing_warning">No credentials are stored for this server, so nothing will sync until you enter them. Credentials are not carried over to a new device.</string>
+    <string name="backup_restore_server_settings_label">Restore app settings (if included in backup)</string>
+    <string name="backup_encryption_password">Password</string>
+    <string name="backup_encryption_password_hint">Enter password (min. 8 characters)</string>
+    <string name="backup_encryption_confirm">Confirm Password</string>
+    <string name="backup_encryption_confirm_hint">Re-enter password</string>
+    <string name="backup_decryption_required">Encrypted Backup</string>
+    <string name="backup_server_section">Server Backup</string>
+    <string name="backup_restore_server">Restore from Server</string>
+    <string name="backup_restore_dialog_title">Restore Backup?</string>
+    <string name="backup_restore_source">Source: %s</string>
+    <string name="backup_restore_source_file">Local File</string>
+    <string name="backup_restore_source_server">WebDAV Server</string>
+    <string name="backup_restore_mode_label">Restore Mode:</string>
+    <string name="backup_mode_merge_title">Merge (Default)</string>
+    <string name="backup_mode_merge_subtitle">Add new, keep existing</string>
+    <string name="backup_mode_replace_title">Replace</string>
+    <string name="backup_mode_replace_subtitle">Delete all &amp; import backup</string>
+    <string name="backup_mode_overwrite_title">Overwrite duplicates</string>
+    <string name="backup_mode_overwrite_subtitle">Backup wins on conflicts</string>
+    <string name="backup_restore_info">A safety backup will be automatically created before restoring.</string>
+    <string name="backup_restore_button">Restore</string>
+    <!-- Legacy -->
+
+    <!-- ============================= -->
+    <!-- SETTINGS - DEBUG              -->
+    <!-- ============================= -->
+    <string name="debug_settings_title">Debug &amp; Diagnostics</string>
+    <string name="debug_logging_section">Logging</string>
+    <string name="debug_file_logging_title">File Logging</string>
+    <string name="debug_file_logging_subtitle">Save sync logs to file</string>
+    <!-- 🆕 v2.2.0: Persistent sync debug log -->
+    <string name="debug_sync_debug_logging_title">Persistent sync debug log</string>
+    <string name="debug_sync_debug_logging_subtitle">Records sync triggers and outcomes for diagnosing background sync issues.</string>
+    <string name="debug_privacy_info">Privacy: Logs are stored locally on your device. The app never uploads them anywhere; sharing or sending one always goes through an app you pick. Logs contain sync activities for troubleshooting. You can delete or export them at any time. Exporting replaces your server address, user name, note titles and folder names with placeholders. Very short names (under three characters) and note IDs remain, check the file before you send it.</string>
+    <string name="debug_send_to_developer">Send log to developer</string>
+    <string name="debug_logs_mail_subject">HeyNote %1$s (%2$d) %3$s: sync log</string>
+    <string name="debug_logs_mail_body">Device: %1$s\nAndroid: %2$s (API %3$d)\n\nWhat went wrong (optional):\n</string>
+    <string name="debug_send_no_mail_app">No email app found. Use "Export logs" instead.</string>
+    <string name="debug_log_actions_section">Log Actions</string>
+    <string name="debug_export_logs">Export &amp; Share Logs</string>
+    <string name="debug_logs_subject">SimpleNotes Sync Logs</string>
+    <string name="debug_logs_share_via">Share logs via…</string>
+    <string name="debug_delete_logs">Delete Logs</string>
+    <string name="debug_delete_logs_title">Delete logs?</string>
+    <string name="debug_delete_logs_message">All saved sync logs will be permanently deleted.</string>
+    <string name="debug_after_export_title">Disable File Logging?</string>
+    <string name="debug_after_export_message">You can disable file logging now that you\'ve shared the logs. File logging can be re-enabled here at any time.</string>
+    <string name="debug_after_export_disable">Disable Logging</string>
+    <string name="debug_after_export_keep">Keep Enabled</string>
+    <!-- 🆕 v2.2.0: Robust log export feedback -->
+    <string name="debug_export_preparing">Preparing export…</string>
+    <string name="debug_export_empty_message">No log files found to export</string>
+    <string name="debug_export_failed_toast">Could not open share sheet — no compatible app installed</string>
+    <string name="debug_test_section">Test Mode</string>
+    <string name="debug_reset_changelog">Reset Changelog Dialog</string>
+    <string name="debug_reset_changelog_desc">Show changelog on next app start</string>
+    <string name="debug_changelog_reset">Changelog will show on next start</string>
+    <string name="debug_sync_section">Sync</string>
+    <string name="debug_clear_etag_cache_title">Clear E-Tag cache</string>
+    <string name="debug_clear_etag_cache_subtitle">Removes cached E-Tags and content hashes. The next sync fully re-compares all notes with the server.</string>
+    <string name="debug_clear_etag_cache_dialog_title">Clear E-Tag cache?</string>
+    <string name="debug_clear_etag_cache_dialog_message">Removes E-Tags and content hashes for all notes. The next sync will re-compare all notes with the server. Note contents are not changed.</string>
+    <string name="debug_clear_etag_cache_confirm">Clear</string>
+    <string name="debug_etag_cache_cleared">E-Tag cache cleared.</string>
+    <string name="debug_calendar_experiment_section">Calendar Parsing (Experiment)</string>
+    <string name="calendar_experiment_open">Test parsing strategies</string>
+    <string name="calendar_experiment_title">Test calendar parsing</string>
+    <string name="calendar_experiment_input_label">Example text</string>
+    <string name="calendar_experiment_input_placeholder">Max Mustermann 0176 12345678 max.mustermann@example.com / Musterstr. 5 / Fenster reparieren / Auftraggeber Meier GmbH</string>
+    <string name="calendar_experiment_strategy_section">Strategy</string>
+    <string name="calendar_experiment_strategy_raw">Raw text (baseline)</string>
+    <string name="calendar_experiment_strategy_raw_subtitle">Whole text becomes the title, nothing is parsed.</string>
+    <string name="calendar_experiment_strategy_positional">Fixed order</string>
+    <string name="calendar_experiment_strategy_positional_subtitle">1st segment → title, 2nd → location, rest → description. Example: \"Max Mustermann / Musterstr. 5 / Fenster reparieren\"</string>
+    <string name="calendar_experiment_strategy_phone_regex">Phone regex + order</string>
+    <string name="calendar_experiment_strategy_phone_regex_subtitle">Like above, plus a phone number anywhere in the text is detected and moved to the description.</string>
+    <string name="calendar_experiment_strategy_label_prefix">Label prefixes</string>
+    <string name="calendar_experiment_strategy_label_prefix_subtitle">Each segment needs a prefix before \':\', e.g. \"N: Max Mustermann / T: 0176 12345678 / A: Musterstr. 5 / E: max@example.com\". Known prefixes: n/name/titel, t/tel/telefon, a/adresse/str, e/email/gast → guests. Unknown or missing prefix → description.</string>
+    <string name="calendar_experiment_strategy_phone_email_regex">Phone + email regex</string>
+    <string name="calendar_experiment_strategy_phone_email_regex_subtitle">Like phone regex, plus an email address anywhere in the text is detected and moved to the guests field (for calendar guests / EXTRA_EMAIL).</string>
+    <string name="calendar_experiment_preview_section">Preview</string>
+    <string name="calendar_experiment_preview_title">Title</string>
+    <string name="calendar_experiment_preview_location">Location</string>
+    <string name="calendar_experiment_preview_description">Description</string>
+    <string name="calendar_experiment_preview_attendees">Guests (email)</string>
+    <string name="calendar_experiment_hint">Your choice is saved and used for calendar export right away.</string>
+    <!-- 🔧 v1.10.1: Easter-Egg Developer Options -->
+    <string name="developer_options_countdown">%d taps to unlock developer options</string>
+    <string name="developer_options_unlocked">Developer options unlocked</string>
+    <string name="developer_options_already_unlocked">Developer options are already unlocked</string>
+    <!-- Legacy -->
+
+    <!-- ============================= -->
+    <!-- SETTINGS - LANGUAGE           -->
+    <!-- ============================= -->
+    <string name="language_settings_title">Language</string>
+    <string name="language_system_default">System Default</string>
+    <string name="language_english">English</string>
+    <string name="language_german">Deutsch</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_french">Français</string>
+    <string name="language_indonesian">Bahasa Indonesia</string>
+    <string name="language_italian">Italiano</string>
+    <string name="language_norwegian">Norsk bokmål</string>
+    <string name="language_polish">Polski</string>
+    <string name="language_russian">Русский</string>
+    <string name="language_turkish">Türkçe</string>
+    <string name="language_ukrainian">Українська</string>
+    <string name="language_chinese_simplified">Chinese (Simplified)</string>
+    <string name="language_info">Choose your preferred language. The view will briefly refresh to apply the change.</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - DISPLAY            -->
+    <!-- ============================= -->
+    <string name="display_settings_title">Display</string>
+    <string name="settings_section_note_list">Note list</string>
+    <string name="display_mode_title">Note Display Mode</string>
+    <string name="display_mode_list">List View</string>
+    <string name="display_mode_grid">Grid View</string>
+    <string name="display_mode_info">Grid view arranges notes in multiple columns. The number of columns adapts automatically to your device\'s display size and text scale settings.</string>
+    <!-- 🆕 v2.1.0 (F46): Grid Column Control -->
+    <string name="grid_scaling_title">Grid Column Scaling</string>
+    <string name="grid_adaptive_scaling_title">Automatic scaling</string>
+    <string name="grid_adaptive_scaling_subtitle">Columns adapt to display size and text scale</string>
+    <string name="grid_manual_columns_title">Column count</string>
+    <string name="grid_scaling_info">With automatic scaling, the number of columns adapts to your device\'s display size and text scale. When disabled, a fixed column count is used regardless of display settings.</string>
+    <!-- 🆕 v2.11.0: Note preview length -->
+    <string name="note_preview_length_title">Note preview length</string>
+    <string name="note_preview_length_info">Controls how many lines (or checklist items) are shown in the note preview, in both List and Grid view.</string>
+    <!-- 🆕 Discussion #110 -->
+    <string name="note_preview_length_title_only">Title only</string>
+    <string name="note_preview_length_compact">Compact</string>
+    <string name="note_preview_length_standard">Standard</string>
+    <string name="note_preview_length_long">Long</string>
+    <string name="note_preview_length_extra_long">Extra long</string>
+    <!-- 🆕 v1.9.0 (F05): Custom App Title -->
+    <string name="custom_app_title_section">App Title</string>
+    <string name="custom_app_title_label">Custom title</string>
+    <string name="custom_app_title_placeholder">HeyNote</string>
+    <string name="custom_app_title_info">Set a custom title for the main screen. Leave empty to use the default \"HeyNote\" title. Maximum 30 characters.</string>
+    <string name="custom_app_title_char_count">%1$d / %2$d</string>
+    <!-- 🆕 v1.9.0: Autosave -->
+    <string name="settings_subtitle_autosave_on">Auto-save</string>
+    <string name="settings_subtitle_autosave_off">Manual save</string>
+    <string name="autosave_section">Editor</string>
+    <string name="autosave_toggle">Autosave</string>
+    <string name="autosave_description">Saves after 3 s of inactivity and when leaving the editor</string>
+    <string name="autosave_info">When enabled, your note is saved automatically while you type and when you navigate back. Sync only runs on manual save.</string>
+    <string name="editor_default_preview_mode_toggle">Open in preview mode</string>
+    <string name="editor_default_preview_mode_description">Text notes open in read mode by default. Disable to start in edit mode.</string>
+    <!-- UI beta (#131) -->
+    <string name="settings_new_design_toggle">New design (beta)</string>
+    <string name="settings_new_design_description">Try the new editor and note list. Turn off to go back to the current design.</string>
+    <string name="editor_formatting_bar_toggle">Formatting bar</string>
+    <string name="editor_formatting_bar_description">Show the Markdown buttons while writing a text note.</string>
+    <string name="editor_title_field_toggle">Title field</string>
+    <string name="editor_title_field_description">Show an empty title above new and untitled notes. Notes with a title always show it.</string>
+    <string name="editor_add_title">Add title</string>
+    <string name="editor_meta_edited">Edited %1$s</string>
+    <string name="editor_checklist_meta">%1$d open · %2$d completed</string>
+    <string name="editor_saved">Saved</string>
+    <!-- 🆕 Issue #156: Checklist read mode -->
+    <string name="editor_checklist_read_mode_toggle">Open checklists in read mode</string>
+    <string name="editor_checklist_read_mode_description">Checklists open read-only. Tap anywhere on an item to check it off, use the pencil icon to edit.</string>
+    <!-- 🆕 v2.11.0: Default note color -->
+    <string name="settings_default_note_color_title">Default note color</string>
+    <string name="settings_default_note_color_subtitle">Applied to new notes</string>
+    <!-- 🆕 v2.11.0: New-note cursor focus -->
+    <string name="editor_new_note_focus_content_toggle">Start cursor in content</string>
+    <string name="editor_new_note_focus_content_description">New notes focus the content field instead of the title. Checklists focus the first item.</string>
+    <!-- 🆕 Issue #112: Checklist scroll behaviour on un-check -->
+    <string name="checklist_scroll_top_on_uncheck_toggle">Scroll to unchecked item</string>
+    <string name="checklist_scroll_top_on_uncheck_description">Unchecking an item scrolls the checklist to where it lands. Turn off to keep the current position.</string>
+    <!-- (#126 follow-up): word counter visibility -->
+    <string name="word_counter_toggle">Word counter</string>
+    <string name="word_counter_always">Always</string>
+    <string name="word_counter_preview_only">Only in read mode</string>
+    <string name="word_counter_off">Off</string>
+    <string name="word_counter_description">Shows words and characters in the note editor. Tap it to switch to characters, tap again to hide it.</string>
+    <!-- 🆕 Issue #100: Note card timestamp/icon visibility -->
+    <string name="note_card_show_timestamp_toggle">Show timestamp</string>
+    <string name="note_card_show_timestamp_description">Show the last-edited timestamp on note cards.</string>
+    <string name="note_card_show_icon_toggle">Show note icon</string>
+    <string name="note_card_show_icon_description">Show the type icon and pin badge on note cards.</string>
+    <string name="note_card_hide_checked_toggle">Hide completed items in previews</string>
+    <string name="note_card_hide_checked_description">Checklist previews on note cards and widgets show only open items and how many are completed.</string>
+    <!-- 🆕 Bild-Attachments: Image compression mode -->
+    <string name="settings_image_compression_title">Image compression</string>
+    <string name="settings_image_compression_info">Applies when you insert a new image into a note. Already-inserted images are not reprocessed.</string>
+    <string name="image_compression_mode_compressed">Compressed (recommended)</string>
+    <string name="image_compression_mode_compressed_subtitle">WebP, resized to max. 1920px. Smaller files; strips EXIF/GPS location data.</string>
+    <string name="image_compression_mode_lossless">Lossless</string>
+    <string name="image_compression_mode_lossless_subtitle">WebP without quality loss, resized to max. 1920px. Larger files; strips EXIF/GPS data.</string>
+    <string name="image_compression_mode_original">Original</string>
+    <string name="image_compression_mode_original_subtitle">Keeps the file as-is, unresized. Largest files; keeps EXIF/GPS location data.</string>
+    <string name="settings_default_image_size_title">Default image size</string>
+    <string name="settings_default_image_size_info">Applies when you insert a new image into a note. Size of already-inserted images is unaffected — change it per image via long-press.</string>
+    <!-- v2.0.0: Theme System -->
+    <string name="theme_mode_title">Appearance</string>
+    <string name="theme_mode_subsection">Mode</string>
+    <string name="theme_mode_system">System (follow device)</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_mode_amoled">AMOLED (pure black)</string>
+    <string name="theme_color_title">Color scheme</string>
+    <string name="theme_color_default">Default</string>
+    <string name="theme_color_blue">Blue</string>
+    <string name="theme_color_green">Green</string>
+    <string name="theme_color_red">Red</string>
+    <string name="theme_color_purple">Purple</string>
+    <string name="theme_color_orange">Orange</string>
+    <string name="theme_color_dynamic">Dynamic</string>
+    <string name="theme_color_dynamic_unavailable">Dynamic colors require Android 12+</string>
+    <string name="font_size_title">Text size</string>
+    <string name="font_size_system">System</string>
+    <string name="font_size_small">Small</string>
+    <string name="font_size_normal">Normal</string>
+    <string name="font_size_large">Large</string>
+    <string name="font_size_xlarge">Extra large</string>
+    <string name="autosave_indicator">Saved</string>
+    <!-- 🆕 v1.10.0: Undo/Redo -->
+    <string name="editor_undo">Undo</string>
+    <string name="editor_redo">Redo</string>
+    <!-- 🆕 v1.9.0 (F06): Note Filter -->
+     <string name="filter_all">All</string>
+    <string name="filter_text_only">Text</string>
+    <string name="filter_checklist_only">Lists</string>
+    <!-- 🆕 v2.5.0: Farbfilter -->
+     <string name="filter_color">Filter by color</string>
+    <string name="filter_color_all">All colors</string>
+    <!-- 🆕 v2.11.0: Archive overflow menu entry -->
+     <string name="filter_archive">Archive</string>
+    <!-- v1.9.0 (F10): Search -->
+    <string name="search_notes_placeholder">Search…</string>
+    <string name="search_clear">Clear search</string>
+    <!-- v1.9.0 (F11): Filter row toggle -->
+    <string name="toggle_filter_row">Toggle filter bar</string>
+    <!-- 🆕 v1.9.0 (F07): Markdown Preview -->
+    <string name="editor_toggle_preview">Toggle Markdown preview</string>
+    <string name="editor_toggle_read_mode">Toggle read mode</string>
+    <!-- 🆕 Issue #156 -->
+    <!-- 🆕 v1.9.0 (F07): Markdown Toolbar -->
+    <string name="md_toolbar_bold">Bold</string>
+    <string name="md_toolbar_italic">Italic</string>
+    <string name="md_toolbar_strikethrough">Strikethrough</string>
+    <string name="md_toolbar_heading">Heading</string>
+    <string name="md_toolbar_code">Code</string>
+    <string name="md_toolbar_code_block">Code block</string>
+    <string name="md_toolbar_link">Link</string>
+    <string name="md_toolbar_image">Insert image</string>
+    <string name="image_attach_failed">Could not add image (not enough storage or unreadable file)</string>
+    <string name="markdown_image_missing">Image not available</string>
+    <!-- 🆕 Image Attachments v2: long-press menu on block images -->
+    <string name="image_menu_align_left">Align left</string>
+    <string name="image_menu_align_center">Align center</string>
+    <string name="image_menu_align_right">Align right</string>
+    <string name="image_menu_align_inline">Inline with text</string>
+    <string name="image_menu_size_small">S</string>
+    <string name="image_menu_size_medium">M</string>
+    <string name="image_menu_size_large">L</string>
+    <string name="image_menu_size_full">XL</string>
+    <string name="image_menu_info">Image information</string>
+    <string name="image_menu_copy">Copy image</string>
+    <string name="image_menu_alt_text">Alt text</string>
+    <string name="image_info_title">Image information</string>
+    <string name="image_info_dimensions">Dimensions</string>
+    <string name="image_info_file_size">File size</string>
+    <string name="image_info_date_taken">Date taken</string>
+    <string name="image_info_camera">Camera</string>
+    <string name="image_info_iso">ISO</string>
+    <string name="image_info_exposure">Exposure time</string>
+    <string name="image_info_focal_length">Focal length</string>
+    <string name="image_info_location">Location</string>
+    <string name="image_info_close">Close</string>
+    <string name="md_toolbar_list">List</string>
+    <string name="md_toolbar_rule">Horizontal rule</string>
+    <string name="md_toolbar_table">Table</string>
+    <!-- Placeholders written into the note when the toolbar inserts a table skeleton -->
+    <string name="md_table_header_placeholder">Header</string>
+    <string name="md_table_cell_placeholder">Cell</string>
+    <!-- 🆕 v2.2.0: Markdown Checklist Button -->
+    <string name="md_toolbar_checklist">Checklist</string>
+    <!-- ============================= -->
+    <!-- SETTINGS - ABOUT              -->
+    <!-- ============================= -->
+    <string name="about_settings_title">About this App</string>
+    <string name="about_app_name">HeyNote</string>
+    <string name="about_app_description">A lightweight Markdown notebook for private multi-device deployment, supporting Synology WebDAV two-way sync, AES-256 encrypted Private Space, multi-label filtering, HD long-image sharing, and responsive cross-screen layouts.</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="about_build_info">Build: %1$s · %2$s</string>
+    <string name="about_beta_notice">Beta build. Diagnostic logging is on so you can send a sync log with a report. Settings → Debug &amp; Diagnostics to export or switch it off. Exported logs have your server address, user name and note titles replaced.</string>
+    <string name="about_links_section">Links</string>
+    <string name="about_app_section">App</string>
+    <string name="about_github_title">GitHub Repository</string>
+    <string name="about_github_subtitle">https://github.com/jonawen-code/heihei-notes</string>
+    <string name="about_developer_title">Maintainer / Developer</string>
+    <string name="about_developer_subtitle">jonawen-code (github.com/jonawen-code)</string>
+    <string name="about_donate_title">Donate</string>
+    <string name="about_donate_subtitle">Support development on Liberapay</string>
+    <string name="about_license_title">License</string>
+    <string name="about_license_subtitle">AGPL v3 License - Open Source</string>
+    <string name="about_upstream_attribution">Derived from the open-source project Simple Notes Sync (GNU AGPL v3.0). Upstream copyright and AGPL v3 license terms are preserved.</string>
+    <!-- v1.8.0: Changelog Link in About -->
+    <string name="about_changelog_title">Changelog</string>
+    <string name="about_changelog_subtitle">Full version history</string>
+    <string name="contributors_title">Contributors</string>
+    <string name="contributors_subtitle">Everyone who helped build this app</string>
+    <string name="contributors_role_code">Code</string>
+    <string name="contributors_role_translation">Translations</string>
+    <string name="contributors_role_testing">Testing</string>
+    <string name="contributors_role_ideas">Ideas &amp; reports</string>
+    <!-- v1.8.0: Post-Update Changelog Dialog -->
+    <string name="update_changelog_title">What\'s New</string>
+    <string name="update_changelog_dismiss">Got it!</string>
+    <string name="update_changelog_view_all">View changelog</string>
+    <!-- Play-Flavor: In-App-Updates (in fdroid/standard unbenutzt) -->
+    <string name="play_update_downloading" tools:ignore="UnusedResources">Downloading update…</string>
+    <string name="play_update_ready" tools:ignore="UnusedResources">Update ready</string>
+    <string name="play_update_restart" tools:ignore="UnusedResources">Restart</string>
+    <!-- v1.8.0: Backup Progress -->
+    <string name="backup_progress_creating">Creating backup…</string>
+    <string name="backup_progress_restoring">Restoring backup…</string>
+    <string name="backup_progress_restoring_server">Downloading notes from server…</string>
+    <!-- v1.8.0: Backup Progress - Completion -->
+    <string name="backup_progress_complete">Backup created!</string>
+    <string name="restore_progress_complete">Restore complete!</string>
+    <string name="restore_server_progress_complete">Download complete!</string>
+    <!-- v1.8.0: Backup Progress - Error -->
+    <string name="backup_progress_failed">Backup failed</string>
+    <string name="restore_progress_failed">Restore failed</string>
+    <string name="restore_server_progress_failed">Download failed</string>
+    <string name="about_privacy_title">Privacy</string>
+    <string name="about_privacy_text">This app collects no data. All notes are stored only locally on your device and on your own WebDAV server. No telemetry, no ads.</string>
+    <!-- ============================= -->
+    <!-- TOAST MESSAGES                -->
+    <!-- ============================= -->
+    <!-- Issue #21: Connection test info with sync folder status -->
+    <string name="test_connection_success_with_notes">Server reachable. Folder /%1$s/ found (/%1$s-md/ will be created automatically).</string>
+    <string name="test_connection_success_md_exists">Server reachable. Folder /%1$s/ found (/%1$s-md/ already exists and will be used).</string>
+    <string name="test_connection_success_first_sync">Server reachable. Folders /%1$s/ and /%1$s-md/ will be created on first sync.</string>
+    <string name="test_connection_e2ee_blocked">Server reachable, but /%1$s/ was encrypted on another device. Sync is paused.</string>
+    <string name="cert_dialog_title">Trust this certificate?</string>
+    <string name="cert_dialog_message">The server uses a certificate this device does not trust, for example a self-signed one. Only trust it if the certificate fingerprint matches the one on your server.</string>
+    <string name="cert_dialog_changed">The certificate has changed since you last trusted it. If you did not replace it on the server, do not continue.</string>
+    <string name="cert_dialog_issuer">Issued by</string>
+    <string name="cert_dialog_valid">Valid</string>
+    <string name="cert_dialog_valid_range">%1$s to %2$s</string>
+    <string name="cert_dialog_fingerprint">Certificate fingerprint (SHA-256)</string>
+    <string name="cert_dialog_trust">Trust</string>
+    <string name="toast_connection_success">Connection successful!</string>
+    <string name="toast_connection_failed">%s</string>
+    <string name="toast_error">Error: %s</string>
+    <string name="toast_syncing">Syncing…</string>
+    <string name="toast_already_synced">Already synced</string>
+    <string name="toast_sync_success">%d notes synced</string>
+    <string name="toast_sync_failed">%s</string>
+    <string name="toast_sync_interval">Sync interval: %s</string>
+    <string name="toast_sync_interval_15min">15 minutes</string>
+    <string name="toast_sync_interval_30min">30 minutes</string>
+    <string name="toast_sync_interval_60min">60 minutes</string>
+    <string name="toast_configure_server_first">Please configure WebDAV server first</string>
+    <string name="toast_markdown_exported">%d notes exported to Markdown</string>
+    <string name="toast_markdown_enabled">Markdown Auto-Sync enabled</string>
+    <string name="toast_markdown_disabled">Markdown Auto-Sync disabled</string>
+    <string name="toast_markdown_syncing">Markdown sync running…</string>
+    <string name="toast_markdown_result">Export: %1$d • Import: %2$d</string>
+    <string name="toast_export_failed">Export failed: %s</string>
+    <!-- v1.10.0: Markdown Export Timeout -->
+    <string name="toast_export_timeout">Export timed out, server too slow or unreachable. Please check your connection and try again.</string>
+    <string name="toast_notifications_enabled">Notifications enabled</string>
+    <string name="toast_notifications_disabled">Notifications disabled. You can enable them in settings.</string>
+    <string name="toast_logs_deleted">Logs deleted</string>
+    <!-- 🔄 v1.7.0: Server change notification -->
+    <string name="toast_server_changed_sync_reset">Server changed. %d notes will be uploaded on next sync.</string>
+    <!-- 🆕 v2.11.0: Folder change confirmation dialog -->
+    <string name="toast_folder_migrated">Folder changed. %1$d notes will be uploaded to the new folder on next sync.</string>
+    <string name="toast_folder_switched">Switched folder. %1$d notes loaded from the new folder.</string>
+    <string name="toast_folder_switch_offline">Can\'t switch folders in offline mode — your notes were kept.</string>
+    <!-- 🆕 v2.12.0: Server change confirmation dialog, switch action -->
+    <string name="toast_server_switched">Switched server. %1$d notes loaded from the new server.</string>
+    <string name="toast_file_logging_enabled">File logging enabled</string>
+    <string name="toast_file_logging_disabled">File logging disabled</string>
+    <string name="battery_optimization_dialog_title">Background Synchronization</string>
+    <string name="battery_optimization_dialog_full_message">For the app to sync reliably in the background, battery optimization must be disabled.\n\nPlease select \'Not optimized\' for HeyNote.</string>
+    <string name="battery_optimization_open_settings">Open Settings</string>
+    <string name="battery_optimization_later">Later</string>
+    <string name="battery_optimization_open_settings_failed">Please disable battery optimization for HeyNote manually in system settings.</string>
+    <string name="content_description_back">Back</string>
+    <string name="error_invalid_backup_file">Invalid backup file</string>
+    <string name="error_backup_version_unsupported">Backup version not supported (v%1$d requires v%2$d+)</string>
+    <string name="error_backup_empty">Backup contains no notes</string>
+    <string name="error_backup_invalid_notes">Backup contains %d invalid notes</string>
+    <string name="error_backup_unreadable">Backup file could not be read</string>
+    <string name="error_backup_encrypted_password_required">This backup is encrypted. Please enter the password.</string>
+    <string name="error_backup_decryption_failed">Decryption failed: %s</string>
+    <plurals name="restore_partial_notes_skipped">
+        <item quantity="one">%d note in the backup could not be read and was skipped</item>
+        <item quantity="other">%d notes in the backup could not be read and were skipped</item>
+    </plurals>
+    <plurals name="backup_created_notes">
+        <item quantity="one">%d note saved</item>
+        <item quantity="other">%d notes saved</item>
+    </plurals>
+    <plurals name="restore_server_notes_restored">
+        <item quantity="one">%d note restored from the server</item>
+        <item quantity="other">%d notes restored from the server</item>
+    </plurals>
+    <string name="error_backup_corrupt">Backup file corrupt or invalid: %s</string>
+    <string name="error_backup_out_of_memory">Not enough memory to process this backup.</string>
+    <string name="error_restore_failed">Restore failed: %s</string>
+    <string name="restore_merge_result">%1$d new notes imported, %2$d skipped</string>
+    <string name="restore_overwrite_result">%1$d new, %2$d overwritten</string>
+    <string name="restore_replace_result">All notes replaced: %d imported</string>
+    <!-- ============================= -->
+    <!-- RELATIVE TIME                 -->
+    <!-- ============================= -->
+    <string name="time_just_now">Just now</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%d min ago</item>
+        <item quantity="other">%d min ago</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%d hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="time_days_ago">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <!-- ============================= -->
+    <!-- NOTIFICATIONS                 -->
+    <!-- ============================= -->
+    <string name="notification_channel_name">Notes Synchronization</string>
+    <string name="notification_channel_desc">Notifications about sync status</string>
+    <string name="sync_in_progress">Syncing</string>
+    <string name="sync_in_progress_text">Syncing notes…</string>
+    <string name="notification_sync_success_title">Sync successful</string>
+    <plurals name="notification_sync_success_message">
+        <item quantity="one">%d note synchronized</item>
+        <item quantity="other">%d notes synchronized</item>
+    </plurals>
+    <string name="notification_sync_failed_title">Sync failed</string>
+    <string name="notification_sync_progress_title">Syncing…</string>
+    <string name="notification_sync_progress_message">Notes are being synchronized</string>
+    <string name="notification_sync_conflict_title">Sync conflict detected</string>
+    <plurals name="notification_sync_conflict_message">
+        <item quantity="one">%d note has conflicts</item>
+        <item quantity="other">%d notes have conflicts</item>
+    </plurals>
+    <!-- 🆕 v2.19.0: quiet notice after background syncs -->
+    <string name="notification_sync_export_title">Some files were not transferred</string>
+    <string name="notification_warnings_channel_name">Sync warnings</string>
+    <string name="notification_warnings_channel_desc">Quiet notices when Markdown files or images could not be transferred</string>
+    <string name="notification_sync_warning_message">No connection to the server for %dh</string>
+    <string name="notification_sync_warning_detail">Couldn\'t connect to the server for %d hours. Check your network connection or server settings.</string>
+    <string name="notification_sync_warning_credentials_message">Server credentials missing</string>
+    <string name="notification_sync_warning_certificate_message">Server certificate not trusted</string>
+    <string name="notification_sync_warning_certificate_detail">Nothing has been synced for %d hours because the server certificate is not trusted, for example after it was renewed. Test the connection in the server settings.</string>
+    <string name="notification_sync_warning_credentials_detail">Nothing has been synced for %d hours because the WebDAV credentials are missing. They are not carried over to a new device — please re-enter them in the server settings.</string>
+    <string name="notification_sync_in_progress_title">Synchronization in progress</string>
+    <string name="notification_sync_in_progress_message">Notes are being synchronized…</string>
+    <string name="notification_sync_error_title">Sync Error</string>
+    <string name="keep_import_snackbar_cancelled">Import cancelled</string>
+    <string name="keep_import_snackbar_error">Import failed</string>
+    <string name="keep_import_snackbar_retry_action">Retry</string>
+    <!-- 🆕 v2.5.0: Google Keep Import — full UI strings -->
+    <string name="keep_import_section_title">Google Keep import</string>
+    <string name="keep_import_section_description">Import your Google Takeout export as HeyNote.</string>
+    <string name="keep_import_section_button_pick_zip">Choose ZIP…</string>
+    <string name="keep_import_config_title">Import from Google Keep</string>
+    <string name="keep_import_config_scanning">Analysing archive contents…</string>
+    <string name="keep_import_config_include_archived">Import archived notes</string>
+    <string name="keep_import_config_include_trashed">Import notes from the trash</string>
+    <string name="keep_import_config_conflict_label">On conflict:</string>
+    <string name="keep_import_config_conflict_always_create">Always create new (recommended, safest)</string>
+    <string name="keep_import_config_conflict_skip">Skip duplicates</string>
+    <string name="keep_import_config_conflict_replace">Replace existing</string>
+    <string name="keep_import_config_info_labels">Keep labels are stored. They will appear as tags in a future version.</string>
+    <string name="keep_import_config_info_attachments">Images/attachments are not imported in this version. When the app gains image support later, you can re-run the import to load them.</string>
+    <string name="keep_import_config_info_color_pin">Note colours are imported and shown right away. Pinned notes will appear in a separate Pinned section at the top of your notes list.</string>
+    <string name="keep_import_config_button_start">Start import</string>
+    <string name="keep_import_config_button_cancel">Cancel</string>
+    <string name="keep_import_prescan_header">Archive contains:</string>
+    <string name="keep_import_prescan_active">• %1$d active notes</string>
+    <string name="keep_import_prescan_archived">• %1$d archived notes</string>
+    <string name="keep_import_prescan_trashed">• %1$d notes in the trash</string>
+    <string name="keep_import_prescan_labels">• %1$d different labels</string>
+    <string name="keep_import_prescan_shared">• %1$d notes from shared lists</string>
+    <string name="keep_import_prescan_attachments">• %1$d notes with attachments (will not be imported)</string>
+    <string name="keep_import_large_zip_title">Large archive</string>
+    <string name="keep_import_large_zip_body">This archive is %1$d MB. The import may take several minutes and consume significant battery. Continue anyway?</string>
+    <string name="keep_import_large_zip_button_continue">Continue</string>
+    <string name="keep_import_large_zip_button_cancel">Cancel</string>
+    <string name="keep_import_progress_title">Importing from Google Keep…</string>
+    <string name="keep_import_progress_status">Processing %1$d of %2$d: %3$s</string>
+    <string name="keep_import_progress_button_cancel">Cancel</string>
+    <string name="keep_import_result_title">Import complete</string>
+    <string name="keep_import_result_imported">%1$d notes imported</string>
+    <string name="keep_import_result_replaced">%1$d replaced</string>
+    <string name="keep_import_result_skipped">⊘ %1$d skipped</string>
+    <string name="keep_import_result_failed">%1$d errors</string>
+    <string name="keep_import_result_attachments_dropped">%1$d notes had attachments that were not imported (you can re-run the import once image support is added).</string>
+    <string name="keep_import_result_labels">%1$d labels stored</string>
+    <string name="keep_import_result_shared">%1$d of those from shared lists (collaborations)</string>
+    <string name="keep_import_result_color">%1$d with colour imported</string>
+    <string name="keep_import_result_pinned">%1$d pinned notes appear in the Pinned section</string>
+    <string name="keep_import_result_show_errors">Show details</string>
+    <string name="keep_import_result_hide_errors">Hide details</string>
+    <string name="keep_import_error_unreadable">File could not be read</string>
+    <string name="keep_import_result_button_close">Close</string>
+    <!-- ============================= -->
+    <!-- PLURALS                       -->
+    <!-- ============================= -->
+
+
+
+
+    <!-- v1.8.0 (IMPL_017): Checklist separator -->
+    <plurals name="checked_items_count">
+        <item quantity="one">%d completed</item>
+        <item quantity="other">%d completed</item>
+    </plurals>
+    <!-- ===================================== -->
+    <!-- PARALLEL CONNECTIONS v1.9.0           -->
+    <!-- (unified downloads + uploads setting) -->
+    <!-- ===================================== -->
+    <string name="sync_parallel_connections_title">Parallel Connections</string>
+    <string name="sync_parallel_connections_unit">parallel</string>
+    <string name="sync_parallel_connections_desc_1">Sequential (slowest, safest)</string>
+    <string name="sync_parallel_connections_desc_3">Balanced (3x faster)</string>
+    <string name="sync_parallel_connections_desc_5">Maximum (5x faster)</string>
+    <!-- ============================= -->
+    <!-- WIDGETS v1.8.0                -->
+    <!-- ============================= -->
+    <string name="widget_name">HeyNote</string>
+    <string name="widget_description">Display a note or checklist on your home screen</string>
+    <!-- v2.2.0: New Note Shortcut Widget -->
+    <string name="new_note_widget_name">New Note</string>
+    <string name="new_note_widget_description">Quickly create a new note or checklist</string>
+    <string name="new_note_widget_content_description">Create new note</string>
+    <string name="new_note_widget_checklist_description">Create new checklist</string>
+    <string name="new_note_widget_btn_note">Note</string>
+    <string name="new_note_widget_btn_checklist">List</string>
+    <string name="widget_config_title">Choose a Note</string>
+    <string name="widget_config_hint">Tap a note to add it as a widget</string>
+    <string name="widget_config_save">Save</string>
+    <string name="widget_config_load_error">Previous widget configuration could not be loaded. Please reconfigure.</string>
+    <string name="widget_lock_label">Lock widget</string>
+    <string name="widget_lock_description">Prevent accidental edits</string>
+    <string name="widget_opacity_label">Background opacity</string>
+    <string name="widget_opacity_description">Adjust the transparency of the widget background</string>
+    <string name="widget_font_size_label">Text size</string>
+    <string name="widget_font_size_description">Adjust the text size in the widget</string>
+    <string name="widget_cards_opacity_label">Also apply to note cards</string>
+    <string name="widget_cards_opacity_description">Note card backgrounds will follow the opacity setting too</string>
+    <string name="widget_preview_title">Shopping List</string>
+    <string name="widget_preview_content">Milk, eggs, bread, butter, cheese, tomatoes, pasta, rice, olive oil…</string>
+    <string name="widget_note_not_found">Note not found</string>
+    <string name="widget_tap_to_reconfigure">Tap to reconfigure</string>
+    <!-- Quick-Edit overlay (widget → edit without opening the app) -->
+    <string name="widget_quick_edit_title">Edit note</string>
+    <string name="widget_quick_edit_hint">Note text</string>
+    <string name="widget_quick_edit_add_item_title">Add item</string>
+    <string name="widget_quick_edit_add_item_hint">New item</string>
+    <!-- ============================= -->
+    <!-- SHARE &amp; EXPORT v1.10.0-Papa   -->
+    <!-- ============================= -->
+    <string name="share_overflow_menu">More options</string>
+    <string name="share_to_calendar">Add to calendar</string>
+    <string name="action_copy_note_text">Copy text</string>
+    <string name="toast_note_copied">Text copied to clipboard</string>
+    <string name="toast_image_copied">Image copied to clipboard</string>
+    <string name="markdown_code_copy_cd">Copy code</string>
+    <string name="share_as_text">Share as text</string>
+    <string name="share_as_pdf">Share as PDF</string>
+    <string name="share_chooser_title">Share note</string>
+    <string name="share_no_calendar_app">No calendar app found</string>
+    <string name="share_error">Could not open share dialog</string>
+    <string name="share_pdf_error">Could not create PDF</string>
+    <string name="share_image_placeholder">[🖼]</string>
+    <string name="share_image_placeholder_alt">[🖼 %1$s]</string>
+    <!-- v2.2.0: Share Intent — Note Type Chooser -->
+    <string name="share_type_dialog_title">Save as</string>
+    <string name="share_type_dialog_message">How should the shared text be saved?</string>
+    <string name="share_type_text_note">Text note</string>
+    <string name="share_type_checklist">Checklist</string>
+    <string name="share_type_append_note">Append to note…</string>
+    <string name="share_append_picker_title">Select note</string>
+    <!-- v2.2.0: Checklist Item Context Menu -->
+    <string name="checklist_item_menu">Item options</string>
+    <string name="checklist_copy_text">Copy text</string>
+    <string name="checklist_duplicate_item">Duplicate item</string>
+    <string name="checklist_indent">Indent</string>
+    <string name="checklist_outdent">Outdent</string>
+    <string name="checklist_copy_to_checklist">Copy to checklist</string>
+    <string name="checklist_copy_to_checklist_title">Copy to Checklist</string>
+    <string name="checklist_copy_to_checklist_empty">No other checklists available. Create another checklist first.</string>
+    <string name="checklist_copy_to_checklist_untitled">Untitled checklist</string>
+    <string name="checklist_copy_to_checklist_item_count">%d items</string>
+    <string name="checklist_item_copied_toast">Item copied to checklist</string>
+    <!-- ============================= -->
+    <!-- NOTE COLOR v2.5.0 (Issue #65) -->
+    <!-- ============================= -->
+    <string name="action_set_note_color">Note color</string>
+    <string name="cd_note_color_swatch">Note color: %s</string>
+    <string name="note_color_none">None</string>
+    <string name="note_color_red">Red</string>
+    <string name="note_color_orange">Orange</string>
+    <string name="note_color_yellow">Yellow</string>
+    <string name="note_color_green">Green</string>
+    <string name="note_color_teal">Teal</string>
+    <string name="note_color_blue">Blue</string>
+    <string name="note_color_dark_blue">Dark blue</string>
+    <string name="note_color_purple">Purple</string>
+    <string name="note_color_pink">Pink</string>
+    <string name="note_color_brown">Brown</string>
+    <string name="note_color_gray">Gray</string>
+    <!-- TYPE CONVERSION v2.6.0 -->
+    <!-- ======================= -->
+    <string name="action_convert_to_checklist">Convert to checklist</string>
+    <string name="action_convert_to_note">Convert to note</string>
+    <string name="confirm_convert_to_checklist">Convert this note to a checklist? Each line becomes a checklist item. Lines with existing checkbox notation (- [ ] / - [x]) keep their checked state.</string>
+    <string name="confirm_convert_to_note">Convert this checklist to a note? Each item becomes a line of text with its checked state preserved.</string>
+    <string name="action_convert">Convert</string>
+    <!-- 🆕 v2.7.0 (Folders) -->
+    <string name="folder_rename_title">Rename folder</string>
+    <string name="folder_rename_action">Rename</string>
+    <string name="action_rename_folder">Rename folder</string>
+    <string name="folder_delete_keep_notes">Keep notes (move to Root)</string>
+    <string name="folder_delete_selected_title">Delete selection</string>
+    <plurals name="snackbar_folders_deleted">
+        <item quantity="one">%1$d folder deleted</item>
+        <item quantity="other">%1$d folders deleted</item>
+    </plurals>
+    <string name="folder_section_header">Folders</string>
+    <string name="folder_create_title">New folder</string>
+    <string name="folder_create_hint">Folder name</string>
+    <string name="folder_create_action">Create</string>
+    <string name="folder_name_invalid">Invalid folder name (no /, \\, : * ? \" &lt; &gt; |, max 64 chars)</string>
+    <string name="fab_create_folder">New folder</string>
+    <string name="folder_move_title">Move to folder</string>
+    <string name="folder_move_to_root">Root (no folder)</string>
+    <string name="folder_delete_confirm">Remove folder \"%1$s\"? Notes stay where they are.</string>
+    <string name="folder_delete_not_empty">Folder \"%1$s\" still contains notes. It will be removed from the list; the notes and the server folder stay.</string>
+    <string name="cd_folder_card">Folder %1$s</string>
+    <string name="action_move_to_folder">Move to folder</string>
+    <string name="cd_more_options">More options</string>
+    <!-- 🆕 v2.8.0 (Local-Only Folders) -->
+    <string name="folder_exclude_from_sync">Exclude from sync</string>
+    <string name="folder_include_in_sync">Include in sync</string>
+    <string name="folder_create_local_only">Don\'t sync (this device only)</string>
+    <string name="folder_exclude_sync_title">Stop syncing?</string>
+    <string name="folder_exclude_sync_message">The notes stay on this device but will no longer be synced. What should happen to the copies already on the server?</string>
+    <string name="folder_exclude_remove_from_server">Remove from server</string>
+    <string name="folder_exclude_keep_on_server">Keep on server</string>
+    <!-- Notes List Scroll Widget -->
+    <string name="notes_list_widget_name">Notes List</string>
+    <string name="notes_list_widget_description">Scrollable list of all your notes</string>
+    <string name="notes_list_widget_config_title">Notes List Widget</string>
+    <string name="notes_list_widget_config_sort_label">Sort by</string>
+    <string name="notes_list_widget_config_filter_label">Show</string>
+    <string name="notes_list_widget_config_save">Save</string>
+    <string name="notes_list_widget_empty">No notes yet</string>
+    <string name="notes_list_widget_untitled">Untitled</string>
+    <string name="notes_list_widget_section_pinned">Pinned</string>
+    <string name="notes_list_widget_section_others">Notes</string>
+    <string name="notes_list_widget_section_folders">Folders</string>
+    <string name="notes_list_widget_config_visibility_label">Visibility</string>
+    <string name="notes_list_widget_config_hide_header">Hide widget title</string>
+    <string name="notes_list_widget_config_hide_header_desc">Frees up the top row — the settings stay in the plus menu</string>
+    <string name="notes_list_widget_config_hide_pinned">Hide pinned notes</string>
+    <string name="notes_list_widget_config_hide_pinned_desc">Pinned notes won\'t appear in the widget</string>
+    <string name="notes_list_widget_config_hide_folders">Hide folder cards</string>
+    <string name="notes_list_widget_config_hide_folders_desc">Folder cards won\'t appear in the widget</string>
+    <!-- 🆕 Discussion #110 -->
+    <string name="notes_list_widget_config_hide_preview">Title only</string>
+    <string name="notes_list_widget_config_hide_preview_desc">Cards show just the note title, no preview text</string>
+    <string name="notes_list_widget_config_folder_label">Folder</string>
+    <string name="notes_list_widget_config_folder_all">All notes</string>
+    <!-- ============================= -->
+    <!-- v2.10.0: APP LOCK            -->
+    <!-- ============================= -->
+    <string name="settings_security">Security</string>
+    <string name="settings_security_subtitle_on">App lock active</string>
+    <string name="settings_security_subtitle_off">Biometric unlock off</string>
+    <string name="app_lock_section">App lock</string>
+    <string name="app_lock_toggle">Biometric unlock</string>
+    <string name="app_lock_toggle_subtitle">Unlock the app with fingerprint, face, or device PIN</string>
+    <string name="app_lock_timeout_title">Lock after</string>
+    <string name="app_lock_timeout_immediately">Immediately</string>
+    <string name="app_lock_timeout_30s">30 sec</string>
+    <string name="app_lock_timeout_1min">1 min</string>
+    <string name="app_lock_timeout_5min">5 min</string>
+    <string name="app_lock_info">When enabled, the app requires biometric authentication (fingerprint, face) or your device PIN / pattern as a fallback before content is shown.</string>
+    <string name="app_lock_locked_title">App locked</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_prompt_title">Unlock HeyNote</string>
+    <string name="app_lock_prompt_subtitle">Confirm that it\'s you</string>
+    <string name="app_lock_no_biometric_title">No lock screen set up</string>
+    <string name="app_lock_no_biometric_message">Set up a fingerprint, face, or screen lock in your device settings to use app lock.</string>
+    <string name="app_lock_open_settings">Open Settings</string>
+    <!-- Private Space (AES-256-GCM + Biometric Gate) -->
+    <string name="private_space_title">Private Space</string>
+    <string name="private_space_entry_cd">Open Private Space</string>
+    <string name="private_space_lock_and_exit_cd">Lock and exit Private Space</string>
+    <string name="private_space_prompt_title">Unlock Private Space</string>
+    <string name="private_space_prompt_subtitle">Authenticate to view encrypted private notes</string>
+    <string name="private_space_locked_title">Private Space Locked</string>
+    <string name="private_space_locked_subtitle">This note is protected with AES-256 encryption. Authenticate to decrypt and view.</string>
+    <string name="private_space_unlock_action">Unlock Now</string>
+    <string name="private_space_banner_unlocked">Private Space unlocked · AES-256 encrypted · Auto-locks in background</string>
+    <string name="private_space_empty_title">No private notes yet</string>
+    <string name="private_space_empty_message">Tap + to create an encrypted note, or move any note here from the editor menu.</string>
+    <string name="private_space_unavailable_title">Screen lock required</string>
+    <string name="private_space_unavailable_message">Set up a fingerprint, face unlock, or screen lock PIN in system settings before accessing Private Space.</string>
+    <string name="editor_move_to_private">Move to Private Space</string>
+    <string name="editor_remove_from_private">Remove from Private Space</string>
+    <string name="editor_private_badge">Private · Encrypted</string>
+    <string name="editor_moved_to_private">Encrypted and moved to Private Space</string>
+    <string name="editor_removed_from_private">Decrypted and moved out of Private Space</string>
+    <string name="editor_private_decrypt_failed">Unable to decrypt private content on this device (master key mismatch or corrupted ciphertext). Editing is disabled to protect your data.</string>
+    <string name="editor_private_remove_blocked">Cannot move out of Private Space while content cannot be decrypted.</string>
+    <string name="editor_private_prompt_remove_subtitle">Verify your identity to decrypt and move this note to regular notes</string>
+    <string name="editor_private_prompt_move_subtitle">Verify your identity to encrypt and move this note to Private Space</string>
+    <!-- Step 3: Multi-Label, Favorites & HD Long Image / Markdown Export -->
+    <string name="filter_favorites">Favorites</string>
+    <string name="action_toggle_favorite">Toggle favorite</string>
+    <string name="editor_favorite_added">Added to favorites</string>
+    <string name="editor_favorite_removed">Removed from favorites</string>
+    <string name="editor_add_label">Add tag</string>
+    <string name="editor_remove_label_cd">Remove tag %1$s</string>
+    <string name="editor_label_dialog_title">Manage Tags</string>
+    <string name="editor_label_input_hint">Enter a new tag</string>
+    <string name="editor_label_existing_section">Existing tags</string>
+    <string name="editor_label_add_action">Add</string>
+    <string name="share_as_markdown">Export Markdown (.md)</string>
+    <string name="share_as_long_image">Share as HD Long Image</string>
+    <string name="share_long_image_error">Failed to generate long image</string>
+    <string name="share_markdown_error">Failed to export Markdown file</string>
+    <string name="note_card_favorite_cd">Favorite</string>
+    <!-- Step 4: Font Scale & Tablet Dual-Pane -->
+    <string name="font_size_compact">Compact</string>
+    <string name="tablet_detail_empty_title">Select a note to read or edit</string>
+    <string name="tablet_detail_private_empty_title">Select a private note</string>
+    <string name="tablet_detail_empty_subtitle">Choose any note on the left, or create a new one here.</string>
+    <!-- v1.1.0-heynote: Sync Modes, WYSIWYG Highlight & TopBar Create Menu -->
+    <string name="sync_section_mode">Sync Mode &amp; Overwrite Policy</string>
+    <string name="sync_mode_two_way_title">Two-Way Sync</string>
+    <string name="sync_mode_two_way_desc">Incremental merge between local notes and WebDAV server (default).</string>
+    <string name="sync_mode_upload_only_title">Upload Only</string>
+    <string name="sync_mode_upload_only_desc">Push local notes and attachments to server only. Never pulls or deletes local notes.</string>
+    <string name="sync_mode_download_only_title">Download Only</string>
+    <string name="sync_mode_download_only_desc">Pull notes and attachments from server only. Never uploads or deletes remote files.</string>
+    <string name="sync_upload_overwrite_title">Overwrite same-name files on server</string>
+    <string name="sync_upload_overwrite_subtitle_off">Off: only upload new files that do not exist on server.</string>
+    <string name="sync_upload_overwrite_subtitle_on">On: force local notes to overwrite matching files on server.</string>
+    <string name="sync_download_overwrite_title">Overwrite local files (and prune extra local notes)</string>
+    <string name="sync_download_overwrite_subtitle_off">Off: only download new notes that do not exist locally.</string>
+    <string name="sync_download_overwrite_subtitle_on">On: force server version to overwrite local notes and remove extra local notes.</string>
+    <string name="md_toolbar_highlight">Highlight</string>
+    <string name="editor_embedded_images_title">Attached images (%1$d)</string>
+    <string name="top_bar_create_menu_cd">More create options</string>
+    <!-- V2.0-HeyNote: Silent Sync Feedback, Label Dropdown, Quick Bar, Batch Actions, Confirm Dialogs & Storage Stats -->
+    <plurals name="sync_cloud_updates_downloaded">
+        <item quantity="one">Synced %1$d cloud update</item>
+        <item quantity="other">Synced %1$d cloud updates</item>
+    </plurals>
+    <string name="label_filter_menu_cd">Filter by tag</string>
+    <string name="label_filter_short">Tags</string>
+    <string name="label_filter_unlabeled_short">Untagged</string>
+    <string name="label_filter_all_notes">All notes</string>
+    <string name="label_filter_unlabeled_notes">Untagged notes</string>
+    <string name="quickbar_sort">Sort</string>
+    <string name="quickbar_layout_grid">Grid</string>
+    <string name="quickbar_layout_list">List</string>
+    <string name="quickbar_preview_multiline">Multi-line</string>
+    <string name="quickbar_preview_compact">Compact</string>
+    <string name="quickbar_preview_title_only">Title only</string>
+    <string name="quickbar_todo">Tasks</string>
+    <string name="quickbar_favorites">Favorites</string>
+    <string name="quickbar_color">Color</string>
+    <string name="quickbar_more">More</string>
+    <string name="action_batch_label">Add tags</string>
+    <string name="action_batch_move_to_private">Move to Private Space</string>
+    <string name="batch_label_dialog_title">Batch tags (%1$d selected)</string>
+    <string name="batch_label_hint">Tap a tag to cycle: Add (+) / Remove (-) / Unchanged, or enter a new tag above.</string>
+    <string name="batch_labels_updated">Updated tags for %1$d notes</string>
+    <string name="batch_moved_to_private">Encrypted and moved %1$d notes to Private Space</string>
+    <string name="batch_private_prompt_subtitle">Authenticate to encrypt and move selected notes to Private Space</string>
+    <string name="editor_delete_confirm_title">Delete note</string>
+    <string name="editor_delete_confirm_message">Move this note to the trash?</string>
+    <string name="editor_unsaved_confirm_title">Save changes?</string>
+    <string name="editor_unsaved_confirm_message">You have edited this note. Save changes, discard changes, or continue editing?</string>
+    <string name="editor_unsaved_save">Save changes</string>
+    <string name="editor_unsaved_discard">Discard</string>
+    <string name="editor_unsaved_continue">Continue editing</string>
+    <string name="settings_storage_stats_title">Local Storage Statistics</string>
+    <string name="settings_storage_stats_loading">Calculating local notes and attachments…</string>
+    <string name="settings_storage_total_notes">Total notes</string>
+    <string name="settings_storage_notes_breakdown">Regular %1$d · Private %2$d</string>
+    <string name="settings_storage_notes_with_images">Notes with images</string>
+    <string name="settings_storage_image_count">Image attachments</string>
+    <string name="settings_storage_total_size">Total storage</string>
+    <string name="settings_storage_size_caption">Notes &amp; image attachments</string>
+    <!-- Preview placeholder strings (not shown to users) -->
+    <string name="notes_list_widget_preview_title_1">Shopping list</string>
+    <string name="notes_list_widget_preview_content_1">• Milk\n• Bread\n• Eggs</string>
+    <string name="notes_list_widget_preview_title_2">Meeting notes</string>
+    <string name="notes_list_widget_preview_content_2">Discuss roadmap and upcoming milestones</string>
+    <string name="notes_list_widget_preview_title_3">Ideas</string>
+    <string name="notes_list_widget_preview_content_3">New feature concepts for next sprint</string>
+</resources>
+<!-- Version: V2.0-HeyNote -->
