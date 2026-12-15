@@ -1,15 +1,21 @@
 // Version: V2.0-HeyNote
 package dev.dettmer.simplenotes.ui.editor.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
@@ -18,46 +24,52 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.FormatBold
-import androidx.compose.material.icons.filled.FormatItalic
-import androidx.compose.material.icons.filled.FormatStrikethrough
-import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.InsertLink
-import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material.icons.filled.Title
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.dettmer.simplenotes.R
-import dev.dettmer.simplenotes.markdown.MarkdownEngine
+import dev.dettmer.simplenotes.markdown.normalizeWebUrl
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 
-private const val TOOLBAR_ICON_SIZE = 22
-private const val LINK_URL_PLACEHOLDER = "url"
+private const val TOOLBAR_ICON_SIZE = 20
 private const val FLOATING_ELEVATION = 6
+private val LOOKS_LIKE_URL_REGEX = Regex("""^(?:https?://|www\.)\S+$""", RegexOption.IGNORE_CASE)
 
 /**
- * 🆕 v1.9.0 (F07): Markdown formatting toolbar for TEXT notes.
+ * V2.0-HeyNote: 精简 Office 风格格式工具栏。
  *
- * Provides quick-insert buttons for common Markdown syntax:
- * Bold, Italic, Strikethrough, Heading, Code, Link, List, Horizontal Rule.
- *
- * Wraps selected text or inserts placeholder at cursor position.
+ * 提供 8 项高频排版按钮：H 标题、B 加粗、高亮、待办、项目符号、编号、链接、图片。
  */
 @Composable
 fun MarkdownToolbar(
@@ -68,15 +80,20 @@ fun MarkdownToolbar(
     isAttachingImage: Boolean = false,
     floating: Boolean = false // UI-Beta (E6): abgerundeter Balken mit Schatten statt Leiste
 ) {
-    // Platzhalter landen im Notiztext, gehören also in die Sprache des Nutzers.
-    val tableHeader = stringResource(R.string.md_table_header_placeholder)
-    val tableCell = stringResource(R.string.md_table_cell_placeholder)
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val highlightTint = if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706)
+    val defaultTint = MaterialTheme.colorScheme.onSurface
+
+    var showLinkDialog by remember { mutableStateOf(false) }
+    var linkDialogDisplayText by remember { mutableStateOf("") }
+    var linkDialogUrl by remember { mutableStateOf("") }
+    var linkDialogSelection by remember { mutableStateOf(TextRange.Zero) }
+
     Surface(
         color = if (floating) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
         shadowElevation = if (floating) FLOATING_ELEVATION.dp else 0.dp,
-        shape = if (floating) CircleShape else RectangleShape,
+        shape = if (floating) RoundedCornerShape(20.dp) else RectangleShape,
         modifier = modifier
-            // #131: außen statt innen, die schwebende Leiste wird so flacher (56 statt 72 dp).
             .padding(vertical = Dimensions.SpacingSmall)
             .fillMaxWidth()
     ) {
@@ -86,148 +103,290 @@ fun MarkdownToolbar(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = if (floating) Dimensions.SpacingMedium else 0.dp)
+                .padding(horizontal = if (floating) Dimensions.SpacingSmall else 2.dp)
         ) {
-            ToolbarButton(
-                icon = Icons.Filled.FormatBold,
-                contentDescription = stringResource(R.string.md_toolbar_bold),
-                onClick = {
-                    onBeforeAction()
-                    toggleMarker(textFieldState, "**")
-                }
-            )
-            ToolbarButton(
-                icon = Icons.Filled.FormatItalic,
-                contentDescription = stringResource(R.string.md_toolbar_italic),
-                onClick = {
-                    onBeforeAction()
-                    toggleMarker(textFieldState, "*")
-                }
-            )
-            val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            ToolbarButton(
-                icon = Icons.Filled.BorderColor,
-                contentDescription = stringResource(R.string.md_toolbar_highlight),
-                tint = if (isDark) Color(0xFFFFD54F) else Color(0xFFD97706),
-                onClick = {
-                    onBeforeAction()
-                    toggleMarker(textFieldState, "==")
-                }
-            )
-            ToolbarButton(
-                icon = Icons.Filled.FormatStrikethrough,
-                contentDescription = stringResource(R.string.md_toolbar_strikethrough),
-                onClick = {
-                    onBeforeAction()
-                    toggleMarker(textFieldState, "~~")
-                }
-            )
-            ToolbarButton(
-                icon = Icons.Filled.Title,
-                contentDescription = stringResource(R.string.md_toolbar_heading),
+            OfficeGlyphToolbarButton(
+                glyph = "H",
+                label = stringResource(R.string.md_toolbar_heading),
+                tint = defaultTint,
                 onClick = {
                     onBeforeAction()
                     insertHeading(textFieldState)
                 }
             )
-            ToolbarButton(
-                icon = Icons.Filled.Code,
-                contentDescription = stringResource(R.string.md_toolbar_code),
+            OfficeIconToolbarButton(
+                icon = Icons.Filled.FormatBold,
+                label = stringResource(R.string.md_toolbar_bold),
+                tint = defaultTint,
                 onClick = {
                     onBeforeAction()
-                    toggleMarker(textFieldState, "`")
+                    toggleMarker(textFieldState, "**")
                 }
             )
-            ToolbarButton(
-                icon = Icons.Filled.DataObject,
-                contentDescription = stringResource(R.string.md_toolbar_code_block),
+            OfficeIconToolbarButton(
+                icon = Icons.Filled.BorderColor,
+                label = stringResource(R.string.md_toolbar_highlight),
+                tint = highlightTint,
                 onClick = {
                     onBeforeAction()
-                    insertCodeBlock(textFieldState)
+                    toggleMarker(textFieldState, "==")
                 }
             )
-            ToolbarButton(
-                icon = Icons.Filled.InsertLink,
-                contentDescription = stringResource(R.string.md_toolbar_link),
-                onClick = {
-                    onBeforeAction()
-                    insertLink(textFieldState)
-                }
-            )
-            ImageToolbarButton(isAttachingImage) {
-                onBeforeAction()
-                onImageClick()
-            }
-            ToolbarButton(
-                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                contentDescription = stringResource(R.string.md_toolbar_list),
-                onClick = {
-                    onBeforeAction()
-                    insertListItem(textFieldState)
-                }
-            )
-            ToolbarButton(
+            OfficeIconToolbarButton(
                 icon = Icons.Filled.Checklist,
-                contentDescription = stringResource(R.string.md_toolbar_checklist),
+                label = stringResource(R.string.md_toolbar_checklist),
+                tint = defaultTint,
                 onClick = {
                     onBeforeAction()
                     insertChecklistItem(textFieldState)
                 }
             )
-            ToolbarButton(
-                icon = Icons.Filled.HorizontalRule,
-                contentDescription = stringResource(R.string.md_toolbar_rule),
+            OfficeIconToolbarButton(
+                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                label = stringResource(R.string.md_toolbar_list),
+                tint = defaultTint,
                 onClick = {
                     onBeforeAction()
-                    insertHorizontalRule(textFieldState)
+                    insertListItem(textFieldState)
                 }
             )
-            ToolbarButton(
-                icon = Icons.Filled.TableChart,
-                contentDescription = stringResource(R.string.md_toolbar_table),
+            OfficeIconToolbarButton(
+                icon = Icons.Filled.FormatListNumbered,
+                label = stringResource(R.string.md_toolbar_numbered_list),
+                tint = defaultTint,
                 onClick = {
                     onBeforeAction()
-                    insertTable(textFieldState, tableHeader, tableCell)
+                    insertNumberedListItem(textFieldState)
                 }
+            )
+            OfficeIconToolbarButton(
+                icon = Icons.Filled.InsertLink,
+                label = stringResource(R.string.md_toolbar_link),
+                tint = defaultTint,
+                onClick = {
+                    val sel = textFieldState.selection
+                    val fullText = textFieldState.text.toString()
+                    val start = sel.min.coerceIn(0, fullText.length)
+                    val end = sel.max.coerceIn(start, fullText.length)
+                    val selectedText = fullText.substring(start, end).trim()
+                    linkDialogSelection = TextRange(start, end)
+                    if (selectedText.isNotEmpty() && LOOKS_LIKE_URL_REGEX.containsMatchIn(selectedText)) {
+                        linkDialogDisplayText = ""
+                        linkDialogUrl = selectedText
+                    } else {
+                        linkDialogDisplayText = selectedText
+                        linkDialogUrl = ""
+                    }
+                    showLinkDialog = true
+                }
+            )
+            ImageToolbarButton(
+                isAttaching = isAttachingImage,
+                tint = defaultTint
+            ) {
+                onBeforeAction()
+                onImageClick()
+            }
+        }
+    }
+
+    if (showLinkDialog) {
+        InsertLinkDialog(
+            displayText = linkDialogDisplayText,
+            url = linkDialogUrl,
+            onDisplayTextChange = { linkDialogDisplayText = it },
+            onUrlChange = { linkDialogUrl = it },
+            onConfirm = {
+                val normalizedUrl = normalizeWebUrl(linkDialogUrl)
+                if (normalizedUrl.isNotEmpty()) {
+                    onBeforeAction()
+                    insertMarkdownLink(
+                        state = textFieldState,
+                        range = linkDialogSelection,
+                        displayText = linkDialogDisplayText,
+                        url = normalizedUrl
+                    )
+                }
+                showLinkDialog = false
+            },
+            onDismiss = { showLinkDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun InsertLinkDialog(
+    displayText: String,
+    url: String,
+    onDisplayTextChange: (String) -> Unit,
+    onUrlChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.md_link_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = displayText,
+                    onValueChange = onDisplayTextChange,
+                    label = { Text(stringResource(R.string.md_link_display_text_label)) },
+                    placeholder = { Text(stringResource(R.string.md_link_display_text_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = onUrlChange,
+                    label = { Text(stringResource(R.string.md_link_url_label)) },
+                    placeholder = { Text(stringResource(R.string.md_link_url_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (url.isNotBlank()) onConfirm() }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = url.isNotBlank()
+            ) {
+                Text(stringResource(R.string.md_link_insert_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+/** 图片按钮；附件处理中在图标位显示进度环，避免布局跳动。 */
+@Composable
+private fun ImageToolbarButton(
+    isAttaching: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val label = stringResource(R.string.md_toolbar_image_short)
+    val contentDesc = stringResource(R.string.md_toolbar_image)
+    OfficeToolbarButtonContainer(
+        label = label,
+        contentDescription = contentDesc,
+        tint = tint,
+        enabled = !isAttaching,
+        onClick = onClick
+    ) {
+        if (isAttaching) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.AddPhotoAlternate,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(TOOLBAR_ICON_SIZE.dp)
             )
         }
     }
 }
 
-/** Bild-Button; während des Anhängens steht an seiner Stelle der Fortschrittsring. */
 @Composable
-private fun ImageToolbarButton(isAttaching: Boolean, onClick: () -> Unit) {
-    if (isAttaching) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(TOOLBAR_ICON_SIZE.dp),
-            strokeWidth = 2.dp
-        )
-    } else {
-        ToolbarButton(
-            icon = Icons.Filled.AddPhotoAlternate,
-            contentDescription = stringResource(R.string.md_toolbar_image),
-            onClick = onClick
+private fun OfficeIconToolbarButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    OfficeToolbarButtonContainer(
+        label = label,
+        contentDescription = label,
+        tint = tint,
+        onClick = onClick
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(TOOLBAR_ICON_SIZE.dp)
         )
     }
 }
 
 @Composable
-private fun ToolbarButton(
-    icon: ImageVector,
-    contentDescription: String,
+private fun OfficeGlyphToolbarButton(
+    glyph: String,
+    label: String,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
-    IconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.iconButtonColors(
-            contentColor = tint
-        )
+    OfficeToolbarButtonContainer(
+        label = label,
+        contentDescription = label,
+        tint = tint,
+        onClick = onClick
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(TOOLBAR_ICON_SIZE.dp)
+        Text(
+            text = glyph,
+            color = tint,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 17.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun OfficeToolbarButtonContainer(
+    label: String,
+    contentDescription: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    iconContent: @Composable () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(TOOLBAR_ICON_SIZE.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            iconContent()
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false)
+            ),
+            color = tint,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -301,141 +460,140 @@ private fun insertHeading(state: TextFieldState) {
 }
 
 /**
- * Inserts a Markdown link `[text](url)` using selected text as link text,
- * or a placeholder if nothing is selected.
- *
- * Cursor lands AFTER the link: leaving it inside the brackets/parens means the next
- * toolbar button tears the link syntax apart.
+ * Inserts a Markdown link `[displayText](url)` replacing [range] and places cursor after the link.
  */
-private fun insertLink(state: TextFieldState) {
+private fun insertMarkdownLink(
+    state: TextFieldState,
+    range: TextRange,
+    displayText: String,
+    url: String
+) {
+    val label = displayText.trim().ifEmpty { url }
+    val link = "[$label]($url)"
     state.edit {
-        val sel = selection
-        if (sel.collapsed) {
-            val link = "[](${LINK_URL_PLACEHOLDER})"
-            insert(sel.start, link)
-            selection = TextRange(sel.start + link.length)
-        } else {
-            val start = sel.min
-            val end = sel.max
-            val selectedText = toString().substring(start, end)
-            delete(start, end)
-            val link = "[$selectedText](${LINK_URL_PLACEHOLDER})"
-            insert(start, link)
-            selection = TextRange(start + link.length)
-        }
+        val safeStart = range.min.coerceIn(0, length)
+        val safeEnd = range.max.coerceIn(safeStart, length)
+        replace(safeStart, safeEnd, link)
+        selection = TextRange(safeStart + link.length)
     }
 }
 
+private val CHECKBOX_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+\[[ xX]?\]\s?""")
+private val BULLET_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+""")
+private val NUMBERED_LINE_PREFIX_REGEX = Regex("""^(\s*)(\d+)\.\s+""")
+
 /**
- * Inserts `- ` at the start of the current line for an unordered list item.
+ * 项目符号切换：对当前行或选中多行切换 `- `（WYSIWYG 下渲染为 `• `），支持与待办/编号互转。
  */
 private fun insertListItem(state: TextFieldState) {
     state.edit {
         val text = toString()
-        val cursorPos = selection.min
-        val lineStart = text.lastIndexOf('\n', cursorPos - 1) + 1
+        val wasCollapsed = selection.collapsed
+        val selStart = selection.min.coerceIn(0, text.length)
+        val selEnd = selection.max.coerceIn(selStart, text.length)
 
-        if (text.startsWith("- ", lineStart)) {
-            // Already a list item — remove the prefix
-            delete(lineStart, lineStart + "- ".length)
+        val blockStart = text.lastIndexOf('\n', (selStart - 1).coerceAtLeast(0))
+            .let { if (it < 0 || selStart == 0) 0 else it + 1 }
+        val effectiveEndProbe = if (selEnd > selStart && selEnd > 0 && text[selEnd - 1] == '\n') {
+            selEnd - 1
         } else {
-            insert(lineStart, "- ")
+            selEnd
         }
+        val blockEnd = text.indexOf('\n', effectiveEndProbe).let { if (it < 0) text.length else it }
+
+        val blockText = text.substring(blockStart, blockEnd)
+        val lines = blockText.split('\n')
+        val candidateLines = lines.filter { it.isNotBlank() }.ifEmpty { lines }
+        val allAlreadyBullet = candidateLines.all {
+            BULLET_LINE_PREFIX_REGEX.containsMatchIn(it) && !CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(it)
+        }
+
+        val transformed = lines.joinToString("\n") { line ->
+            when {
+                allAlreadyBullet -> BULLET_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                lines.size > 1 && line.isBlank() -> line
+                CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                    CHECKBOX_LINE_PREFIX_REGEX.replaceFirst(line, "$1- ")
+                NUMBERED_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                    NUMBERED_LINE_PREFIX_REGEX.replaceFirst(line, "$1- ")
+                BULLET_LINE_PREFIX_REGEX.containsMatchIn(line) -> line
+                else -> {
+                    val indent = line.takeWhile { it == ' ' || it == '\t' }
+                    "$indent- ${line.drop(indent.length)}"
+                }
+            }
+        }
+
+        replace(blockStart, blockEnd, transformed)
+        val newEnd = blockStart + transformed.length
+        selection = if (wasCollapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
     }
 }
 
 /**
- * Inserts a horizontal rule `---` on a new line.
+ * 编号列表切换：对当前行或选中多行切换 `1. ` / `2. ` 递增编号，若上一行已是同缩进编号则自动接续编号。
  */
-private fun insertHorizontalRule(state: TextFieldState) {
+private fun insertNumberedListItem(state: TextFieldState) {
     state.edit {
         val text = toString()
-        val cursorPos = selection.min
-        val prefix = if (cursorPos > 0 && text[cursorPos - 1] != '\n') "\n" else ""
-        val rule = "$prefix---\n"
-        insert(cursorPos, rule)
-        selection = TextRange(cursorPos + rule.length)
-    }
-}
+        val wasCollapsed = selection.collapsed
+        val selStart = selection.min.coerceIn(0, text.length)
+        val selEnd = selection.max.coerceIn(selStart, text.length)
 
-/**
- * Tabellen-Button: steht der Cursor schon in einer Tabelle, wird an diese eine Zeile angehängt,
- * sonst ein neues Gerüst eingefügt. Zweimal drücken = Tabelle plus zweite Zeile — das ist der
- * Weg, eine Tabelle zu erweitern, ohne die Pipe-Syntax zu kennen.
- */
-private fun insertTable(state: TextFieldState, headerPlaceholder: String, cellPlaceholder: String) {
-    state.edit {
-        val cursorPos = selection.min
-        val lineIndex = toString().take(cursorPos).count { it == '\n' }
-        val table = MarkdownEngine.tableAt(toString(), lineIndex)
-        if (table != null) appendTableRow(table, cellPlaceholder) else insertTableSkeleton(cursorPos, headerPlaceholder, cellPlaceholder)
-    }
-}
-
-/**
- * Hängt eine Zeile mit [MarkdownEngine.TableSpan.columns] Platzhalterzellen ans **Ende** der
- * Tabelle. Bewusst ans Ende und nicht hinter die Cursorzeile: zwischen Kopf- und Trennzeile
- * eingefügt wäre die Tabelle kaputt, und ans Ende ist die Stelle, die man beim „erweitern" meint.
- */
-private fun TextFieldBuffer.appendTableRow(table: MarkdownEngine.TableSpan, cellPlaceholder: String) {
-    val lines = toString().lines()
-    // +1 pro Zeile für das \n, minus das eine hinter der letzten Tabellenzeile.
-    val endOfTable = lines.take(table.lastLine + 1).sumOf { it.length + 1 } - 1
-    val row = (1..table.columns).joinToString(separator = " | ", prefix = "| ", postfix = " |") { cellPlaceholder }
-    insert(endOfTable, "\n$row")
-    val firstCell = endOfTable + "\n| ".length
-    selection = TextRange(firstCell, firstCell + cellPlaceholder.length)
-}
-
-/**
- * Fügt ein GFM-Tabellengerüst nach einer Leerzeile ein. Der erste Platzhalter im Kopf ist
- * markiert, damit Tippen ihn direkt ersetzt.
- *
- * Die Body-Zeile bekommt sichtbare Platzhalter statt leerer Zellen: sonst sieht man nicht, wohin
- * der Inhalt gehört, und tippt in die Trennzeile (die trägt keinen Inhalt, s.
- * [MarkdownEngine.isTableDelimiterRow]).
- *
- * Die Leerzeile davor ist Pflicht, nicht Kosmetik: steht direkt darüber schon eine Tabelle,
- * schluckt die sonst Kopf- und Trennzeile als weitere Body-Zeilen (GFM-Regel).
- */
-private fun TextFieldBuffer.insertTableSkeleton(cursorPos: Int, headerPlaceholder: String, cellPlaceholder: String) {
-    val before = toString().take(cursorPos)
-    val prefix = when {
-        before.isEmpty() || before.endsWith("\n\n") -> ""
-        before.endsWith("\n") -> "\n"
-        else -> "\n\n"
-    }
-    val skeleton = "| $headerPlaceholder | $headerPlaceholder |\n" +
-        "| --- | --- |\n" +
-        "| $cellPlaceholder | $cellPlaceholder |\n"
-    insert(cursorPos, prefix + skeleton)
-    val placeholderStart = cursorPos + prefix.length + "| ".length
-    selection = TextRange(placeholderStart, placeholderStart + headerPlaceholder.length)
-}
-
-/**
- * Inserts a fenced code block. With a selection, wraps it as ```` ```\n<selection>\n``` ````.
- * Without one, inserts a skeleton fence with the cursor on the empty middle line.
- */
-private fun insertCodeBlock(state: TextFieldState) {
-    state.edit {
-        val sel = selection
-        if (sel.collapsed) {
-            val text = toString()
-            val cursorPos = sel.start
-            val prefix = if (cursorPos > 0 && text[cursorPos - 1] != '\n') "\n" else ""
-            val block = "$prefix```\n\n```\n"
-            insert(cursorPos, block)
-            selection = TextRange(cursorPos + prefix.length + "```\n".length)
+        val blockStart = text.lastIndexOf('\n', (selStart - 1).coerceAtLeast(0))
+            .let { if (it < 0 || selStart == 0) 0 else it + 1 }
+        val effectiveEndProbe = if (selEnd > selStart && selEnd > 0 && text[selEnd - 1] == '\n') {
+            selEnd - 1
         } else {
-            val start = sel.min
-            val end = sel.max
-            val selectedText = toString().substring(start, end)
-            delete(start, end)
-            val wrapped = "```\n$selectedText\n```"
-            insert(start, wrapped)
-            selection = TextRange(start + wrapped.length)
+            selEnd
         }
+        val blockEnd = text.indexOf('\n', effectiveEndProbe).let { if (it < 0) text.length else it }
+
+        val blockText = text.substring(blockStart, blockEnd)
+        val lines = blockText.split('\n')
+        val candidateLines = lines.filter { it.isNotBlank() }.ifEmpty { lines }
+        val allAlreadyNumbered = candidateLines.all { NUMBERED_LINE_PREFIX_REGEX.containsMatchIn(it) }
+
+        var nextNumber = if (!allAlreadyNumbered && blockStart > 0) {
+            val prevLineEnd = blockStart - 1
+            val prevLineStart = text.lastIndexOf('\n', (prevLineEnd - 1).coerceAtLeast(0))
+                .let { if (it < 0 || prevLineEnd == 0) 0 else it + 1 }
+            val prevLine = text.substring(prevLineStart, prevLineEnd)
+            val prevMatch = NUMBERED_LINE_PREFIX_REGEX.find(prevLine)
+            val firstIndent = lines.firstOrNull().orEmpty().takeWhile { it == ' ' || it == '\t' }
+            if (prevMatch != null && prevMatch.groupValues[1] == firstIndent) {
+                (prevMatch.groupValues[2].toIntOrNull() ?: 0) + 1
+            } else {
+                1
+            }
+        } else {
+            1
+        }
+
+        val transformed = lines.joinToString("\n") { line ->
+            when {
+                allAlreadyNumbered -> NUMBERED_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                lines.size > 1 && line.isBlank() -> line
+                else -> {
+                    val n = nextNumber++
+                    val stripped = when {
+                        CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                            CHECKBOX_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                        BULLET_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                            BULLET_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                        NUMBERED_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                            NUMBERED_LINE_PREFIX_REGEX.replaceFirst(line, "$1")
+                        else -> line
+                    }
+                    val indent = stripped.takeWhile { it == ' ' || it == '\t' }
+                    "$indent$n. ${stripped.drop(indent.length)}"
+                }
+            }
+        }
+
+        replace(blockStart, blockEnd, transformed)
+        val newEnd = blockStart + transformed.length
+        selection = if (wasCollapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
     }
 }
 
@@ -443,12 +601,10 @@ private fun insertCodeBlock(state: TextFieldState) {
  * V2.0-HeyNote: 局部待办切换——仅对当前光标行或选中范围内的所有行切换 `- [ ] ` 前缀，
  * 支持图文与局部待办混排；若目标行均已是待办项则取消待办前缀恢复为普通行。
  */
-private val CHECKBOX_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+\[[ xX]\]\s?""")
-private val BULLET_LINE_PREFIX_REGEX = Regex("""^(\s*)[-*+]\s+""")
-
 private fun insertChecklistItem(state: TextFieldState) {
     state.edit {
         val text = toString()
+        val wasCollapsed = selection.collapsed
         val selStart = selection.min.coerceIn(0, text.length)
         val selEnd = selection.max.coerceIn(selStart, text.length)
 
@@ -473,6 +629,8 @@ private fun insertChecklistItem(state: TextFieldState) {
                 CHECKBOX_LINE_PREFIX_REGEX.containsMatchIn(line) -> line
                 BULLET_LINE_PREFIX_REGEX.containsMatchIn(line) ->
                     BULLET_LINE_PREFIX_REGEX.replaceFirst(line, "$1- [ ] ")
+                NUMBERED_LINE_PREFIX_REGEX.containsMatchIn(line) ->
+                    NUMBERED_LINE_PREFIX_REGEX.replaceFirst(line, "$1- [ ] ")
                 else -> {
                     val indent = line.takeWhile { it == ' ' || it == '\t' }
                     "$indent- [ ] ${line.drop(indent.length)}"
@@ -482,7 +640,7 @@ private fun insertChecklistItem(state: TextFieldState) {
 
         replace(blockStart, blockEnd, transformed)
         val newEnd = blockStart + transformed.length
-        selection = if (selection.collapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
+        selection = if (wasCollapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
     }
 }
 // Version: V2.0-HeyNote

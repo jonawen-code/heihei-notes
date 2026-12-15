@@ -380,7 +380,9 @@ internal class MarkdownSyncManager(
     // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
     internal data class MdImportResult(
         val importedCount: Int,
-        val serverNoteIds: Set<String> = emptySet()
+        val serverNoteIds: Set<String> = emptySet(),
+        val listingComplete: Boolean = true,
+        val discoveredFolders: Set<String> = emptySet()
     )
 
     @Suppress("NestedBlockDepth", "LoopWithTooManyJumpStatements", "CyclomaticComplexMethod", "LongMethod")
@@ -423,14 +425,27 @@ internal class MarkdownSyncManager(
                 connectionManager.staleRootCleaned = true
             }
 
-            val mdItems = collectMdItems(webdav, serverUrl)
+            val collected = collectMdItemsWithStatus(webdav, serverUrl)
+            val mdItems = collected.items
             val mdResources = mdItems.map { it.resource } // für bestehende Logs/Counts
             val seenMdNoteIds = mutableSetOf<String>()
+            val knownIdByMdUrl: Map<String, String> = prefs.all.entries
+                .mapNotNull { (key, value) ->
+                    if (key.startsWith("etag_md_path_") && value is String) {
+                        value to key.removePrefix("etag_md_path_")
+                    } else {
+                        null
+                    }
+                }
+                .toMap()
+            if (collected.discoveredFolders.isNotEmpty()) {
+                folderStore.addFolders(collected.discoveredFolders)
+            }
 
             var importedCount = 0
             var skippedCount = 0
 
-            Logger.d(TAG, "   📂 Found ${mdResources.size} markdown files")
+            Logger.d(TAG, "   📂 Found ${mdResources.size} markdown files (listingComplete=${collected.listingComplete})")
 
             // V2.0-HeyNote: 彻底移除基于本地手机时钟的 `serverModifiedTime <= lastSyncTime` 整批/单文件 Fast-Path 拦截，
             // 改以服务端 ETag 与文件大小 (Content-Length) 组合签名判断变更，消除手机与 NAS 时钟偏移导致的漏拉更新。
@@ -448,18 +463,20 @@ internal class MarkdownSyncManager(
                     val hasServerMeta = !resource.etag.isNullOrBlank() || resource.contentLength >= 0L
                     val serverMetaSig = buildServerMetaSignature(resource.etag, resource.contentLength)
                     val cachedMetaSig = prefs.getString(metaKey, null)
+                    val knownNoteId = knownIdByMdUrl[mdItem.fileUrl]
 
-                    // V2.0-HeyNote: 仅当服务端提供了 ETag 或文件大小，且与上次已同步的 ETag + Content-Length 完全一致时才跳过
-                    if (!newOnly && !forceOverwriteLocal && hasServerMeta && cachedMetaSig == serverMetaSig) {
+                    // V2.1-HeyNote: 仅当已建立 URL→noteId 映射且 ETag + Content-Length 与缓存一致时快速跳过，
+                    // 同时把已知 noteId 计入 seenMdNoteIds，确保远端删除检测与全量集合 100% 准确。
+                    if (!newOnly && !forceOverwriteLocal && knownNoteId != null && hasServerMeta && cachedMetaSig == serverMetaSig) {
+                        seenMdNoteIds.add(knownNoteId)
                         skippedCount++
                         Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: ETag + Content-Length unchanged")
                         continue
                     }
 
                     // 🆕 v2.14.0: In diesem Zyklus selbst exportiert → gar nicht erst laden.
-                    // Die ID-Prüfung gegen excludeNoteIds weiter unten bleibt als zweite
-                    // Verteidigungslinie (greift, wenn eine Titeländerung den Pfad verschoben hat).
                     if (mdItem.fileUrl in exportedThisCycle) {
+                        if (knownNoteId != null) seenMdNoteIds.add(knownNoteId)
                         if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                         skippedCount++
                         Logger.d(TAG, "   ⏭️ Skipping ${resource.path}: just exported in this sync cycle")
@@ -577,11 +594,20 @@ internal class MarkdownSyncManager(
 
                     val labelsChanged = localNote != null &&
                         mdNote.labels.orEmpty() != localNote.labels.orEmpty()
+                    val metadataChanged = localNote != null && (
+                        labelsChanged ||
+                            mdNoteFoldered.folderName != localNote.folderName ||
+                            (mdNote.isPinned != null && mdNote.isPinned != localNote.isPinned) ||
+                            (mdNote.color != null && mdNote.color != localNote.color) ||
+                            (mdNote.archivedAt != null && mdNote.archivedAt != localNote.archivedAt) ||
+                            (hasFrontmatterKey(mdContent, "favorite", "isFavorite") && mdNote.isFavorite != localNote.isFavorite) ||
+                            (hasFrontmatterKey(mdContent, "private", "isPrivate") && mdNote.isPrivate != localNote.isPrivate)
+                        )
 
                     // 🔧 v1.8.2 (IMPL_025 Edit 25.8): Für Checklisten NUR checklistItems vergleichen!
                     val contentChanged = localNote != null &&
                         (
-                            labelsChanged ||
+                            metadataChanged ||
                                 when (mdNote.noteType) {
                                     NoteType.CHECKLIST -> {
                                         mdNote.title != localNote.title || !checklistContentEqual
@@ -605,7 +631,8 @@ internal class MarkdownSyncManager(
                         currentFileName = resource.name
                     )
 
-                    val importedStatus = if (readOnlyServer) SyncStatus.SYNCED else SyncStatus.PENDING
+                    // V2.1-HeyNote: notes-md/*.md 为唯一主读写源，拉取落库直接标为 SYNCED（不再回写冗余 .json）
+                    val importedStatus = SyncStatus.SYNCED
 
                     // 🆕 v2.19.0: Neue und per LWW übernommene MD-Fassungen als PENDING speichern, nur
                     // dann bringt der Re-Upload (Step 6) die JSON auf den Server. Mit SYNCED trashte der
@@ -619,12 +646,16 @@ internal class MarkdownSyncManager(
                             // 完整保留 YAML Frontmatter 解析出的 created/modified 历史时间戳与 labels 数组
                             storage.saveNote(mdNoteFoldered.copy(syncStatus = importedStatus))
                             eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
-                            prefs.edit {
-                                resource.etag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
-                                if (hasServerMeta) putString(metaKey, serverMetaSig)
+                            val updatedEtag = if (!readOnlyServer) {
+                                writeBackId(webdav, mdItem.fileUrl, mdContent, mdNote.id) ?: resource.etag
+                            } else {
+                                resource.etag
                             }
-                            if (!readOnlyServer) {
-                                writeBackId(webdav, mdItem.fileUrl, mdContent, mdNote.id)
+                            prefs.edit {
+                                updatedEtag?.let { etag -> putString("etag_md_${mdNote.id}", etag) }
+                                if (hasServerMeta || updatedEtag != null) {
+                                    putString(metaKey, buildServerMetaSignature(updatedEtag, resource.contentLength))
+                                }
                             }
                             importedCount++
                             Logger.d(TAG, "   ✅ Imported new from Markdown: ${mdNote.title}")
@@ -651,6 +682,7 @@ internal class MarkdownSyncManager(
                         localNote.syncStatus == SyncStatus.SYNCED &&
                             !contentChanged &&
                             localNote.updatedAt >= mdNote.updatedAt -> {
+                            eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
                             if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
                             skippedCount++
                             Logger.d(
@@ -733,6 +765,7 @@ internal class MarkdownSyncManager(
                             }
                         }
                         else -> {
+                            eTagCache.setMdPath(mdNote.id, mdItem.fileUrl)
                             if (hasServerMeta && !contentChanged) prefs.edit { putString(metaKey, serverMetaSig) }
                             skippedCount++
                             Logger.d(
@@ -749,10 +782,15 @@ internal class MarkdownSyncManager(
             }
 
             Logger.d(TAG, "   📊 Markdown import complete: $importedCount imported, $skippedCount skipped (unchanged)")
-            MdImportResult(importedCount = importedCount, serverNoteIds = seenMdNoteIds)
+            MdImportResult(
+                importedCount = importedCount,
+                serverNoteIds = seenMdNoteIds,
+                listingComplete = collected.listingComplete,
+                discoveredFolders = collected.discoveredFolders
+            )
         } catch (e: Exception) {
             Logger.e(TAG, "❌ Markdown import failed", e)
-            MdImportResult(0)
+            MdImportResult(importedCount = 0, listingComplete = false)
         }
     }
 
@@ -762,16 +800,27 @@ internal class MarkdownSyncManager(
         val folder: String?
     )
 
+    private data class CollectedMdItems(
+        val items: List<MdItem>,
+        val listingComplete: Boolean,
+        val discoveredFolders: Set<String>
+    )
+
     /**
      * 🆕 v2.7.0 (Folders): Root-md + alle Subdirs einsammeln, Local-only-Ordner ausgenommen.
      * 🆕 v2.14.0: Deep-PROPFIND statt 1+N (siehe [listTreeOrNull]); `null` → klassisch pro Ordner.
-     * Ein Fehler beim Root-Listing wirft, ein Fehler in einem Unterordner überspringt nur ihn.
      */
     // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand aus importAll, v2.19.0 nur herausgelöst)
     @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
-    private fun collectMdItems(webdav: WebDavClient, serverUrl: String): List<MdItem> {
+    private fun collectMdItems(webdav: WebDavClient, serverUrl: String): List<MdItem> =
+        collectMdItemsWithStatus(webdav, serverUrl).items
+
+    @Suppress("CyclomaticComplexMethod", "LoopWithTooManyJumpStatements")
+    private fun collectMdItemsWithStatus(webdav: WebDavClient, serverUrl: String): CollectedMdItems {
         val mdUrl = urlBuilder.getMarkdownUrl(serverUrl)
         val mdItems = mutableListOf<MdItem>()
+        val discoveredFolders = mutableSetOf<String>()
+        var listingComplete = true
         val deepTree = if (connectionManager.deepPropfindRefused) {
             null
         } else {
@@ -789,23 +838,29 @@ internal class MarkdownSyncManager(
         }
         val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
         for (dir in mdSubDirs) {
-            val folder = dev.dettmer.simplenotes.utils.FolderNameValidator.sanitize(dir.name) ?: continue
+            val folder = dev.dettmer.simplenotes.utils.FolderNameValidator.sanitize(dir.name)
+            if (folder == null) {
+                listingComplete = false
+                continue
+            }
             if (folder.lowercase() in localOnlyFolders) {
                 Logger.d(TAG, "   ⏭️ Skipping local-only folder (MD): $folder")
                 continue
             }
+            discoveredFolders.add(folder)
             val folderUrl = urlBuilder.getMarkdownFolderUrl(serverUrl, folder)
             val sub = deepTree?.get(dir.name) ?: try {
                 webdav.list(folderUrl)
             } catch (e: Exception) {
                 Logger.w(TAG, "   ⚠️ list($folderUrl) failed: ${e.message}")
+                listingComplete = false
                 continue
             }
             sub.filter { !it.isDirectory && it.name.endsWith(".md") }.forEach {
                 mdItems.add(MdItem(it, folderUrl.trimEnd('/') + "/" + it.name, folder))
             }
         }
-        return mdItems
+        return CollectedMdItems(mdItems, listingComplete, discoveredFolders)
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -909,13 +964,15 @@ internal class MarkdownSyncManager(
      * die ID beim Erstimport zurückgeschrieben (+1 PUT, nur für solche Dateien). Danach erkennt
      * [replacePreviousCopy] die Datei als eigene Kopie. Ein Fehler lässt den Import stehen.
      */
-    private fun writeBackId(webdav: WebDavClient, url: String, content: String, id: String) {
-        val withId = withFrontmatterId(content, id) ?: return
-        try {
-            webdav.put(url, withId.toByteArray(), "text/markdown")
+    private fun writeBackId(webdav: WebDavClient, url: String, content: String, id: String): String? {
+        val withId = withFrontmatterId(content, id) ?: return null
+        return try {
+            val etag = webdav.put(url, withId.toByteArray(), "text/markdown")
             Logger.d(TAG, "   🆔 Wrote id back to $url")
+            etag
         } catch (e: Exception) {
             Logger.w(TAG, "   ⚠️ Could not write id back to $url: ${e.message}")
+            null
         }
     }
 

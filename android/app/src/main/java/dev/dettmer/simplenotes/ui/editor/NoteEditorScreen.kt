@@ -45,9 +45,11 @@ import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.InsertLink
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Close
@@ -98,6 +100,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -110,7 +113,9 @@ import androidx.fragment.app.FragmentActivity
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownOutputTransformation
+import dev.dettmer.simplenotes.markdown.findLinkAtOffset
 import dev.dettmer.simplenotes.markdown.rememberHighlightColors
+import dev.dettmer.simplenotes.markdown.rememberLinkColor
 import dev.dettmer.simplenotes.markdown.MarkdownPreview
 import dev.dettmer.simplenotes.markdown.TapAnchor
 import dev.dettmer.simplenotes.models.NoteType
@@ -854,7 +859,7 @@ fun NoteEditorScreen(
 
                 when (uiState.noteType) {
                     NoteType.TEXT -> {
-                        val linkColor = MaterialTheme.colorScheme.primary
+                        val linkColor = rememberLinkColor()
                         val codeBackground = MaterialTheme.colorScheme.surfaceVariant
                         val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
                         val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
@@ -948,6 +953,24 @@ fun NoteEditorScreen(
                             }
 
                             // V2.0-HeyNote: 需求 14——移除词语统计浮窗
+                        }
+
+                        // V2.0-HeyNote: 编辑态光标落在网址或 Markdown 链接上时显示一键打开条
+                        val uriHandler = LocalUriHandler.current
+                        val activeLinkUrl = if (showFormattingBar) {
+                            val cursor = activeTextFieldState.selection.min
+                            val raw = activeTextFieldState.text.toString()
+                            remember(raw, cursor) { findLinkAtOffset(raw, cursor) }
+                        } else {
+                            null
+                        }
+                        if (activeLinkUrl != null) {
+                            ActiveLinkOpenBar(
+                                url = activeLinkUrl,
+                                linkColor = linkColor,
+                                onOpen = { uriHandler.openUri(activeLinkUrl) },
+                                modifier = Modifier.padding(bottom = Dimensions.SpacingXSmall)
+                            )
                         }
 
                         // V2.0-HeyNote: 需求 11——编辑态底部常驻格式工具栏（键盘收起时贴底，弹出时由 imePadding 自动顶起在键盘上方）
@@ -1177,6 +1200,62 @@ fun NoteEditorScreen(
                 copyToChecklistItemId = null
             }
         )
+    }
+}
+
+@Composable
+private fun ActiveLinkOpenBar(
+    url: String,
+    linkColor: Color,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.InsertLink,
+                contentDescription = null,
+                tint = linkColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = url,
+                style = MaterialTheme.typography.bodySmall,
+                color = linkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.md_link_open_action),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = linkColor
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = stringResource(R.string.md_link_open_action),
+                    tint = linkColor,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 

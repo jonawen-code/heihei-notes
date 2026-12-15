@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -300,6 +301,7 @@ internal fun FramelessContentField(
     keyboardOptions: KeyboardOptions,
     outputTransformation: MarkdownOutputTransformation,
     onTextLayout: (TextLayoutResult?) -> Unit,
+    inputTransformation: InputTransformation? = null,
     embeddedFooter: @Composable () -> Unit = {}
 ) {
     val placeholder = stringResource(R.string.content)
@@ -312,6 +314,7 @@ internal fun FramelessContentField(
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 keyboardOptions = keyboardOptions,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                inputTransformation = inputTransformation,
                 outputTransformation = outputTransformation,
                 onTextLayout = { getResult -> onTextLayout(getResult()) },
                 decorator = { innerTextField ->

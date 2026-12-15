@@ -11,7 +11,6 @@ import dev.dettmer.simplenotes.sync.parallel.UploadTaskResult
 import dev.dettmer.simplenotes.sync.webdav.WebDavClient
 import dev.dettmer.simplenotes.sync.webdav.WebDavException
 import dev.dettmer.simplenotes.sync.webdav.etagsMatch
-import dev.dettmer.simplenotes.sync.webdav.toIfMatchValue
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.Logger
@@ -53,13 +52,6 @@ internal class NoteUploader(
     companion object {
         private const val TAG = "NoteUploader"
         private const val ETAG_PREVIEW_LENGTH = 8
-
-        // 🆕 v2.16.0: Server hat die Datei seit dem letzten Sync geändert (If-Match schlug fehl).
-        private const val HTTP_PRECONDITION_FAILED = 412
-
-        // 🆕 v2.16.0: Server kennt das If-Match nicht — einmal ohne Precondition wiederholen
-        // und das für diese Server-Config merken.
-        private val PRECONDITION_UNSUPPORTED_CODES = setOf(400, 501)
         private const val LOG_PREVIEW_IDS_MAX = 3
 
         /** 404 = Parent fehlt, 409 = Conflict (Parent-Collection existiert nicht). */
@@ -84,8 +76,7 @@ internal class NoteUploader(
         policy: UploadPolicy = UploadPolicy.TWO_WAY
     ): UploadBatchResult {
         val localNotes = storage.loadAllNotes()
-        val markdownExportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
-        Logger.d(TAG, "📋 Markdown export enabled: $markdownExportEnabled, uploadPolicy=$policy") // 🔧 v2.2.1 (Issue #50)
+        Logger.d(TAG, "📋 Primary Markdown upload channel active, uploadPolicy=$policy")
 
         // 🆕 v2.8.0 (Local-Only Folders): Notizen in "nur lokal"-Ordnern nie hochladen.
         // Case-insensitiver Vergleich — Ordnernamen sind im FolderStore case-insensitiv eindeutig.
@@ -109,17 +100,14 @@ internal class NoteUploader(
             return UploadBatchResult(uploadedCount = 0, markdownExportedNoteIds = emptySet())
         }
 
-        // 🆕 v1.9.0 (Opt 1): Einmalige Prüfung statt N × exists(notes-md/)
-        // 🆕 v2.14.0: entfällt komplett, wenn das Verzeichnis für die aktuelle Server-Config
-        // bereits verifiziert ist (persistiertes Flag) — der Steady-State-Sync macht dann
-        // gar keinen Dir-Ensure-Request mehr. Ein 404/409 beim MD-PUT heilt das Flag.
-        val markdownDirExists: Boolean = if (markdownExportEnabled && connectionManager?.markdownDirEnsured != true) {
+        // V2.1-HeyNote: 仅确保 notes-md/ 目录及必要子目录存在，不再创建/写入冗余 .json 通道
+        val markdownDirExists: Boolean = if (connectionManager?.markdownDirEnsured != true) {
             try {
                 val mdUrl = urlBuilder.getMarkdownUrl(serverUrl)
                 val exists = webdav.exists(mdUrl)
                 if (!exists) {
                     webdav.createDirectory(mdUrl)
-                    Logger.d(TAG, "📁 Created notes-md/ directory (one-time check)")
+                    Logger.d(TAG, "📁 Created notes-md/ directory (primary channel)")
                 }
                 connectionManager?.markdownDirEnsured = true
                 true
@@ -131,30 +119,19 @@ internal class NoteUploader(
             true
         }
 
-        // 🆕 v2.16.0: Stand des Servers holen, BEVOR irgendetwas geschrieben wird — sonst
-        // gewinnt, wer als Zweiter synct, und der Download sieht den Konflikt nie.
-        val serverSnapshot = fetchServerSnapshot(
-            webdav = webdav,
-            serverUrl = serverUrl,
-            pendingNotes = pendingNotes,
-            includeAllFolders = policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
-        )
-
-        // 🆕 v2.7.0 (Folders): benötigte Subdirectories einmalig anlegen (vor parallelem Upload).
-        // WebDavClient.createDirectory toleriert 405 (existiert) und macht list()-Fallback bei 404.
-        val foldersToCreate = pendingNotes.mapNotNull { it.folderName }.distinct()
-        for (folder in foldersToCreate) {
-            try {
-                webdav.createDirectory(urlBuilder.getNotesFolderUrl(serverUrl, folder))
-                Logger.d(TAG, "📁 Ensured folder dir: $folder")
-            } catch (e: Exception) {
-                Logger.w(TAG, "⚠️ createDirectory for folder '$folder' failed: ${e.message}")
-            }
+        // V2.1-HeyNote: 仅在双向同步下抓取 notes-md/ 远端 ETag 快照用于上传前冲突保护
+        val serverSnapshot = if (policy == UploadPolicy.TWO_WAY) {
+            fetchMdServerSnapshot(
+                webdav = webdav,
+                serverUrl = serverUrl,
+                pendingNotes = pendingNotes
+            )
+        } else {
+            MdServerSnapshot()
         }
 
-        Logger.d(TAG, "🚀 Starting parallel upload: $totalToUpload notes")
+        Logger.d(TAG, "🚀 Starting parallel Markdown upload: $totalToUpload notes")
 
-        // 🔧 v1.9.0: Unified parallel setting, capped for uploads
         val maxParallelSetting = prefs.getInt(
             Constants.KEY_MAX_PARALLEL_CONNECTIONS,
             Constants.DEFAULT_MAX_PARALLEL_CONNECTIONS
@@ -163,11 +140,8 @@ internal class NoteUploader(
         val semaphore = Semaphore(maxParallel)
         val completedCount = AtomicInteger(0)
 
-        // 🔒 v1.9.0 (Bug B): Mutex für thread-sicheren MD-Export
-        // Verhindert Race Condition wenn 2+ Notizen denselben Titel haben:
-        // Ohne Mutex: beide prüfen exists() → false → beide schreiben → Überschreibung
+        // 🔒 串行保护同名 .md 文件解析与上传，防止并发重名覆盖
         val mdExportMutex = Mutex()
-        // 🆕 v2.19.0: id → letzter Fehler. Scheitert schon notes-md/, landet hier jeder Einzel-Export.
         val mdFailed = ConcurrentHashMap<String, Exception>()
 
         val results: List<UploadTaskResult> = coroutineScope {
@@ -178,15 +152,13 @@ internal class NoteUploader(
                             webdav = webdav,
                             serverUrl = serverUrl,
                             note = note,
-                            markdownExportEnabled = markdownExportEnabled,
                             markdownDirExists = markdownDirExists,
                             mdExportMutex = mdExportMutex,
                             mdFailed = mdFailed,
-                            serverSnapshot = serverSnapshot, // 🆕 v2.16.0
+                            serverSnapshot = serverSnapshot,
                             policy = policy
                         )
 
-                        // Progress-Update thread-safe via AtomicInteger
                         val completed = completedCount.incrementAndGet()
                         onProgress(completed, totalToUpload, note.title)
 
@@ -198,14 +170,13 @@ internal class NoteUploader(
             jobs.awaitAll()
         }
 
-        // Statistiken
         val successCount = results.count { it is UploadTaskResult.Success }
         val failureCount = results.count { it is UploadTaskResult.Failure }
         val skippedCount = results.count { it is UploadTaskResult.Skipped }
-        val conflictCount = results.count { it is UploadTaskResult.Conflict } // 🆕 v2.16.0
+        val conflictCount = results.count { it is UploadTaskResult.Conflict }
         Logger.d(
             TAG,
-            "📊 Upload complete: $successCount success, $failureCount failed, " +
+            "📊 Markdown upload complete: $successCount success, $failureCount failed, " +
                 "$skippedCount skipped, $conflictCount conflicts"
         )
 
@@ -213,72 +184,18 @@ internal class NoteUploader(
         val successfulNoteIds = successes.map { it.noteId }.toSet()
 
         if (successfulNoteIds.isNotEmpty()) {
-            try {
-                // 🆕 v2.14.0: ETags aus den PUT-Antworten übernehmen. Nur für Uploads ohne
-                // PUT-ETag bleibt der Batch-PROPFIND nötig — und nur in deren Ordnern.
-                val batchEtagUpdates = mutableMapOf<String, String?>()
-                successes.filter { it.etag != null }.forEach { batchEtagUpdates["etag_json_${it.noteId}"] = it.etag }
-
-                // 🆕 v2.7.0 (Folders): pro Ordner (inkl. Root = null) listen, der erfolgreiche Uploads hatte.
-                val foldersWithUploads: Set<String?> = successes
-                    .filter { it.etag == null }
-                    .mapNotNull { res -> pendingNotes.find { it.id == res.noteId } }
-                    .map { it.folderName }
-                    .toSet()
-
-                Logger.d(
-                    TAG,
-                    "⚡ E-Tags: ${batchEtagUpdates.size} from PUT responses, " +
-                        "batch-fetching the rest across ${foldersWithUploads.size} folder(s)"
-                )
-
-                for (folder in foldersWithUploads) {
-                    val folderUrl = urlBuilder.getNotesFolderUrl(serverUrl, folder)
-                    val allResources = webdav.list(folderUrl, 1)
-                    for (resource in allResources) {
-                        val filename = resource.name
-                        if (!filename.endsWith(".json")) continue
-                        val noteId = filename.removeSuffix(".json")
-                        if (noteId in successfulNoteIds) {
-                            val etag = resource.etag
-                            batchEtagUpdates["etag_json_$noteId"] = etag
-                            if (etag != null) {
-                                Logger.d(TAG, "   ⚡ E-Tag: $noteId → ${etag.takeLast(ETAG_PREVIEW_LENGTH)}")
-                            }
-                        }
-                    }
+            val hashUpdates = mutableMapOf<String, String?>()
+            for (noteId in successfulNoteIds) {
+                val note = pendingNotes.find { it.id == noteId }
+                if (note != null) {
+                    hashUpdates["content_hash_$noteId"] = computeContentHash(note)
                 }
-
-                // Fehlende E-Tags invalidieren
-                val foundIds = batchEtagUpdates.keys.map { it.removePrefix("etag_json_") }.toSet()
-                val missingEtags = successfulNoteIds - foundIds
-                if (missingEtags.isNotEmpty()) {
-                    Logger.w(
-                        TAG,
-                        "⚠️ No E-Tag found for ${missingEtags.size} notes: ${missingEtags.take(LOG_PREVIEW_IDS_MAX)}"
-                    )
-                    for (noteId in missingEtags) {
-                        batchEtagUpdates["etag_json_$noteId"] = null
-                    }
-                }
-
-                // Content-Hashes für erfolgreiche Uploads speichern (unverändert)
-                for (noteId in successfulNoteIds) {
-                    val note = pendingNotes.find { it.id == noteId }
-                    if (note != null) {
-                        batchEtagUpdates["content_hash_$noteId"] = computeContentHash(note)
-                    }
-                }
-
-                eTagCache.batchUpdate(batchEtagUpdates)
-            } catch (e: Exception) {
-                Logger.e(TAG, "⚠️ Batch E-Tag fetch failed: ${e.message}")
-                val invalidationMap = successfulNoteIds.associate { "etag_json_$it" to null as String? }
-                eTagCache.batchUpdate(invalidationMap)
+            }
+            if (hashUpdates.isNotEmpty()) {
+                eTagCache.batchUpdate(hashUpdates)
             }
         }
 
-        // 🆕 v1.11.0: IDs der Notizen sammeln, für die ein Markdown-Export durchgeführt wurde
         val mdExportedIds = results
             .filterIsInstance<UploadTaskResult.Success>()
             .filter { it.markdownExported }
@@ -288,14 +205,14 @@ internal class NoteUploader(
         if (mdExportedIds.isNotEmpty()) {
             Logger.d(
                 TAG,
-                "📝 Markdown exported for ${mdExportedIds.size} notes: ${mdExportedIds.take(LOG_PREVIEW_IDS_MAX)}"
+                "📝 Markdown uploaded for ${mdExportedIds.size} notes: ${mdExportedIds.take(LOG_PREVIEW_IDS_MAX)}"
             )
         }
 
         return UploadBatchResult(
             uploadedCount = successCount,
             markdownExportedNoteIds = mdExportedIds,
-            conflictCount = conflictCount, // 🆕 v2.16.0
+            conflictCount = conflictCount,
             markdownFailed = mdFailed.toMap(),
             failedCount = failureCount
         )
@@ -355,104 +272,64 @@ internal class NoteUploader(
         webdav: WebDavClient,
         serverUrl: String,
         note: Note,
-        markdownExportEnabled: Boolean,
         markdownDirExists: Boolean,
         mdExportMutex: Mutex,
         mdFailed: MutableMap<String, Exception>,
-        serverSnapshot: ServerSnapshot,
+        serverSnapshot: MdServerSnapshot,
         policy: UploadPolicy = UploadPolicy.TWO_WAY
     ): UploadTaskResult {
         val maxRetries = 2
         val retryDelayMs = 500L
         var lastError: Throwable? = null
-        // Fassung, die dieser Upload zuletzt auf der Platte gesehen bzw. selbst geschrieben hat.
         var onDisk = note
 
         repeat(maxRetries + 1) { attempt ->
             try {
-                val notesUrl = urlBuilder.getNotesFolderUrl(serverUrl, note.folderName)
-                val noteUrl = "$notesUrl${note.id}.json"
+                val cachedMdETag = eTagCache.getMdETag(note.id)
 
-                val cachedETag = eTagCache.getJsonETag(note.id)
-
-                // 单向“仅上传”策略分支
-                when (policy) {
-                    UploadPolicy.UPLOAD_ONLY_NEW_ONLY -> {
-                        val existsOnServer = note.folderName in serverSnapshot.listedFolders &&
-                            note.id in serverSnapshot.etags
-                        if (existsOnServer) {
-                            // 仅上传新文件模式：跳过服务器已存在的文件，不覆盖远端内容
-                            Logger.d(TAG, "   ⏭️ Upload-only (new only): skipping existing server note ${note.id}")
-                            return UploadTaskResult.Skipped(noteId = note.id, reason = "Already exists on server")
-                        }
-                    }
-                    UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> {
-                        // 强制以本地覆盖服务器，跳过冲突与哈希跳过预检
-                    }
-                    UploadPolicy.TWO_WAY -> {
-                        // Skip (Inhalt unverändert) und Konflikt (Server hat sich bewegt) werden beide
-                        // entschieden, BEVOR irgendetwas geschrieben wird.
-                        preflight(note, cachedETag, serverSnapshot)?.let { return it }
-                    }
+                if (policy == UploadPolicy.TWO_WAY) {
+                    preflightMd(note, cachedMdETag, serverSnapshot)?.let { return it }
                 }
 
                 val encryptedNote = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
                 val noteToUpload = encryptedNote.copy(syncStatus = SyncStatus.SYNCED)
-                val jsonBytes = noteToUpload.toJson().toByteArray()
 
-                Logger.d(TAG, "   📤 Uploading: ${note.id}.json (${note.title}) [attempt ${attempt + 1}]")
-                // 🆕 v2.14.0: ETag direkt aus der PUT-Antwort — spart den Batch-PROPFIND.
-                // 🆕 v2.16.0: Mit dem gecachten ETag als If-Match. Ohne die Precondition gewinnt,
-                // wer als Zweiter synct — der blinde PUT überschreibt die fremde Fassung, bevor
-                // der Download sie überhaupt zu sehen bekommt.
-                // Datei fehlt am Zielpfad (verschoben, Ordner umbenannt): den alten ETag als
-                // If-Match lehnen Apache und sabre/dav (Nextcloud) mit 412 ab.
-                val ifMatchETag = when (policy) {
-                    UploadPolicy.TWO_WAY -> cachedETag.takeUnless { serverSnapshot.lacks(note) }
-                    // 单向仅上传（新建或强制覆盖）不使用 If-Match，防止 412 阻断强制推送
-                    UploadPolicy.UPLOAD_ONLY_NEW_ONLY,
-                    UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> null
+                Logger.d(TAG, "   📤 Uploading MD: ${note.title} (${note.id}) [attempt ${attempt + 1}]")
+                var didExportMarkdown = false
+                mdExportMutex.withLock {
+                    if (noteToUpload.isTrashed) {
+                        markdownDeleter?.invoke(webdav, serverUrl, noteToUpload)
+                        Logger.d(TAG, "   🗑️ MD deleted (trashed): ${noteToUpload.title}")
+                    } else {
+                        val exporter = markdownExporter
+                            ?: throw IOException("Markdown exporter not configured")
+                        exporter.invoke(
+                            webdav,
+                            serverUrl,
+                            noteToUpload,
+                            markdownDirExists,
+                            policy == UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER,
+                            policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                        )
+                        didExportMarkdown = true
+                        Logger.d(TAG, "   ✅ MD upload successful: ${noteToUpload.title}")
+                    }
                 }
-                val putEtag = try {
-                    putWithPrecondition(webdav, noteUrl, jsonBytes, ifMatchETag)
-                } catch (e: WebDavException) {
-                    // 412 heißt: auf dem Server steht eine Fassung, die diese Änderung nicht kennt.
-                    // Kein Retry — der nächste Versuch bekäme dieselbe Antwort.
-                    if (e.statusCode == HTTP_PRECONDITION_FAILED) return markConflict(note)
-                    throw e
-                }
-                Logger.d(TAG, "      ✅ Upload successful")
 
+                mdFailed.remove(note.id)
                 onDisk = setStatusUnlessChangedLocally(onDisk, SyncStatus.SYNCED)
                 logUpload(noteToUpload)
 
-                val didExportMarkdown = if (markdownExportEnabled) {
-                    syncMarkdownMirror(
-                        webdav = webdav,
-                        serverUrl = serverUrl,
-                        note = noteToUpload,
-                        markdownDirExists = markdownDirExists,
-                        mdExportMutex = mdExportMutex,
-                        mdFailed = mdFailed,
-                        forceExport = policy == UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER,
-                        skipIfExistsOnServer = policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
-                    )
-                } else {
-                    false
-                }
-
-                // 🆕 v1.11.0: markdownExported-Flag für Import-Exclusion
                 return UploadTaskResult.Success(
                     noteId = note.id,
-                    etag = putEtag,
+                    etag = eTagCache.getMdETag(note.id),
                     markdownExported = didExportMarkdown
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
-                // 🛡️ Cancellation nie verschlucken — sofort propagieren
                 throw e
             } catch (e: Exception) {
                 lastError = e
-                Logger.w(TAG, "⚠️ Upload failed ${note.id} (attempt ${attempt + 1}): ${e.message}")
+                Logger.w(TAG, "⚠️ MD upload failed ${note.id} (attempt ${attempt + 1}): ${e.message}")
 
                 if (attempt < maxRetries) {
                     delay(retryDelayMs * (attempt + 1))
@@ -460,132 +337,93 @@ internal class NoteUploader(
             }
         }
 
-        // Alle Retries fehlgeschlagen → Note als PENDING markieren
-        Logger.e(TAG, "❌ Upload failed after ${maxRetries + 1} attempts: ${note.id}")
+        Logger.e(TAG, "❌ MD upload failed after ${maxRetries + 1} attempts: ${note.id}")
+        val failureEx = (lastError as? Exception) ?: Exception(lastError?.message ?: "Unknown upload error")
+        mdFailed[note.id] = failureEx
         healServerDirFlagIfMissing(lastError)
         try {
             setStatusUnlessChangedLocally(onDisk, SyncStatus.PENDING)
         } catch (e: Exception) {
             Logger.w(TAG, "Failed to mark note as PENDING: ${e.message}")
         }
-        return UploadTaskResult.Failure(note.id, lastError ?: Exception("Unknown upload error"))
+        return UploadTaskResult.Failure(note.id, failureEx)
     }
 
     /**
-     * Entscheidet vor dem PUT, ob überhaupt hochgeladen wird.
-     *
-     * @return [UploadTaskResult.Skipped] wenn der Inhalt unverändert ist (v1.9.0, Opt 5),
-     *   [UploadTaskResult.Conflict] wenn auf dem Server inzwischen eine andere Fassung liegt
-     *   (🆕 v2.16.0), sonst `null` — dann läuft der Upload.
+     * V2.1-HeyNote: 上传前预检（基于 notes-md/ 的内容哈希与 ETag 冲突检测）。
      */
-    private suspend fun preflight(
+    private suspend fun preflightMd(
         note: Note,
-        cachedETag: String?,
-        serverSnapshot: ServerSnapshot
+        cachedMdETag: String?,
+        serverSnapshot: MdServerSnapshot
     ): UploadTaskResult? {
-        val currentHash = computeContentHash(note)
-        val cachedHash = prefs.getString("content_hash_${note.id}", null)
-
-        if (currentHash == cachedHash && cachedETag != null) {
-            Logger.d(
-                TAG,
-                "   ⏭️ Skipping ${note.id} (content unchanged, hash=${currentHash.take(ETAG_PREVIEW_LENGTH)})"
-            )
-            // Status trotzdem auf SYNCED setzen (war evtl. fälschlich PENDING)
-            if (note.syncStatus != SyncStatus.SYNCED) {
-                setStatusUnlessChangedLocally(note, SyncStatus.SYNCED)
+        if (!note.isTrashed) {
+            val currentHash = computeContentHash(note)
+            val cachedHash = prefs.getString("content_hash_${note.id}", null)
+            if (currentHash == cachedHash && cachedMdETag != null) {
+                Logger.d(
+                    TAG,
+                    "   ⏭️ Skipping ${note.id} (content unchanged, hash=${currentHash.take(ETAG_PREVIEW_LENGTH)})"
+                )
+                if (note.syncStatus != SyncStatus.SYNCED) {
+                    setStatusUnlessChangedLocally(note, SyncStatus.SYNCED)
+                }
+                return UploadTaskResult.Skipped(noteId = note.id, reason = "Content unchanged (hash match)")
             }
-            return UploadTaskResult.Skipped(noteId = note.id, reason = "Content unchanged (hash match)")
         }
 
-        // 🆕 v2.16.0: Der eigentliche Konfliktschutz — vor dem ersten geschriebenen Byte.
-        if (isStaleAgainstServer(note, cachedETag, serverSnapshot)) {
+        if (isMdStaleAgainstServer(note, cachedMdETag, serverSnapshot)) {
             return markConflict(note, why = "server_etag_changed")
         }
         return null
     }
 
-    /**
-     * 🆕 v2.16.0: Stand des Servers vor dem Upload, so weit er günstig zu haben ist.
-     *
-     * @param etags Note-ID → ETag der Server-Datei, aus den gelisteten Ordnern.
-     * @param listedFolders Ordner, deren Listing **erfolgreich** war. Nur für die darf aus
-     *   "ID fehlt in [etags]" geschlossen werden, dass die Datei serverseitig nicht existiert.
-     *   Ein fehlgeschlagenes Listing darf niemals einen Upload blockieren.
-     */
-    private data class ServerSnapshot(
-        val etags: Map<String, String?> = emptyMap(),
+    private data class MdServerSnapshot(
+        val etagsByUrl: Map<String, String?> = emptyMap(),
         val listedFolders: Set<String?> = emptySet()
-    ) {
-        /** Sicher bekannt, dass die Datei der Notiz auf dem Server fehlt. */
-        fun lacks(note: Note) = note.folderName in listedFolders && note.id !in etags
-    }
+    )
 
-    /**
-     * 🆕 v2.16.0: Holt die aktuellen Server-ETags der Ordner, in denen etwas hochzuladen ist.
-     *
-     * Der eigentliche Schutz gegen "wer als Zweiter synct, gewinnt" — und zwar server**unabhängig**:
-     * `If-Match` wertet der in `server/README.md` empfohlene Server (hacdias/webdav) beim PUT
-     * gar nicht aus, ein falscher Wert kommt dort als `201` zurück. Der Vergleich muss deshalb
-     * hier passieren, mit Daten, die jeder WebDAV-Server liefert.
-     *
-     * Kosten: ein PROPFIND je Ordner, der eine hochzuladende Notiz **mit** gecachtem ETag
-     * enthält. Der No-Op-Sync erreicht diese Stelle gar nicht (früher Ausstieg oben), und ein
-     * Erst-Upload lauter neuer Notizen listet ebenfalls nichts — ohne gecachten ETag gibt es
-     * nichts zu vergleichen.
-     */
-    private fun fetchServerSnapshot(
+    private fun fetchMdServerSnapshot(
         webdav: WebDavClient,
         serverUrl: String,
-        pendingNotes: List<Note>,
-        includeAllFolders: Boolean = false
-    ): ServerSnapshot {
-        val foldersToCheck = if (includeAllFolders) {
-            pendingNotes.map { it.folderName }.toSet()
-        } else {
-            pendingNotes
-                .filter { !eTagCache.getJsonETag(it.id).isNullOrBlank() }
-                .map { it.folderName }
-                .toSet()
-        }
-        if (foldersToCheck.isEmpty()) return ServerSnapshot()
+        pendingNotes: List<Note>
+    ): MdServerSnapshot {
+        val foldersToCheck = pendingNotes
+            .filter { !eTagCache.getMdETag(it.id).isNullOrBlank() && !eTagCache.getMdPath(it.id).isNullOrBlank() }
+            .map { it.folderName }
+            .toSet()
+        if (foldersToCheck.isEmpty()) return MdServerSnapshot()
 
-        val etags = mutableMapOf<String, String?>()
+        val etagsByUrl = mutableMapOf<String, String?>()
         val listed = mutableSetOf<String?>()
         for (folder in foldersToCheck) {
+            val folderUrl = urlBuilder.getMarkdownFolderUrl(serverUrl, folder).trimEnd('/') + "/"
             val resources = try {
-                // null = 404: Ordner fehlt (z. B. neu benannt), damit auch jede Datei darin.
-                webdav.listOrNull(urlBuilder.getNotesFolderUrl(serverUrl, folder)).orEmpty()
+                webdav.listOrNull(folderUrl).orEmpty()
             } catch (e: Exception) {
-                Logger.w(TAG, "⚠️ Pre-upload listing failed for folder=$folder: ${e.message}")
+                Logger.w(TAG, "⚠️ Pre-upload MD listing failed for folder=$folder: ${e.message}")
                 null
             } ?: continue
             listed.add(folder)
             for (resource in resources) {
-                if (resource.isDirectory || !resource.name.endsWith(".json")) continue
-                etags[resource.name.removeSuffix(".json")] = resource.etag
+                if (resource.isDirectory || !resource.name.endsWith(".md")) continue
+                etagsByUrl["$folderUrl${resource.name}"] = resource.etag
             }
         }
-        Logger.d(TAG, "🔍 Pre-upload snapshot: ${etags.size} server file(s) in ${listed.size} folder(s)")
-        return ServerSnapshot(etags, listed)
+        Logger.d(TAG, "🔍 Pre-upload MD snapshot: ${etagsByUrl.size} file(s) in ${listed.size} folder(s)")
+        return MdServerSnapshot(etagsByUrl, listed)
     }
 
-    /**
-     * 🆕 v2.16.0: Steht auf dem Server eine Fassung, die diese Änderung nicht kennt?
-     *
-     * Nur dann `true`, wenn das sicher entscheidbar ist. Jeder Zweifelsfall lässt den Upload
-     * laufen wie bisher — ein blockierter Upload wäre schlimmer als der fehlende Schutz.
-     */
-    private fun isStaleAgainstServer(note: Note, cachedETag: String?, snapshot: ServerSnapshot): Boolean {
-        // Ohne gecachten ETag gibt es keinen Bezugspunkt: neue Notiz, oder der Cache wurde
-        // geleert (clearServerCaches). Beides ist kein Konflikt.
-        if (cachedETag.isNullOrBlank()) return false
-        // Ordner nicht (erfolgreich) gelistet → kein Urteil.
+    private fun isMdStaleAgainstServer(
+        note: Note,
+        cachedMdETag: String?,
+        snapshot: MdServerSnapshot
+    ): Boolean {
+        if (cachedMdETag.isNullOrBlank()) return false
         if (note.folderName !in snapshot.listedFolders) return false
-        // Datei serverseitig nicht vorhanden → es gibt nichts zu überschreiben.
-        val serverETag = snapshot.etags[note.id] ?: return false
-        // Formattolerant: PUT-Header und PROPFIND-getetag unterscheiden sich in W/ und Quotes.
-        return !etagsMatch(serverETag, cachedETag)
+        val rememberedUrl = eTagCache.getMdPath(note.id) ?: return false
+        val serverETag = snapshot.etagsByUrl[rememberedUrl] ?: return false
+        return !etagsMatch(serverETag, cachedMdETag)
     }
 
     /**
@@ -622,54 +460,6 @@ internal class NoteUploader(
             mdFailed[note.id] = e
             false
         }
-    }
-
-    /**
-     * 🆕 v2.16.0: PUT mit `If-Match` aus dem gecachten ETag.
-     *
-     * Ein echtes `412` fliegt bewusst weiter zum Aufrufer, nur der weiß, dass daraus ein
-     * Konflikt wird. `null` bleibt damit die normale Bedeutung "Server schickt keinen ETag".
-     *
-     * @return den ETag der Antwort, wie [WebDavClient.put].
-     */
-    private fun putWithPrecondition(
-        webdav: WebDavClient,
-        noteUrl: String,
-        jsonBytes: ByteArray,
-        cachedETag: String?
-    ): String? {
-        val ifMatch = cachedETag
-            // Leerer ETag ist kein ETag — ein `If-Match: ""` würde der Server zu Recht ablehnen.
-            ?.takeIf { it.isNotBlank() && connectionManager?.preconditionsUnsupported != true }
-            ?.toIfMatchValue()
-        if (ifMatch == null) return webdav.put(noteUrl, jsonBytes, "application/json")
-
-        return try {
-            webdav.put(noteUrl, jsonBytes, "application/json", ifMatch)
-        } catch (e: WebDavException) {
-            val unsupported = e.statusCode in PRECONDITION_UNSUPPORTED_CODES ||
-                (e.statusCode == HTTP_PRECONDITION_FAILED && serverStillReports(webdav, noteUrl, cachedETag))
-            if (!unsupported) throw e
-            // Der Server kann die Precondition nicht auswerten. Einmal ohne wiederholen
-            // und für diese Server-Config merken — ein dauerhaft blockierter Upload wäre
-            // schlimmer als der fehlende Konfliktschutz.
-            Logger.w(TAG, "⚠️ Server rejects If-Match (${e.statusCode}) — retrying without precondition")
-            connectionManager?.preconditionsUnsupported = true
-            webdav.put(noteUrl, jsonBytes, "application/json")
-        }
-    }
-
-    /**
-     * 🆕 #182: Meldet der Server nach einem `412` per PROPFIND noch genau den ETag,
-     * den das `If-Match` trug, gibt es keine fremde Fassung, der Server wertet die Precondition
-     * nur falsch aus. Nutstore/坚果云 lehnt so jedes `If-Match` ab. Kostet einen Request, nur im
-     * 412-Fall und danach nie wieder (Flag). Schlägt das Nachsehen fehl, bleibt es ein Konflikt.
-     */
-    private fun serverStillReports(webdav: WebDavClient, noteUrl: String, cachedETag: String?): Boolean = try {
-        etagsMatch(webdav.list(noteUrl, 0).firstOrNull()?.etag, cachedETag)
-    } catch (e: IOException) {
-        Logger.w(TAG, "⚠️ Re-check after 412 failed: ${e.message}")
-        false
     }
 
     /**

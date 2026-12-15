@@ -24,6 +24,7 @@ import androidx.core.graphics.scale
 import androidx.core.graphics.withTranslation
 import dev.dettmer.simplenotes.images.applyExifOrientation
 import dev.dettmer.simplenotes.images.readExifOrientation
+import dev.dettmer.simplenotes.markdown.HtmlToMarkdown
 import dev.dettmer.simplenotes.markdown.ImageAlign
 import dev.dettmer.simplenotes.markdown.LAYOUT_BREAK
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
@@ -336,9 +337,19 @@ object PdfExporter {
 
                 is MarkdownBlock.UnorderedList -> renderBulletList(renderer, block.items)
 
+                is MarkdownBlock.OrderedList -> renderOrderedList(renderer, block.items)
+
                 is MarkdownBlock.CodeBlock -> renderCodeBlock(renderer, block.code)
 
                 is MarkdownBlock.Table -> renderTable(renderer, block)
+
+                is MarkdownBlock.HtmlBlock -> {
+                    val summary = HtmlToMarkdown.extractPlainSummary(block.html)
+                    if (summary.isNotBlank()) {
+                        renderer.drawWrappedText(summary, bodyPaint, TEXT_WIDTH)
+                        renderer.advanceY(BODY_FONT_SIZE * LINE_HEIGHT_MULTIPLIER * PARAGRAPH_BREAK_MULTIPLIER)
+                    }
+                }
 
                 MarkdownBlock.HorizontalRule -> renderHorizontalRule(renderer)
 
@@ -516,6 +527,18 @@ object PdfExporter {
             renderer.drawTextDirect("•", MARGIN_HORIZONTAL, bodyPaint)
             val textWidth = TEXT_WIDTH - CHECKLIST_INDENT
             renderer.drawWrappedTextIndented(toSpanned(itemText), bodyPaint, CHECKLIST_INDENT, textWidth)
+        }
+        renderer.advanceY(BODY_FONT_SIZE * LINE_HEIGHT_MULTIPLIER * PARAGRAPH_BREAK_MULTIPLIER)
+    }
+
+    private fun renderOrderedList(renderer: PageRenderer, items: List<MarkdownEngine.OrderedItem>) {
+        for (item in items) {
+            val shift = CHECKLIST_INDENT * item.level
+            val prefixIndent = CHECKLIST_INDENT + 6f
+            renderer.ensureSpace(BODY_FONT_SIZE * LINE_HEIGHT_MULTIPLIER)
+            renderer.drawTextDirect("${item.number}.", MARGIN_HORIZONTAL + shift, bodyPaint)
+            val textWidth = TEXT_WIDTH - prefixIndent - shift
+            renderer.drawWrappedTextIndented(toSpanned(item.text), bodyPaint, prefixIndent + shift, textWidth)
         }
         renderer.advanceY(BODY_FONT_SIZE * LINE_HEIGHT_MULTIPLIER * PARAGRAPH_BREAK_MULTIPLIER)
     }

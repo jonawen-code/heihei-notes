@@ -4,11 +4,13 @@ package dev.dettmer.simplenotes.markdown
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
@@ -16,7 +18,8 @@ import androidx.compose.ui.unit.sp
 private const val BOLD_ITALIC_MARKER_LEN = 3
 
 private val mdHeadingRegex = Regex("""^(#{1,3})\s+(.+)$""")
-private val mdListRegex = Regex("""^(\s*)([-*+])\s+(.+)$""")
+private val mdListRegex = Regex("""^(\s*)([-*+])\s+(.*)$""")
+private val mdOrderedListRegex = Regex("""^(\s*)(\d+)\.\s+(.*)$""")
 private val mdHorizontalRuleRegex = Regex("""^\s*([-*_])\s*(?:\1\s*){2,}$""")
 
 /** Tabellenzeile im Roh-Editor: beginnt mit einer Pipe (führende Pipe ist im Editor Konvention). */
@@ -49,6 +52,13 @@ class MarkdownOutputTransformation(
             replace(edit.start, edit.end, edit.replacement)
         }
         val displayLen = length
+        for (pSpan in plan.paragraphStyles) {
+            val dStart = mapSourceToDisplay(pSpan.start, plan.edits).coerceIn(0, displayLen)
+            val dEnd = mapSourceToDisplay(pSpan.end, plan.edits).coerceIn(dStart, displayLen)
+            if (dEnd > dStart) {
+                addStyle(pSpan.style, dStart, dEnd)
+            }
+        }
         for (span in plan.styles) {
             val dStart = mapSourceToDisplay(span.start, plan.edits).coerceIn(0, displayLen)
             val dEnd = mapSourceToDisplay(span.end, plan.edits).coerceIn(dStart, displayLen)
@@ -76,11 +86,15 @@ class MarkdownOutputTransformation(
 
     private fun computeWysiwygPlan(text: String): WysiwygPlan {
         val codeRanges = findCodeBlockRanges(text)
+        val htmlRanges = findHtmlBlockRanges(text)
+        val excludedRanges = codeRanges + htmlRanges
         val rawEdits = mutableListOf<TextEdit>()
         val styles = mutableListOf<StyleSpan>()
-        collectLineStylesAndEdits(text, codeRanges, rawEdits, styles)
+        val paragraphStyles = mutableListOf<ParagraphSpan>()
+        collectLineStylesAndEdits(text, excludedRanges, rawEdits, styles, paragraphStyles)
         collectCodeBlockStyles(text, codeRanges, styles)
-        collectInlineStylesAndEdits(text, codeRanges, rawEdits, styles)
+        collectHtmlBlockStyles(text, htmlRanges, styles)
+        collectInlineStylesAndEdits(text, excludedRanges, rawEdits, styles)
 
         val nonOverlapping = deduplicateEdits(rawEdits)
         // 长无空格词（Base64 等）保护：仅在不与 Markdown 隐藏区间重叠处插入 LAYOUT_BREAK
@@ -89,7 +103,7 @@ class MarkdownOutputTransformation(
         }.map { cut -> TextEdit(cut, cut, LAYOUT_BREAK.toString()) }
 
         val mergedEdits = (nonOverlapping + cuts).sortedWith(compareBy<TextEdit> { it.start }.thenBy { it.end })
-        return WysiwygPlan(edits = mergedEdits, styles = styles)
+        return WysiwygPlan(edits = mergedEdits, styles = styles, paragraphStyles = paragraphStyles)
     }
 
     private fun deduplicateEdits(edits: List<TextEdit>): List<TextEdit> {
@@ -110,12 +124,13 @@ class MarkdownOutputTransformation(
         text: String,
         codeRanges: List<IntRange>,
         edits: MutableList<TextEdit>,
-        styles: MutableList<StyleSpan>
+        styles: MutableList<StyleSpan>,
+        paragraphStyles: MutableList<ParagraphSpan>
     ) {
         var lineStart = 0
         for (line in text.split('\n')) {
             if (codeRanges.none { lineStart in it }) {
-                lineStylesAndEdits(line, lineStart, edits, styles)
+                lineStylesAndEdits(line, lineStart, edits, styles, paragraphStyles)
             }
             lineStart += line.length + 1
         }
@@ -125,11 +140,13 @@ class MarkdownOutputTransformation(
         line: String,
         lineStart: Int,
         edits: MutableList<TextEdit>,
-        styles: MutableList<StyleSpan>
+        styles: MutableList<StyleSpan>,
+        paragraphStyles: MutableList<ParagraphSpan>
     ) {
         val headingMatch = mdHeadingRegex.matchEntire(line)
         val taskMatch = MarkdownEngine.TASK_LIST_REGEX.matchEntire(line)
         val listMatch = mdListRegex.matchEntire(line)
+        val orderedMatch = mdOrderedListRegex.matchEntire(line)
         val marker = SpanStyle(color = markerColor)
         when {
             mdHorizontalRuleRegex.matchEntire(line) != null -> {
@@ -177,11 +194,38 @@ class MarkdownOutputTransformation(
                         SpanStyle(textDecoration = TextDecoration.LineThrough, color = markerColor)
                     )
                 }
+                val hangSp = ((22 + leadingIndent * 6) * fontSizeMultiplier).sp
+                paragraphStyles += ParagraphSpan(
+                    lineStart,
+                    lineStart + line.length,
+                    ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
+                )
             }
             listMatch != null -> {
                 val indentLen = listMatch.groupValues[1].length
                 val bulletStart = lineStart + indentLen
                 edits += TextEdit(bulletStart, bulletStart + 1, "•")
+                val hangSp = ((16 + indentLen * 6) * fontSizeMultiplier).sp
+                paragraphStyles += ParagraphSpan(
+                    lineStart,
+                    lineStart + line.length,
+                    ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
+                )
+            }
+            orderedMatch != null -> {
+                val indentLen = orderedMatch.groupValues[1].length
+                val numDigits = orderedMatch.groupValues[2].length
+                val baseHang = when {
+                    numDigits >= 3 -> 34
+                    numDigits == 2 -> 28
+                    else -> 22
+                }
+                val hangSp = ((baseHang + indentLen * 6) * fontSizeMultiplier).sp
+                paragraphStyles += ParagraphSpan(
+                    lineStart,
+                    lineStart + line.length,
+                    ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
+                )
             }
             mdTableRowRegex.matchEntire(line) != null -> tableStyles(line, lineStart, marker, styles)
         }
@@ -215,6 +259,21 @@ class MarkdownOutputTransformation(
             val closeFenceStart = if (lastNewlineBeforeClose < 0) range.first else lastNewlineBeforeClose + 1
             if (closeFenceStart > openFenceEnd) {
                 styles += StyleSpan(closeFenceStart, range.last + 1, markerStyle)
+            }
+        }
+    }
+
+    private fun collectHtmlBlockStyles(
+        text: String,
+        htmlRanges: List<IntRange>,
+        styles: MutableList<StyleSpan>
+    ) {
+        if (htmlRanges.isEmpty()) return
+        val tagStyle = SpanStyle(color = markerColor, fontFamily = FontFamily.Monospace)
+        for (range in htmlRanges) {
+            val slice = text.substring(range.first, (range.last + 1).coerceAtMost(text.length))
+            for (tag in HTML_TAG_HIGHLIGHT_REGEX.findAll(slice)) {
+                styles += StyleSpan(range.first + tag.range.first, range.first + tag.range.last + 1, tagStyle)
             }
         }
     }
@@ -302,7 +361,11 @@ class MarkdownOutputTransformation(
                 )
             }
             else -> {
-                styles += StyleSpan(start, end, SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                val trimmed = match.value.trimEnd('!', '?', ',', '.', ';', ':')
+                val urlEnd = start + trimmed.length
+                if (urlEnd > start) {
+                    styles += StyleSpan(start, urlEnd, SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
+                }
             }
         }
     }
@@ -310,7 +373,13 @@ class MarkdownOutputTransformation(
 
 private data class TextEdit(val start: Int, val end: Int, val replacement: String)
 
-private data class WysiwygPlan(val edits: List<TextEdit>, val styles: List<StyleSpan>)
+private data class ParagraphSpan(val start: Int, val end: Int, val style: ParagraphStyle)
+
+private data class WysiwygPlan(
+    val edits: List<TextEdit>,
+    val styles: List<StyleSpan>,
+    val paragraphStyles: List<ParagraphSpan>
+)
 
 private fun mapSourceToDisplay(sourceOffset: Int, edits: List<TextEdit>): Int {
     var delta = 0
@@ -354,6 +423,41 @@ internal fun findCodeBlockRanges(text: String): List<IntRange> {
             }
         }
         charOffset += line.length + 1
+    }
+    return ranges
+}
+
+private val HTML_TAG_HIGHLIGHT_REGEX = Regex("""<[^>]+>""")
+
+internal fun findHtmlBlockRanges(text: String): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    val lines = text.split('\n')
+    var i = 0
+    var charOffset = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        val openMatch = MarkdownEngine.HTML_BLOCK_OPEN_REGEX.find(line)
+        if (openMatch != null) {
+            val tagName = openMatch.groupValues[1].lowercase()
+            val tokenRegex = Regex("""<(/?)$tagName\b[^>]*>""", RegexOption.IGNORE_CASE)
+            val blockStart = charOffset
+            var depth = 0
+            var blockEnd = charOffset + line.length
+            while (i < lines.size) {
+                val cur = lines[i]
+                for (m in tokenRegex.findAll(cur)) {
+                    if (m.groupValues[1] == "/") depth-- else depth++
+                }
+                blockEnd = charOffset + cur.length
+                charOffset += cur.length + 1
+                i++
+                if (depth <= 0) break
+            }
+            ranges.add(blockStart..blockEnd)
+        } else {
+            charOffset += line.length + 1
+            i++
+        }
     }
     return ranges
 }

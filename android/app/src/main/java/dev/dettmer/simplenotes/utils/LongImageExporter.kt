@@ -24,6 +24,7 @@ import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import dev.dettmer.simplenotes.images.applyExifOrientation
 import dev.dettmer.simplenotes.images.readExifOrientation
+import dev.dettmer.simplenotes.markdown.HtmlToMarkdown
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.markdown.markdownInlineToHtml
@@ -380,6 +381,23 @@ object LongImageExporter {
                     out += DrawElement.Spacer(22f)
                 }
 
+                is MarkdownBlock.OrderedList -> {
+                    val prefixWidth = 54f
+                    block.items.forEachIndexed { i, item ->
+                        val indentPx = item.level * 44f
+                        val itemWidth = max(200, (CONTENT_WIDTH - indentPx - prefixWidth).toInt())
+                        val spanned = renderInlineMarkdown(item.text)
+                        out += DrawElement.TextBlock(
+                            layout = staticLayout(spanned, body, itemWidth, 1.45f),
+                            offsetX = indentPx + prefixWidth,
+                            prefix = "${item.number}.",
+                            prefixPaint = body
+                        )
+                        if (i < block.items.lastIndex) out += DrawElement.Spacer(12f)
+                    }
+                    out += DrawElement.Spacer(22f)
+                }
+
                 is MarkdownBlock.TaskList -> {
                     val prefixWidth = 46f
                     block.items.forEachIndexed { i, item ->
@@ -417,6 +435,14 @@ object LongImageExporter {
 
                 is MarkdownBlock.BlankLines -> {
                     out += DrawElement.Spacer(block.count * 22f)
+                }
+
+                is MarkdownBlock.HtmlBlock -> {
+                    val summary = HtmlToMarkdown.extractPlainSummary(block.html)
+                    if (summary.isNotBlank()) {
+                        out += DrawElement.TextBlock(staticLayout(summary, body, CONTENT_WIDTH, 1.45f))
+                        out += DrawElement.Spacer(22f)
+                    }
                 }
 
                 is MarkdownBlock.Table -> {

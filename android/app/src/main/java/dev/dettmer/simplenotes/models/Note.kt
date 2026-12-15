@@ -217,14 +217,10 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 }
             }
             NoteType.CHECKLIST -> {
-                // Unterpunkte: bewusst OHNE Einzug. v2.23.0 und älter lesen eingerückte Zeilen nicht
-                // (`^[-*]\s+\[`) und erzwingen bei abweichendem Inhalt den MD-Import: die Unterpunkte
-                // wären danach auf allen Geräten gelöscht. Die Struktur steht in der JSON, der Import
-                // übernimmt sie bei flacher Datei (ChecklistNesting.withLevelsFrom). Leser ab v2.24.0
-                // verstehen Einzug, ein späteres Release kann ihn hier einschalten.
                 val checklistMarkdown = checklistItems?.sortedBy { it.order }?.joinToString("\n") { item ->
+                    val indent = "  ".repeat(item.indentationLevel.coerceAtLeast(0))
                     val checkbox = if (item.isChecked) "[x]" else "[ ]"
-                    "- $checkbox ${item.text}"
+                    "$indent- $checkbox ${item.text}"
                 }.orEmpty()
                 // FIX-01 (v2.2.0): Leerzeile zwischen # Titel und Items verhindert Titel-Korruption beim Re-Import
                 if (checklistMarkdown.isNotEmpty()) {

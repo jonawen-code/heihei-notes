@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,11 +34,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -73,6 +75,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.editor.ChecklistItemState
@@ -310,6 +314,16 @@ fun ChecklistItemRow(
         onCheckedChange(checked)
     }
 
+    val currentTextStyle = LocalTextStyle.current
+    val firstLineHeightDp = with(density) {
+        val lineHeight = if (currentTextStyle.lineHeight.isSpecified) {
+            currentTextStyle.lineHeight
+        } else {
+            24.sp
+        }
+        lineHeight.toDp()
+    }.coerceAtLeast(CHECKBOX_VISUAL_SIZE)
+
     @Suppress("MagicNumber") // UI padding values are self-explanatory
     Row(
         modifier = modifier
@@ -347,16 +361,21 @@ fun ChecklistItemRow(
                     Modifier
                 }
             )
-            .padding(end = 8.dp, top = 4.dp, bottom = 4.dp) // 🆕 v1.8.0: IMPL_023 - links kein Padding (Handle hat eigene Fläche)
+            .padding(
+                start = if (readOnly) 4.dp else 0.dp,
+                end = 8.dp,
+                top = 3.dp,
+                bottom = 3.dp
+            )
             // Unterpunkte: die ganze Zeile rückt ein, der Griff wandert mit
             .padding(start = INDENT_STEP * item.indentationLevel),
-        verticalAlignment = if (hasOverflow) Alignment.Top else Alignment.CenterVertically // 🆕 v1.8.0: Dynamisch
+        verticalAlignment = Alignment.Top
     ) {
-        // 🆕 v1.8.0: IMPL_023 - Vergrößerter Drag Handle (48dp Touch-Target)
         if (!readOnly) { // 🆕 Issue #156: kein Umsortieren im Lesemodus
             Box(
                 modifier = dragModifier
-                    .size(48.dp) // Material Design minimum touch target
+                    .width(32.dp)
+                    .height(firstLineHeightDp)
                     .alpha(if (isDragging) 1.0f else 0.6f) // Visual feedback beim Drag
                     // 🆕 v2.2.0: Fokus beim ersten Antippen des Handles clearen.
                     // detectDragGesturesAfterLongPress erfasst draggingItemSize erst NACH dem
@@ -378,7 +397,7 @@ fun ChecklistItemRow(
                 Icon(
                     imageVector = Icons.Default.DragHandle,
                     contentDescription = stringResource(R.string.drag_to_reorder),
-                    modifier = Modifier.size(28.dp), // Icon größer als vorher (24dp → 28dp)
+                    modifier = Modifier.size(20.dp),
                     tint = if (isDragging) {
                         MaterialTheme.colorScheme.primary // Primary color während Drag
                     } else {
@@ -388,19 +407,24 @@ fun ChecklistItemRow(
             }
         }
 
-        Checkbox(
-            checked = checkedOverride ?: item.isChecked,
-            // 🆕 Issue #156: im Lesemodus übernimmt die Zeile den Tap (siehe toggleable oben)
-            onCheckedChange = if (readOnly) null else onToggle,
-            modifier = Modifier
-                .scale(checkScale) // 🆕 v2.5.0: Scale-pop animation
-                .alpha(alpha)
-                // Ohne onCheckedChange lässt Checkbox die 48 dp weg, die Zeile würde schrumpfen.
-                // Im Bearbeitungsmodus ist das ein No-op.
-                .minimumInteractiveComponentSize()
-        )
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Box(
+                modifier = Modifier.height(firstLineHeightDp),
+                contentAlignment = Alignment.Center
+            ) {
+                Checkbox(
+                    checked = checkedOverride ?: item.isChecked,
+                    // 🆕 Issue #156: im Lesemodus übernimmt die Zeile den Tap (siehe toggleable oben)
+                    onCheckedChange = if (readOnly) null else onToggle,
+                    modifier = Modifier
+                        .size(CHECKBOX_VISUAL_SIZE)
+                        .scale(checkScale) // 🆕 v2.5.0: Scale-pop animation
+                        .alpha(alpha)
+                )
+            }
+        }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
         // 🆕 v1.8.0: Text Input mit dynamischem Overflow-Gradient
         Box(modifier = Modifier.weight(1f)) {
@@ -549,143 +573,146 @@ fun ChecklistItemRow(
         Spacer(modifier = Modifier.width(4.dp))
 
         if (!readOnly) { // 🆕 Issue #156: Menü und Löschen nur beim Bearbeiten
-            // 🆕 v2.2.0: MoreVert-Button — sichtbar nur bei Fokus, immer allokiert (kein Layout-Sprung)
-            Box {
-                IconButton(
-                    onClick = {
-                        menuForChild = item.indentationLevel > 0
-                        showContextMenu = true
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .alpha(if (isFocused && !isAnyItemDragging) 1f else 0f),
-                    enabled = isFocused && !isAnyItemDragging
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.checklist_item_menu),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                // 🆕 v2.2.0: MoreVert-Button — sichtbar nur bei Fokus, immer allokiert (kein Layout-Sprung)
+                Box {
+                    IconButton(
+                        onClick = {
+                            menuForChild = item.indentationLevel > 0
+                            showContextMenu = true
+                        },
+                        modifier = Modifier
+                            .width(30.dp)
+                            .height(firstLineHeightDp)
+                            .alpha(if (isFocused && !isAnyItemDragging) 1f else 0f),
+                        enabled = isFocused && !isAnyItemDragging
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.checklist_item_menu),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
 
-                DropdownMenu(
-                    expanded = showContextMenu,
-                    onDismissRequest = { showContextMenu = false }
-                ) {
-                    // Unterpunkte: je nach Ebene Einrücken oder Ausrücken
-                    if (!menuForChild) {
+                    DropdownMenu(
+                        expanded = showContextMenu,
+                        onDismissRequest = { showContextMenu = false }
+                    ) {
+                        // Unterpunkte: je nach Ebene Einrücken oder Ausrücken
+                        if (!menuForChild) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.checklist_indent)) },
+                                onClick = {
+                                    onIndent()
+                                    showContextMenu = false
+                                },
+                                enabled = canIndent,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.checklist_outdent)) },
+                                onClick = {
+                                    onOutdent()
+                                    showContextMenu = false
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.FormatIndentDecrease,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_indent)) },
+                            text = { Text(stringResource(R.string.checklist_copy_text)) },
                             onClick = {
-                                onIndent()
+                                onCopyText()
                                 showContextMenu = false
                             },
-                            enabled = canIndent,
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+                                    imageVector = Icons.Default.ContentCopy,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         )
-                    } else {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_outdent)) },
+                            text = { Text(stringResource(R.string.checklist_duplicate_item)) },
                             onClick = {
-                                onOutdent()
+                                onDuplicate()
                                 showContextMenu = false
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FormatIndentDecrease,
+                                    imageVector = Icons.Default.CopyAll,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.checklist_copy_to_checklist)) },
+                            onClick = {
+                                onCopyToChecklist()
+                                showContextMenu = false
+                            },
+                            enabled = item.text.isNotBlank(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_to_calendar)) },
+                            onClick = {
+                                onAddToCalendar()
+                                showContextMenu = false
+                            },
+                            enabled = item.text.isNotBlank(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.checklist_copy_text)) },
-                        onClick = {
-                            onCopyText()
-                            showContextMenu = false
+                }
+
+                // Delete Button
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier
+                        .width(30.dp)
+                        .height(firstLineHeightDp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.delete_item),
+                        // UI-Beta (C1): so zurückhaltend wie der Griff (60 %). Nur die Tint-Farbe ändert sich,
+                        // kein Modifier, keine Größe, keine Eingabefläche (Regel aus dnd-protection).
+                        tint = if (LocalNewDesign.current) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DELETE_ICON_ALPHA_NEW_DESIGN)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.checklist_duplicate_item)) },
-                        onClick = {
-                            onDuplicate()
-                            showContextMenu = false
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.CopyAll,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.checklist_copy_to_checklist)) },
-                        onClick = {
-                            onCopyToChecklist()
-                            showContextMenu = false
-                        },
-                        enabled = item.text.isNotBlank(),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share_to_calendar)) },
-                        onClick = {
-                            onAddToCalendar()
-                            showContextMenu = false
-                        },
-                        enabled = item.text.isNotBlank(),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
-
-            // Delete Button
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier
-                    .size(36.dp)
-                    .padding(top = 4.dp) // 🆕 v1.8.0: Ausrichtung mit Top-aligned Text
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.delete_item),
-                    // UI-Beta (C1): so zurückhaltend wie der Griff (60 %). Nur die Tint-Farbe ändert sich,
-                    // kein Modifier, keine Größe, keine Eingabefläche (Regel aus dnd-protection).
-                    tint = if (LocalNewDesign.current) {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = DELETE_ICON_ALPHA_NEW_DESIGN)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
     }
@@ -696,6 +723,7 @@ private const val DELETE_ICON_ALPHA_NEW_DESIGN = 0.6f
 
 // Unterpunkte: Einzug je Ebene (ungefähr Griff bis Checkbox-Mitte)
 private val INDENT_STEP = 28.dp
+private val CHECKBOX_VISUAL_SIZE = 24.dp
 
 // 🆕 v1.8.0: Maximum lines when collapsed (not focused)
 private const val COLLAPSED_MAX_LINES = 5

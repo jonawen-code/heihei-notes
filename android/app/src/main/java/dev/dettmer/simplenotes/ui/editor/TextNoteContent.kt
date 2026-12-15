@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.insert
@@ -414,6 +416,7 @@ internal fun TextNoteContent(
                 .padding(horizontal = Dimensions.SpacingSmall)
                 .then(checkboxTapModifier),
             keyboardOptions = keyboardOptions,
+            inputTransformation = ListContinuationInputTransformation,
             outputTransformation = outputTransformation,
             onTextLayout = { textLayoutRef.value = it }
         )
@@ -427,6 +430,7 @@ internal fun TextNoteContent(
         keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(16.dp),
         scrollState = scrollState,
+        inputTransformation = ListContinuationInputTransformation,
         outputTransformation = outputTransformation,
         onTextLayout = { getResult -> textLayoutRef.value = getResult() }
     )
@@ -571,6 +575,7 @@ private fun SegmentedInlineMarkdownEditor(
                             ),
                             keyboardOptions = keyboardOptions,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            inputTransformation = ListContinuationInputTransformation,
                             outputTransformation = outputTransformation,
                             onTextLayout = { getResult -> layoutRef.value = getResult() },
                             decorator = { innerTextField ->
@@ -737,7 +742,8 @@ private fun handlePastedContent(
         return null
     }
 
-    val html = transferable.clipEntry.firstHtmlText()
+    val htmlItem = transferable.clipEntry.firstHtmlItem()
+    val html = htmlItem?.htmlText
     if (html == null || !HtmlToMarkdown.hasRichContent(html)) {
         return transferable // nicht zuständig → normaler Paste
     }
@@ -747,13 +753,17 @@ private fun handlePastedContent(
         return transferable // nicht zuständig → normaler Paste
     }
 
-    val plain = clipData.getItemAt(0).coerceToText(context).toString()
+    val plain = htmlItem.coerceToText(context)?.toString().orEmpty()
     val sel = textFieldState.selection
     val start = sel.min
     textFieldState.edit {
         if (!sel.collapsed) delete(sel.min, sel.max)
-        insert(start, plain)
-        selection = TextRange(start + plain.length)
+        if (plain.isNotEmpty()) {
+            insert(start, plain)
+            selection = TextRange(start + plain.length)
+        } else {
+            selection = TextRange(start)
+        }
     }
     scope.launch {
         val markdown = withContext(Dispatchers.Default) { HtmlToMarkdown.convert(html, plain) }
@@ -772,12 +782,12 @@ private fun handlePastedContent(
     return null // konsumiert
 }
 
-/** First non-blank `text/html` payload across all clip items, or null. */
-private fun ClipEntry.firstHtmlText(): String? {
+/** First ClipData.Item carrying a non-blank `text/html` payload, or null. */
+private fun ClipEntry.firstHtmlItem(): android.content.ClipData.Item? {
     val data = clipData
     for (i in 0 until data.itemCount) {
-        val html = data.getItemAt(i).htmlText
-        if (!html.isNullOrBlank()) return html
+        val item = data.getItemAt(i)
+        if (!item.htmlText.isNullOrBlank()) return item
     }
     return null
 }
@@ -808,6 +818,138 @@ private fun toggleTaskCheckbox(
     onBeforeToggle()
     textFieldState.edit {
         replace(open + 1, close, if (isChecked) " " else "x")
+    }
+}
+
+private val ENTER_TASK_REGEX = Regex("""^(\s*)([-*+])\s+\[[ xX]?\](?:\s+(.*))?$""")
+private val ENTER_BULLET_REGEX = Regex("""^(\s*)([-*+])\s+(.*)$""")
+private val ENTER_ORDERED_REGEX = Regex("""^(\s*)(\d+)\.\s+(.*)$""")
+
+/**
+ * 编辑态回车自动续行与编号递增：
+ * - 待办（`- [ ] ` / `- [x] `）：续行 `- [ ] `，空行回车退出待办列表；
+ * - 项目符号（`- ` / `* ` / `+ `）：续行同符号，空行回车退出符号列表；
+ * - 编号（`1. ` / `2. `）：自动递增为 `2. ` / `3. ` 并顺延重排后续同级编号，空行回车退出编号列表。
+ */
+internal object ListContinuationInputTransformation : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val current = toString()
+        val old = originalText.toString()
+        if (!selection.collapsed || selection.start <= 0) return
+        val newlinePos = selection.start - 1
+        if (newlinePos !in current.indices || current[newlinePos] != '\n') return
+
+        val oldSelMin = originalSelection.min.coerceIn(0, old.length)
+        val oldSelMax = originalSelection.max.coerceIn(oldSelMin, old.length)
+        val selectedNewlines = if (oldSelMax > oldSelMin) {
+            old.substring(oldSelMin, oldSelMax).count { it == '\n' }
+        } else {
+            0
+        }
+        val insertedNewlines = current.count { it == '\n' } - (old.count { it == '\n' } - selectedNewlines)
+        if (insertedNewlines != 1) return
+
+        val prevLineStart = if (newlinePos == 0) 0 else current.lastIndexOf('\n', newlinePos - 1) + 1
+        if (isInsideFencedCodeBlock(current, prevLineStart)) return
+
+        val prevLine = current.substring(prevLineStart, newlinePos)
+        val atEndOfLine = newlinePos + 1 >= current.length || current[newlinePos + 1] == '\n'
+
+        ENTER_TASK_REGEX.matchEntire(prevLine)?.let { match ->
+            val indent = match.groupValues[1]
+            val marker = match.groupValues[2]
+            val body = match.groupValues[3]
+            if (body.isBlank() && atEndOfLine) {
+                replace(prevLineStart, newlinePos + 1, "")
+                selection = TextRange(prevLineStart)
+            } else {
+                val nextPrefix = "$indent$marker [ ] "
+                insert(newlinePos + 1, nextPrefix)
+                selection = TextRange(newlinePos + 1 + nextPrefix.length)
+            }
+            return
+        }
+
+        ENTER_BULLET_REGEX.matchEntire(prevLine)?.let { match ->
+            val indent = match.groupValues[1]
+            val marker = match.groupValues[2]
+            val body = match.groupValues[3]
+            if (body.isBlank() && atEndOfLine) {
+                replace(prevLineStart, newlinePos + 1, "")
+                selection = TextRange(prevLineStart)
+            } else {
+                val nextPrefix = "$indent$marker "
+                insert(newlinePos + 1, nextPrefix)
+                selection = TextRange(newlinePos + 1 + nextPrefix.length)
+            }
+            return
+        }
+
+        ENTER_ORDERED_REGEX.matchEntire(prevLine)?.let { match ->
+            val indent = match.groupValues[1]
+            val num = match.groupValues[2].toIntOrNull() ?: return
+            val body = match.groupValues[3]
+            if (body.isBlank() && atEndOfLine) {
+                replace(prevLineStart, newlinePos + 1, "")
+                selection = TextRange(prevLineStart)
+            } else {
+                val nextNum = num + 1
+                val nextPrefix = "$indent$nextNum. "
+                insert(newlinePos + 1, nextPrefix)
+                val newCursor = newlinePos + 1 + nextPrefix.length
+                renumberFollowingOrderedItems(indent, nextNum + 1, newCursor)
+                selection = TextRange(newCursor)
+            }
+        }
+    }
+
+    private fun isInsideFencedCodeBlock(text: String, offset: Int): Boolean {
+        if (offset <= 0) return false
+        var fenceCount = 0
+        var lineStart = 0
+        while (lineStart < offset) {
+            val nl = text.indexOf('\n', lineStart)
+            val lineEnd = if (nl < 0 || nl > offset) offset else nl
+            if (text.substring(lineStart, lineEnd).trimStart().startsWith("```")) {
+                fenceCount++
+            }
+            if (nl < 0 || nl >= offset) break
+            lineStart = nl + 1
+        }
+        return fenceCount % 2 == 1
+    }
+
+    private fun TextFieldBuffer.renumberFollowingOrderedItems(
+        indent: String,
+        startNumber: Int,
+        afterOffset: Int
+    ) {
+        val text = toString()
+        val firstNextNewline = text.indexOf('\n', afterOffset)
+        if (firstNextNewline < 0 || firstNextNewline + 1 >= text.length) return
+
+        val replacements = mutableListOf<Triple<Int, Int, String>>()
+        var expected = startNumber
+        var lineStart = firstNextNewline + 1
+        while (lineStart < text.length) {
+            val nl = text.indexOf('\n', lineStart)
+            val lineEnd = if (nl < 0) text.length else nl
+            val line = text.substring(lineStart, lineEnd)
+            val m = ENTER_ORDERED_REGEX.matchEntire(line) ?: break
+            if (m.groupValues[1] != indent) break
+            val existingNumStr = m.groupValues[2]
+            val existingNum = existingNumStr.toIntOrNull() ?: break
+            if (existingNum != expected) {
+                val numStart = lineStart + indent.length
+                replacements += Triple(numStart, numStart + existingNumStr.length, expected.toString())
+            }
+            expected++
+            if (nl < 0) break
+            lineStart = nl + 1
+        }
+        for ((start, end, replacement) in replacements.asReversed()) {
+            replace(start, end, replacement)
+        }
     }
 }
 // Version: V2.0-HeyNote

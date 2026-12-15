@@ -30,6 +30,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import dev.dettmer.simplenotes.images.calculateInSampleSize
 import dev.dettmer.simplenotes.images.downscaleIfNeeded
+import dev.dettmer.simplenotes.markdown.HtmlToMarkdown
 import dev.dettmer.simplenotes.markdown.MarkdownEngine
 import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.markdown.stripInlineFormatting
@@ -83,7 +84,7 @@ internal sealed interface WidgetRenderItem {
 
     data class TaskItem(val text: String, val isChecked: Boolean, val level: Int = 0) : WidgetRenderItem
 
-    data class ListItem(val text: String) : WidgetRenderItem
+    data class ListItem(val text: String, val marker: String = "•") : WidgetRenderItem
 
     data class CodeLine(val text: String) : WidgetRenderItem
 
@@ -170,10 +171,24 @@ internal fun flattenToRenderItems(
                     }
                 }
             }
+            is MarkdownBlock.OrderedList -> {
+                block.items.forEach { item ->
+                    if (result.size < maxItems) {
+                        result.add(WidgetRenderItem.ListItem(item.text, marker = "${item.number}."))
+                    }
+                }
+            }
             // Glance kennt kein Grid: jede Tabellenzeile wird eine Textzeile mit ` · `-Zellen.
             is MarkdownBlock.Table -> {
                 MarkdownEngine.plainLines(block).forEach { row ->
                     if (result.size < maxItems) result.add(WidgetRenderItem.Paragraph(row))
+                }
+            }
+            is MarkdownBlock.HtmlBlock -> {
+                HtmlToMarkdown.extractPlainSummary(block.html).lines().forEach { line ->
+                    if (line.isNotBlank() && result.size < maxItems) {
+                        result.add(WidgetRenderItem.Paragraph(line))
+                    }
                 }
             }
             is MarkdownBlock.CodeBlock -> {
@@ -324,12 +339,12 @@ internal fun WidgetMarkdownView(
                             verticalAlignment = Alignment.Top
                         ) {
                             Text(
-                                text = "•",
+                                text = item.marker,
                                 style = TextStyle(
                                     color = GlanceTheme.colors.onSurface,
                                     fontSize = (14 * fontSizeScale).sp
                                 ),
-                                modifier = GlanceModifier.width(20.dp)
+                                modifier = GlanceModifier.width(24.dp)
                             )
                             WidgetInlineText(
                                 text = item.text,

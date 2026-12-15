@@ -351,7 +351,16 @@
     <string name="md_toolbar_heading">标题</string>
     <string name="md_toolbar_code">代码</string>
     <string name="md_toolbar_link">链接</string>
-    <string name="md_toolbar_list">清单</string>
+    <string name="md_link_dialog_title">插入链接</string>
+    <string name="md_link_display_text_label">显示文字</string>
+    <string name="md_link_display_text_hint">选填，留空则显示网址</string>
+    <string name="md_link_url_label">网址</string>
+    <string name="md_link_url_hint">https://example.com</string>
+    <string name="md_link_insert_action">插入</string>
+    <string name="md_link_open_action">打开</string>
+    <string name="md_toolbar_list">项目符号</string>
+    <string name="md_toolbar_numbered_list">编号</string>
+    <string name="md_toolbar_image_short">图片</string>
     <string name="md_toolbar_rule">分隔线</string>
     <!-- ============================= -->
     <!-- SETTINGS - ABOUT              -->
@@ -557,7 +566,7 @@
     <string name="theme_color_dynamic_unavailable">动态颜色需要 Android 12+</string>
     <string name="toolbar_title_new">新建</string>
     <string name="toolbar_title_edit">编辑</string>
-    <string name="md_toolbar_checklist">复选框</string>
+    <string name="md_toolbar_checklist">待办</string>
     <string name="new_note_widget_name">新笔记</string>
     <string name="new_note_widget_description">快速创建一个新笔记或清单</string>
     <string name="new_note_widget_content_description">创建新笔记</string>
@@ -1191,7 +1200,7 @@
     <string name="sync_download_overwrite_title">覆盖本地同名文件（并清理本地多余笔记）</string>
     <string name="sync_download_overwrite_subtitle_off">关闭：仅下载本地不存在的新笔记，保护本地修改。</string>
     <string name="sync_download_overwrite_subtitle_on">开启：强制以服务器为准覆盖本地内容，并清理本地多余笔记。</string>
-    <string name="md_toolbar_highlight">荧光笔高亮</string>
+    <string name="md_toolbar_highlight">高亮</string>
     <string name="editor_embedded_images_title">正文内嵌图片（%1$d）</string>
     <string name="top_bar_create_menu_cd">更多新建选项</string>
     <!-- V2.0-HeyNote: 同步静默反馈、顶部标签下拉、快捷工具栏、批量操作、二次确认与存储统计 -->

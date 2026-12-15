@@ -115,7 +115,9 @@ internal class NoteDownloader(
         forceOverwrite: Boolean = false, // 🆕 v1.3.0: For OVERWRITE_DUPLICATES mode
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(), // 🆕 v1.3.0: Allow passing fresh tracker
         onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> }, // 🆕 v1.8.0
-        policy: DownloadPolicy = DownloadPolicy.TWO_WAY
+        policy: DownloadPolicy = DownloadPolicy.TWO_WAY,
+        excludeNoteIds: Set<String> = emptySet(),
+        skipDeletionDetection: Boolean = false
     ): DownloadResult {
         var downloadedCount = 0
         var conflictCount = 0
@@ -260,6 +262,14 @@ internal class NoteDownloader(
                     // 🔧 v1.10.0: UUID-Format-Check — fremde JSONs (z.B. google-services.json) überspringen
                     if (!UUID_REGEX.matches(noteId)) {
                         Logger.d(TAG, "   ⏭️ Skipping non-note JSON: ${resource.name}")
+                        continue
+                    }
+
+                    // V2.1-HeyNote: 已在主通道 notes-md/*.md 中存在的笔记，跳过历史 .json 读取（notes-md 为唯一权威源）
+                    if (noteId in excludeNoteIds) {
+                        skippedUnchanged++
+                        processedIds.add(noteId)
+                        Logger.d(TAG, "   ⏭️ Skipping legacy JSON $noteId: already managed by primary notes-md/*.md")
                         continue
                     }
 
@@ -861,8 +871,8 @@ internal class NoteDownloader(
         val newFoldersDiscovered = discoveredFolders.isNotEmpty() && folderStore.addFolders(discoveredFolders)
 
         // 🆕 v1.8.0: Server-Deletions erkennen (nach Downloads)
-        // 单向仅下载模式下，删除检测/本地多余笔记清理由 WebDavSyncService 在 MD 导入后统一依据覆盖开关执行
-        val deletedOnServerCount = if (policy == DownloadPolicy.TWO_WAY) {
+        // V2.1-HeyNote: 当由 WebDavSyncService 合并 notes-md + 历史 .json 后统一执行删除检测时跳过此处
+        val deletedOnServerCount = if (policy == DownloadPolicy.TWO_WAY && !skipDeletionDetection) {
             val allLocalNotes = storage.loadAllNotes()
             detectDeletions(serverNoteIds, allLocalNotes, deletionTracker, listingComplete)
         } else {
@@ -1117,25 +1127,18 @@ internal class NoteDownloader(
                 }
             }
 
-            // 🆕 v2.14.0: MD-Spiegel nur anfassen, wenn ein MD-Feature aktiv ist — sonst kostet
-            // jede Löschung einen findAllByNoteId-PROPFIND + DELETE für Dateien, die es nie gab.
-            // Trade-off (bewusst): in Mixed-Setups (anderes Gerät exportiert MD) bleiben hier
-            // stale Mirrors liegen; das exportierende Gerät räumt sie bei seiner Löschung auf.
-            if (markdownFeaturesEnabled()) {
-                // Delete Markdown (v1.3.0: YAML-scan based approach)
-                val mdUrls = mdMirrorUrls(webdav, serverUrl, folderName, noteId)
-                for (mdUrl in mdUrls) {
-                    // 🔧 v2.0.0 (Issue #44): try/delete instead of exists()+delete()
-                    try {
-                        webdav.delete(mdUrl)
-                        deletedMd = true
-                        Logger.d(TAG, "🗑️ Deleted from server: $mdUrl")
-                    } catch (e: java.io.IOException) {
-                        if (e.isWebDavNotFound()) {
-                            Logger.w(TAG, "⚠️ MD file not found on server: $mdUrl")
-                        } else {
-                            throw e
-                        }
+            // V2.1-HeyNote: notes-md/*.md 为主读写源，始终删除远端 .md；同时兼容清理历史遗留 .json
+            val mdUrls = mdMirrorUrls(webdav, serverUrl, folderName, noteId)
+            for (mdUrl in mdUrls) {
+                try {
+                    webdav.delete(mdUrl)
+                    deletedMd = true
+                    Logger.d(TAG, "🗑️ Deleted from server: $mdUrl")
+                } catch (e: java.io.IOException) {
+                    if (e.isWebDavNotFound()) {
+                        Logger.w(TAG, "⚠️ MD file not found on server: $mdUrl")
+                    } else {
+                        throw e
                     }
                 }
             }

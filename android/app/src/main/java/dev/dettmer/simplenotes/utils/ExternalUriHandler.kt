@@ -22,17 +22,29 @@ import androidx.core.net.toUri
  */
 class ExternalUriHandler(private val context: Context) : UriHandler {
     override fun openUri(uri: String) {
-        val intent = Intent(Intent.ACTION_VIEW, uri.toUri())
+        val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return
+        val normalized = if (SCHEME_REGEX.containsMatchIn(trimmed)) {
+            trimmed
+        } else {
+            "https://$trimmed"
+        }
+        val intent = Intent(Intent.ACTION_VIEW, normalized.toUri())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             // Kein e.message: das enthält den kompletten Intent samt URL aus der Notiz.
             Logger.w(TAG, "No app installed to open this link")
+        } catch (_: IllegalArgumentException) {
+            Logger.w(TAG, "Invalid URI skipped")
+        } catch (_: SecurityException) {
+            Logger.w(TAG, "Blocked opening external link due to permission")
         }
     }
 
     private companion object {
         const val TAG = "ExternalUriHandler"
+        val SCHEME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
     }
 }

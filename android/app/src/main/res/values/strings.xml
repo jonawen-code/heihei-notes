@@ -792,7 +792,15 @@
     <string name="md_toolbar_code">Code</string>
     <string name="md_toolbar_code_block">Code block</string>
     <string name="md_toolbar_link">Link</string>
+    <string name="md_link_dialog_title">Insert link</string>
+    <string name="md_link_display_text_label">Display text</string>
+    <string name="md_link_display_text_hint">Optional label</string>
+    <string name="md_link_url_label">URL</string>
+    <string name="md_link_url_hint">https://example.com</string>
+    <string name="md_link_insert_action">Insert</string>
+    <string name="md_link_open_action">Open</string>
     <string name="md_toolbar_image">Insert image</string>
+    <string name="md_toolbar_image_short">Image</string>
     <string name="image_attach_failed">Could not add image (not enough storage or unreadable file)</string>
     <string name="markdown_image_missing">Image not available</string>
     <!-- 🆕 Image Attachments v2: long-press menu on block images -->
@@ -817,14 +825,15 @@
     <string name="image_info_focal_length">Focal length</string>
     <string name="image_info_location">Location</string>
     <string name="image_info_close">Close</string>
-    <string name="md_toolbar_list">List</string>
+    <string name="md_toolbar_list">Bullets</string>
+    <string name="md_toolbar_numbered_list">Numbering</string>
     <string name="md_toolbar_rule">Horizontal rule</string>
     <string name="md_toolbar_table">Table</string>
     <!-- Placeholders written into the note when the toolbar inserts a table skeleton -->
     <string name="md_table_header_placeholder">Header</string>
     <string name="md_table_cell_placeholder">Cell</string>
     <!-- 🆕 v2.2.0: Markdown Checklist Button -->
-    <string name="md_toolbar_checklist">Checklist</string>
+    <string name="md_toolbar_checklist">To-do</string>
     <!-- ============================= -->
     <!-- SETTINGS - ABOUT              -->
     <!-- ============================= -->

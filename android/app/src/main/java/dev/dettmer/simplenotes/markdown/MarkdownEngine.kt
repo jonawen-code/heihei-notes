@@ -30,6 +30,9 @@ object MarkdownEngine {
         /** Unordered list. Each entry is one list item's raw text. */
         data class UnorderedList(val items: List<String>) : MarkdownBlock()
 
+        /** Ordered list (`1. `, `2. `, ...). */
+        data class OrderedList(val items: List<OrderedItem>) : MarkdownBlock()
+
         /** Fenced code block (``` ... ```). */
         data class CodeBlock(val code: String, val language: String) : MarkdownBlock()
 
@@ -62,6 +65,12 @@ object MarkdownEngine {
         ) : MarkdownBlock()
 
         /**
+         * Preserved clean HTML block (e.g. complex `<table>` with colspan/rowspan, `<details>`, `<dl>`)
+         * rendered faithfully in browse/read mode.
+         */
+        data class HtmlBlock(val html: String) : MarkdownBlock()
+
+        /**
          * 🆕 Bild-Attachments. Text vor/nach dem Bild-Link auf derselben Zeile wird als
          * eigener Paragraph abgetrennt, das Bild selbst immer als eigener Block gerendert.
          * [altText] ist bereits CLEAN (Größe/Ausrichtung-Tokens gestrippt, siehe [parseImageAlt]).
@@ -81,6 +90,9 @@ object MarkdownEngine {
 
     /** Einzelnes Task-List-Item mit Checked-Status und Text. [level] 1 = eingerückter Unterpunkt (wie in Checklisten). */
     data class TaskItem(val text: String, val isChecked: Boolean, val level: Int = 0)
+
+    /** Ordered list entry preserving source number and indentation level. */
+    data class OrderedItem(val number: Int, val text: String, val level: Int = 0)
 
     /** Spalten-Ausrichtung einer [MarkdownBlock.Table] aus `:---` / `---:` / `:---:`. */
     enum class ColumnAlign { LEFT, CENTER, RIGHT }
@@ -175,6 +187,26 @@ object MarkdownEngine {
                     }
                 }
 
+                // ── Preserved HTML block (<table>, <details>, <dl>) ──
+                HTML_BLOCK_OPEN_REGEX.find(line) != null -> {
+                    val tagName = HTML_BLOCK_OPEN_REGEX.find(line)!!.groupValues[1].lowercase()
+                    val tokenRegex = Regex("""<(/?)$tagName\b[^>]*>""", RegexOption.IGNORE_CASE)
+                    val startIdx = i
+                    val htmlLines = mutableListOf<String>()
+                    var depth = 0
+                    while (i < lines.size) {
+                        val currentLine = lines[i]
+                        htmlLines.add(currentLine)
+                        for (m in tokenRegex.findAll(currentLine)) {
+                            if (m.groupValues[1] == "/") depth-- else depth++
+                        }
+                        i++
+                        if (depth <= 0) break
+                    }
+                    blocks.add(MarkdownBlock.HtmlBlock(htmlLines.joinToString("\n")))
+                    nextOrdinal += IMAGE_REGEX.findAll(lines.subList(startIdx, i).joinToString("\n")).count()
+                }
+
                 // ── GFM-Tabelle (Lookahead auf die Trennzeile, s. isTableStart) ──
                 isTableStart(lines, i) -> {
                     val startIdx = i
@@ -240,6 +272,26 @@ object MarkdownEngine {
                         i++
                     }
                     blocks.add(MarkdownBlock.UnorderedList(items))
+                }
+
+                // ── Ordered list (1. / 2. / ...) ──
+                ORDERED_LIST_REGEX.matches(line) -> {
+                    val items = mutableListOf<OrderedItem>()
+                    while (i < lines.size && ORDERED_LIST_REGEX.matches(lines[i])) {
+                        val m = ORDERED_LIST_REGEX.find(lines[i]) ?: break
+                        val number = m.groupValues[2].toIntOrNull() ?: (items.size + 1)
+                        val itemText = m.groupValues[3].trim()
+                        items.add(
+                            OrderedItem(
+                                number = number,
+                                text = itemText,
+                                level = ChecklistNesting.levelOfLine(lines[i])
+                            )
+                        )
+                        nextOrdinal += IMAGE_REGEX.findAll(lines[i]).count()
+                        i++
+                    }
+                    blocks.add(MarkdownBlock.OrderedList(items))
                 }
 
                 // ── Blank lines ──
@@ -494,16 +546,20 @@ object MarkdownEngine {
     private fun isParagraphLine(line: String): Boolean {
         if (line.isBlank()) return false
         if (line.trimStart().startsWith("```")) return false
+        if (HTML_BLOCK_OPEN_REGEX.containsMatchIn(line)) return false
         if (isHorizontalRule(line)) return false
         if (HEADING_REGEX.matchEntire(line) != null) return false
         if (TASK_LIST_REGEX.matches(line)) return false
         if (LIST_ITEM_REGEX.matches(line)) return false
+        if (ORDERED_LIST_REGEX.matches(line)) return false
         if (IMAGE_REGEX.findAll(line).any { parseImageAlt(it.groupValues[1]).align != ImageAlign.INLINE }) return false
         return true
     }
 
     private val HEADING_REGEX = Regex("""^(#{1,3})\s+(.+)$""")
     private val LIST_ITEM_REGEX = Regex("""^\s*[-*+]\s+(.+)$""")
+    internal val ORDERED_LIST_REGEX = Regex("""^(\s*)(\d+)\.\s+(.+)$""")
+    internal val HTML_BLOCK_OPEN_REGEX = Regex("""^\s*<(table|details|dl)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * GitHub-Style Task-Item. Single Source of Truth — [MarkdownOutputTransformation] und der

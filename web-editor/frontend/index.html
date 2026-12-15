@@ -1,0 +1,2502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HeyNote Web 编辑器</title>
+<style>
+  :root {
+    --bg-app: #ffffff;
+    --bg-sidebar: #f1f5f9;
+    --bg-list: #f8fafc;
+    --bg-card: #ffffff;
+    --bg-card-active: #dbeafe;
+    --bg-card-hover: #eff6ff;
+    --bg-toolbar: #f1f5f9;
+    --bg-input: #ffffff;
+    --bg-badge: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #64748b;
+    --border-color: #cbd5e1;
+    --border-strong: #94a3b8;
+    --accent: #1d4ed8;
+    --accent-hover: #1e40af;
+    --accent-soft: #dbeafe;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --success: #15803d;
+    --highlight-bg: #fff176;
+    --highlight-fg: #111827;
+    --link-color: #1a73e8;
+    --table-header-bg: #e2e8f0;
+    --table-border: #94a3b8;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+    --editor-font-size: 17px;
+    --sidebar-width: 240px;
+    --list-width: 330px;
+  }
+
+  [data-theme="dark"] {
+    --bg-app: #0b1120;
+    --bg-sidebar: #0f172a;
+    --bg-list: #111827;
+    --bg-card: #1e293b;
+    --bg-card-active: #1e3a8a;
+    --bg-card-hover: #1e293b;
+    --bg-toolbar: #0f172a;
+    --bg-input: #1e293b;
+    --bg-badge: #334155;
+    --text-primary: #f8fafc;
+    --text-secondary: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border-color: #334155;
+    --border-strong: #475569;
+    --accent: #60a5fa;
+    --accent-hover: #3b82f6;
+    --accent-soft: #1e3a8a;
+    --danger: #f87171;
+    --danger-soft: #450a0a;
+    --success: #4ade80;
+    --highlight-bg: #785600;
+    --highlight-fg: #fffbeb;
+    --link-color: #60a5fa;
+    --table-header-bg: #1e293b;
+    --table-border: #475569;
+  }
+
+  @media (min-width: 1800px) {
+    :root {
+      --editor-font-size: 18px;
+      --sidebar-width: 270px;
+      --list-width: 390px;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 3-Column Zero-Wasted-Whitespace Layout */
+  .app-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) var(--list-width) 1fr;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
+
+  /* Left Sidebar */
+  .sidebar {
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-sidebar);
+    gap: 6px;
+  }
+
+  .brand-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .brand-actions {
+    display: flex;
+    gap: 4px;
+  }
+
+  .icon-btn {
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 14px;
+    cursor: pointer;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .icon-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .search-wrap {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-color);
+    position: relative;
+  }
+
+  .search-input {
+    width: 100%;
+    padding: 8px 28px 8px 10px;
+    font-size: 15px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .search-input:focus {
+    border-color: var(--accent);
+  }
+
+  .search-clear {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 16px;
+    cursor: pointer;
+    display: none;
+  }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px 8px 14px;
+  }
+
+  .nav-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    padding: 10px 6px 4px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+    user-select: none;
+    gap: 6px;
+  }
+  .nav-item:hover {
+    background: var(--bg-card-hover);
+    color: var(--text-primary);
+  }
+  .nav-item.active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .nav-item.active .nav-count {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .nav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-count {
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--bg-badge);
+    color: var(--text-secondary);
+    padding: 1px 7px;
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+
+  /* Middle Note List */
+  .note-list-pane {
+    background: var(--bg-list);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 10px;
+    border-bottom: 1px solid var(--border-color);
+    gap: 8px;
+  }
+
+  .list-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+
+  .note-cards {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+  }
+
+  .note-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    padding: 9px 11px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: border-color 0.1s, background 0.1s;
+  }
+  .note-card:hover {
+    border-color: var(--accent);
+    background: var(--bg-card-hover);
+  }
+  .note-card.active {
+    background: var(--bg-card-active);
+    border: 2px solid var(--accent);
+    padding: 8px 10px;
+  }
+  .note-card.locked {
+    border-left: 4px solid #d97706;
+  }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .card-icons {
+    display: flex;
+    gap: 3px;
+    flex-shrink: 0;
+    font-size: 14px;
+  }
+
+  .card-snippet {
+    font-size: 14px;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.4;
+    margin-bottom: 5px;
+  }
+
+  .card-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .chip {
+    background: var(--bg-badge);
+    color: var(--text-secondary);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Right Editor Pane */
+  .editor-pane {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg-app);
+  }
+
+  .editor-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 18px;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .locked-banner {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    text-align: center;
+    gap: 14px;
+  }
+  .locked-icon {
+    font-size: 56px;
+  }
+  .locked-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  .locked-desc {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--danger);
+    background: var(--danger-soft);
+    border: 1.5px solid var(--danger);
+    border-radius: 10px;
+    padding: 14px 22px;
+    max-width: 600px;
+  }
+  .locked-meta {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  /* Editor Header & Metadata */
+  .editor-header {
+    padding: 8px 14px 6px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--bg-app);
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .title-input {
+    flex: 1;
+    font-size: 22px;
+    font-weight: 800;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    padding: 2px 0;
+  }
+
+  .save-status {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .save-status.dirty {
+    color: #d97706;
+  }
+  .save-status.saved {
+    color: var(--success);
+  }
+  .save-status.error {
+    color: var(--danger);
+  }
+
+  .meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .meta-select {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border-radius: 5px;
+    padding: 3px 7px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .labels-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 1;
+    min-width: 140px;
+  }
+
+  .label-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    padding: 1px 8px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .label-pill button {
+    border: none;
+    background: none;
+    color: var(--text-primary);
+    font-weight: 800;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .label-input {
+    border: 1px dashed var(--border-strong);
+    background: transparent;
+    color: var(--text-primary);
+    border-radius: 12px;
+    padding: 2px 8px;
+    font-size: 13px;
+    width: 110px;
+    outline: none;
+  }
+  .label-input:focus {
+    border-color: var(--accent);
+    border-style: solid;
+  }
+
+  .meta-btn {
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 5px;
+    padding: 3px 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .meta-btn:hover {
+    border-color: var(--accent);
+  }
+  .meta-btn.active {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+  }
+  .meta-btn.danger:hover {
+    background: var(--danger);
+    color: #ffffff;
+    border-color: var(--danger);
+  }
+
+  /* Unified Office Toolbar (Matches Phone V2.1) */
+  .office-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 12px;
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .tb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+  }
+  .tb-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .tb-btn:active {
+    transform: translateY(1px);
+  }
+
+  .tb-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border-strong);
+    margin: 0 4px;
+  }
+
+  .color-picker-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    border-radius: 6px;
+    padding: 3px 7px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .color-picker-wrap input[type="color"] {
+    width: 20px;
+    height: 20px;
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .table-tools {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 12px;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .table-tools.visible {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  /* Editor Surface */
+  .editor-body-wrap {
+    flex: 1;
+    overflow-y: auto;
+    position: relative;
+    background: var(--bg-app);
+  }
+
+  .wysiwyg-editor {
+    min-height: 100%;
+    padding: 16px 24px 120px;
+    font-size: var(--editor-font-size);
+    line-height: 1.7;
+    color: var(--text-primary);
+    outline: none;
+    word-wrap: break-word;
+  }
+
+  .wysiwyg-editor h1 {
+    font-size: 1.65em;
+    font-weight: 800;
+    margin: 0.65em 0 0.35em;
+    line-height: 1.3;
+    border-bottom: 2px solid var(--border-color);
+    padding-bottom: 4px;
+  }
+  .wysiwyg-editor h2 {
+    font-size: 1.35em;
+    font-weight: 800;
+    margin: 0.6em 0 0.3em;
+    line-height: 1.35;
+  }
+  .wysiwyg-editor h3 {
+    font-size: 1.15em;
+    font-weight: 800;
+    margin: 0.5em 0 0.25em;
+    line-height: 1.4;
+  }
+  .wysiwyg-editor p, .wysiwyg-editor div {
+    margin: 0.28em 0;
+  }
+  .wysiwyg-editor mark {
+    background: var(--highlight-bg);
+    color: var(--highlight-fg);
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+  .wysiwyg-editor a {
+    color: var(--link-color);
+    text-decoration: underline;
+    font-weight: 600;
+  }
+  .wysiwyg-editor code {
+    font-family: var(--font-mono);
+    background: var(--bg-badge);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 0.9em;
+  }
+  .wysiwyg-editor pre {
+    font-family: var(--font-mono);
+    background: var(--bg-sidebar);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 14px;
+    overflow-x: auto;
+    margin: 0.6em 0;
+    font-size: 0.9em;
+    line-height: 1.5;
+  }
+  .wysiwyg-editor blockquote {
+    border-left: 4px solid var(--accent);
+    padding: 4px 12px;
+    margin: 0.5em 0;
+    background: var(--bg-list);
+    color: var(--text-secondary);
+  }
+
+  /* Hanging indent for bullet and numbered lists */
+  .wysiwyg-editor ul:not(.todo-list),
+  .wysiwyg-editor ol {
+    padding-left: 1.75em;
+    margin: 0.35em 0;
+  }
+  .wysiwyg-editor ul:not(.todo-list) li,
+  .wysiwyg-editor ol li {
+    margin: 0.18em 0;
+    padding-left: 0.2em;
+  }
+
+  /* Interactive Todo Checklist */
+  .wysiwyg-editor ul.todo-list {
+    list-style: none;
+    padding-left: 0.2em;
+    margin: 0.35em 0;
+  }
+  .wysiwyg-editor ul.todo-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0.22em 0;
+  }
+  .wysiwyg-editor ul.todo-list li[data-level="1"] {
+    padding-left: 24px;
+  }
+  .wysiwyg-editor ul.todo-list li[data-level="2"] {
+    padding-left: 48px;
+  }
+  .wysiwyg-editor ul.todo-list li input.todo-cb {
+    width: 19px;
+    height: 19px;
+    margin-top: 5px;
+    cursor: pointer;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .wysiwyg-editor ul.todo-list li.checked .todo-text {
+    text-decoration: line-through;
+    color: var(--text-muted);
+  }
+  .wysiwyg-editor ul.todo-list li .todo-text {
+    flex: 1;
+    min-height: 1.5em;
+  }
+
+  /* Images */
+  .wysiwyg-editor img {
+    max-width: min(100%, 920px);
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    margin: 6px 0;
+    display: block;
+    cursor: zoom-in;
+  }
+
+  /* Editable HTML Tables */
+  .wysiwyg-editor table {
+    border-collapse: collapse;
+    margin: 10px 0;
+    width: auto;
+    max-width: 100%;
+    border: 1.5px solid var(--table-border);
+    background: var(--bg-app);
+  }
+  .wysiwyg-editor th,
+  .wysiwyg-editor td {
+    border: 1px solid var(--table-border);
+    padding: 7px 11px;
+    min-width: 60px;
+    vertical-align: top;
+    font-size: 0.95em;
+  }
+  .wysiwyg-editor th {
+    background: var(--table-header-bg);
+    font-weight: 800;
+  }
+
+  /* Raw Markdown Source Mode */
+  .source-editor {
+    display: none;
+    width: 100%;
+    height: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    padding: 16px 22px;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    line-height: 1.65;
+    background: var(--bg-app);
+    color: var(--text-primary);
+  }
+
+  /* Modal (Login / Link / Folder) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+  .modal-backdrop.open {
+    display: flex;
+  }
+  .modal-card {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border: 2px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 22px 24px;
+    width: min(420px, 92vw);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-card h3 {
+    font-size: 20px;
+    font-weight: 800;
+  }
+  .modal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .modal-field label {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+  .modal-field input {
+    padding: 9px 11px;
+    font-size: 16px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .modal-field input:focus {
+    border-color: var(--accent);
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .modal-error {
+    color: var(--danger);
+    font-size: 14px;
+    font-weight: 700;
+    min-height: 18px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    right: 22px;
+    background: #0f172a;
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 1200;
+  }
+  .toast.show {
+    opacity: 1;
+  }
+
+  @media (max-width: 1024px) {
+    :root {
+      --sidebar-width: 195px;
+      --list-width: 260px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-title">📝 HeyNote</div>
+      <div class="brand-actions">
+        <button class="icon-btn" id="btnTheme" title="切换深浅高对比度主题">🌓</button>
+        <button class="icon-btn" id="btnLogout" title="退出登录" style="display:none">退出</button>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <input type="text" id="searchInput" class="search-input" placeholder="全文实时搜索 ( / )" autocomplete="off" />
+      <button id="searchClear" class="search-clear" title="清空">×</button>
+    </div>
+
+    <div class="sidebar-scroll">
+      <div class="nav-item active" data-filter="all">
+        <span class="nav-label">📄 全部笔记</span>
+        <span class="nav-count" id="cnt-all">0</span>
+      </div>
+      <div class="nav-item" data-filter="favorite">
+        <span class="nav-label">⭐ 星标收藏</span>
+        <span class="nav-count" id="cnt-favorite">0</span>
+      </div>
+      <div class="nav-item" data-filter="pinned">
+        <span class="nav-label">📌 已置顶</span>
+        <span class="nav-count" id="cnt-pinned">0</span>
+      </div>
+      <div class="nav-item" data-filter="private">
+        <span class="nav-label">🔒 私密笔记</span>
+        <span class="nav-count" id="cnt-private">0</span>
+      </div>
+      <div class="nav-item" data-filter="archived">
+        <span class="nav-label">📦 已归档</span>
+        <span class="nav-count" id="cnt-archived">0</span>
+      </div>
+
+      <div class="nav-section-header">
+        <span>📁 文件夹</span>
+        <button class="icon-btn" id="btnNewFolder" title="新建文件夹" style="padding:1px 6px;font-size:12px;">+</button>
+      </div>
+      <div id="folderTree"></div>
+
+      <div class="nav-section-header">
+        <span>🏷️ 标签</span>
+      </div>
+      <div id="labelTree"></div>
+    </div>
+  </aside>
+
+  <!-- MIDDLE NOTE LIST -->
+  <section class="note-list-pane">
+    <div class="list-header">
+      <div class="list-title" id="listHeaderTitle">全部笔记</div>
+      <div style="display:flex;gap:5px;">
+        <button class="icon-btn" id="btnRefresh" title="刷新列表">↻</button>
+        <button class="btn-primary" id="btnNewNote">+ 新建</button>
+      </div>
+    </div>
+    <div class="note-cards" id="noteCards"></div>
+  </section>
+
+  <!-- RIGHT EDITOR PANE -->
+  <main class="editor-pane" id="editorPane">
+    <div class="editor-empty" id="editorEmpty">
+      <div style="font-size:44px;">📝</div>
+      <div>选择左侧笔记开始编辑，或点击「+ 新建」创建笔记</div>
+      <div style="font-size:14px;">支持 Ctrl+S 保存 · Ctrl+V 直接粘贴截图与网页富文本表格</div>
+    </div>
+
+    <div class="locked-banner" id="lockedBanner" style="display:none;">
+      <div class="locked-icon">🔒</div>
+      <div class="locked-title" id="lockedTitle"></div>
+      <div class="locked-desc">此笔记已由手机硬件密钥加密，请使用手机端查看或编辑</div>
+      <div class="locked-meta" id="lockedMeta"></div>
+    </div>
+
+    <div id="editorActive" style="display:none;flex-direction:column;height:100%;overflow:hidden;">
+      <div class="editor-header">
+        <div class="title-row">
+          <input type="text" id="noteTitle" class="title-input" placeholder="输入笔记标题..." />
+          <span class="save-status" id="saveStatus">已同步</span>
+          <button class="btn-primary" id="btnSave" title="保存 (Ctrl+S)">保存</button>
+        </div>
+        <div class="meta-row">
+          <select id="noteFolder" class="meta-select" title="所属文件夹"></select>
+          <div class="labels-wrap" id="labelsWrap"></div>
+          <button class="meta-btn" id="btnPin" title="置顶">📌 置顶</button>
+          <button class="meta-btn" id="btnFav" title="收藏">⭐ 收藏</button>
+          <button class="meta-btn" id="btnArchive" title="归档">📦 归档</button>
+          <button class="meta-btn" id="btnMode" title="切换所见即所得 / Markdown 源码">源码</button>
+          <button class="meta-btn danger" id="btnDelete" title="删除笔记（自动备份）">🗑️ 删除</button>
+        </div>
+      </div>
+
+      <!-- UNIFIED OFFICE TOOLBAR (Matches Phone V2.1) -->
+      <div class="office-toolbar" id="officeToolbar">
+        <button class="tb-btn" data-cmd="heading" title="循环切换 H1 / H2 / H3 / 正文">H 标题</button>
+        <button class="tb-btn" data-cmd="bold" title="加粗 (Ctrl+B)"><b>B</b> 加粗</button>
+        <button class="tb-btn" data-cmd="highlight" title="高亮 (==...==)">🖊️ 高亮</button>
+        <button class="tb-btn" data-cmd="todo" title="待办事项 (- [ ] )">☑ 待办</button>
+        <button class="tb-btn" data-cmd="bullet" title="项目符号（悬挂缩进）">• 项目符号</button>
+        <button class="tb-btn" data-cmd="number" title="编号列表（自动递增）">1. 编号</button>
+        <button class="tb-btn" data-cmd="link" title="插入超链接">🔗 链接</button>
+        <button class="tb-btn" data-cmd="image" title="上传图片（也支持 Ctrl+V 粘贴截图）">🖼️ 图片</button>
+        <span class="tb-sep"></span>
+        <label class="color-picker-wrap" title="文字颜色（保留 HTML 富文本）">
+          <span>🎨 颜色</span>
+          <input type="color" id="textColorPicker" value="#dc2626" />
+        </label>
+        <button class="tb-btn" data-cmd="table" title="插入可编辑 HTML 表格">▦ 表格</button>
+        <input type="file" id="imageFileInput" accept="image/*" style="display:none" />
+      </div>
+
+      <!-- CONTEXTUAL HTML TABLE TOOLS -->
+      <div class="table-tools" id="tableTools">
+        <span>表格编辑：</span>
+        <button class="meta-btn" data-tcmd="addRowBelow">+ 下方插行</button>
+        <button class="meta-btn" data-tcmd="addColRight">+ 右侧插列</button>
+        <button class="meta-btn" data-tcmd="delRow">- 删除当前行</button>
+        <button class="meta-btn" data-tcmd="delCol">- 删除当前列</button>
+        <button class="meta-btn danger" data-tcmd="delTable">删除表格</button>
+      </div>
+
+      <div class="editor-body-wrap">
+        <div id="wysiwygEditor" class="wysiwyg-editor" contenteditable="true" spellcheck="false"></div>
+        <textarea id="sourceEditor" class="source-editor" spellcheck="false"></textarea>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- LOGIN MODAL -->
+<div class="modal-backdrop" id="loginModal">
+  <div class="modal-card">
+    <h3>🔐 HeyNote 登录</h3>
+    <div class="modal-field">
+      <label for="loginPassword">访问密码</label>
+      <input type="password" id="loginPassword" placeholder="请输入 WEB_PASSWORD" autocomplete="current-password" />
+    </div>
+    <div class="modal-error" id="loginError"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" id="btnLoginSubmit">进入编辑器</button>
+    </div>
+  </div>
+</div>
+
+<!-- LINK MODAL -->
+<div class="modal-backdrop" id="linkModal">
+  <div class="modal-card">
+    <h3>🔗 插入链接</h3>
+    <div class="modal-field">
+      <label for="linkText">显示文字</label>
+      <input type="text" id="linkText" placeholder="链接名称（留空则显示网址）" />
+    </div>
+    <div class="modal-field">
+      <label for="linkUrl">链接地址</label>
+      <input type="url" id="linkUrl" placeholder="https://example.com" />
+    </div>
+    <div class="modal-actions">
+      <button class="meta-btn" id="btnLinkCancel">取消</button>
+      <button class="btn-primary" id="btnLinkOk">插入</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // -------------------------------------------------------------------------
+  // State
+  // -------------------------------------------------------------------------
+  const state = {
+    filter: "all",       // all | favorite | pinned | private | archived
+    folder: null,        // null | string
+    label: null,         // null | string
+    q: "",
+    notes: [],
+    folders: [],
+    labels: [],
+    activeNote: null,
+    dirty: false,
+    sourceMode: false,
+    autoSaveTimer: null,
+    authRequired: false,
+    savedRange: null,
+    activeTableCell: null,
+  };
+
+  // DOM refs
+  const $ = (id) => document.getElementById(id);
+  const elSearch = $("searchInput");
+  const elSearchClear = $("searchClear");
+  const elFolderTree = $("folderTree");
+  const elLabelTree = $("labelTree");
+  const elNoteCards = $("noteCards");
+  const elListHeaderTitle = $("listHeaderTitle");
+  const elEditorEmpty = $("editorEmpty");
+  const elLockedBanner = $("lockedBanner");
+  const elLockedTitle = $("lockedTitle");
+  const elLockedMeta = $("lockedMeta");
+  const elEditorActive = $("editorActive");
+  const elNoteTitle = $("noteTitle");
+  const elNoteFolder = $("noteFolder");
+  const elLabelsWrap = $("labelsWrap");
+  const elSaveStatus = $("saveStatus");
+  const elWysiwyg = $("wysiwygEditor");
+  const elSource = $("sourceEditor");
+  const elTableTools = $("tableTools");
+  const elImageInput = $("imageFileInput");
+  const elLoginModal = $("loginModal");
+  const elLinkModal = $("linkModal");
+
+  // -------------------------------------------------------------------------
+  // Utilities & API
+  // -------------------------------------------------------------------------
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  function formatDate(ms) {
+    if (!ms) return "";
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function escapeHtml(str) {
+    return (str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  async function apiFetch(url, options = {}) {
+    const resp = await fetch(url, {
+      credentials: "same-origin",
+      ...options,
+    });
+    if (resp.status === 401) {
+      openLoginModal();
+      throw new Error("未登录或会话已过期");
+    }
+    if (!resp.ok) {
+      let detail = `请求失败 (${resp.status})`;
+      try {
+        const j = await resp.json();
+        if (j && j.detail) detail = j.detail;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    return resp.json();
+  }
+
+  // -------------------------------------------------------------------------
+  // Theme
+  // -------------------------------------------------------------------------
+  function initTheme() {
+    const saved = localStorage.getItem("heynote_theme") || "light";
+    document.documentElement.setAttribute("data-theme", saved);
+  }
+  $("btnTheme").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("heynote_theme", next);
+  });
+
+  // -------------------------------------------------------------------------
+  // Auth
+  // -------------------------------------------------------------------------
+  function openLoginModal() {
+    elLoginModal.classList.add("open");
+    $("loginError").textContent = "";
+    setTimeout(() => $("loginPassword").focus(), 50);
+  }
+
+  async function checkAuth() {
+    const data = await fetch("/api/auth/status", { credentials: "same-origin" }).then((r) => r.json());
+    state.authRequired = !!data.auth_required;
+    $("btnLogout").style.display = state.authRequired ? "inline-block" : "none";
+    if (state.authRequired && !data.authenticated) {
+      openLoginModal();
+      return false;
+    }
+    elLoginModal.classList.remove("open");
+    return true;
+  }
+
+  async function submitLogin() {
+    const pwd = $("loginPassword").value;
+    $("loginError").textContent = "";
+    try {
+      const resp = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ password: pwd }),
+      });
+      if (!resp.ok) {
+        const j = await resp.json().catch(() => ({}));
+        $("loginError").textContent = j.detail || "密码错误";
+        return;
+      }
+      $("loginPassword").value = "";
+      elLoginModal.classList.remove("open");
+      await loadNotesList();
+    } catch (e) {
+      $("loginError").textContent = e.message;
+    }
+  }
+
+  $("btnLoginSubmit").addEventListener("click", submitLogin);
+  $("loginPassword").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitLogin();
+  });
+  $("btnLogout").addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    location.reload();
+  });
+
+  // -------------------------------------------------------------------------
+  // Safe HTML Sanitizer (preserves <table>, colspan/rowspan, inline color/bold)
+  // -------------------------------------------------------------------------
+  const ALLOWED_TAGS = new Set([
+    "TABLE", "CAPTION", "COLGROUP", "COL", "THEAD", "TBODY", "TFOOT", "TR", "TH", "TD",
+    "P", "DIV", "SPAN", "BR", "HR", "STRONG", "B", "EM", "I", "U", "S", "DEL", "MARK",
+    "CODE", "PRE", "SUB", "SUP", "UL", "OL", "LI", "A", "IMG", "H1", "H2", "H3", "H4",
+    "H5", "H6", "BLOCKQUOTE", "DETAILS", "SUMMARY", "DL", "DT", "DD", "FONT"
+  ]);
+
+  const ALLOWED_STYLE_PROPS = new Set([
+    "color", "background-color", "background", "font-weight", "font-style",
+    "text-decoration", "text-align", "vertical-align", "width"
+  ]);
+
+  function sanitizeStyle(styleStr) {
+    if (!styleStr) return "";
+    const out = [];
+    for (const part of styleStr.split(";")) {
+      const idx = part.indexOf(":");
+      if (idx <= 0) continue;
+      const prop = part.slice(0, idx).trim().toLowerCase();
+      const val = part.slice(idx + 1).trim();
+      if (!ALLOWED_STYLE_PROPS.has(prop)) continue;
+      if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) continue;
+      out.push(`${prop}: ${val}`);
+    }
+    return out.join("; ");
+  }
+
+  function sanitizeHtmlFragment(rawHtml) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(`<div>${rawHtml}</div>`, "text/html");
+    const root = doc.body.firstElementChild;
+
+    function cleanNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) return;
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        node.remove();
+        return;
+      }
+      const tag = node.tagName.toUpperCase();
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "IFRAME" || tag === "OBJECT") {
+        node.remove();
+        return;
+      }
+      if (!ALLOWED_TAGS.has(tag)) {
+        const frag = document.createDocumentFragment();
+        while (node.firstChild) {
+          const c = node.firstChild;
+          frag.appendChild(c);
+          cleanNode(c);
+        }
+        node.replaceWith(frag);
+        return;
+      }
+
+      // Convert legacy <font color="..."> to <span style="color:...">
+      if (tag === "FONT") {
+        const span = document.createElement("span");
+        const color = node.getAttribute("color");
+        if (color) span.setAttribute("style", `color: ${color}`);
+        while (node.firstChild) span.appendChild(node.firstChild);
+        node.replaceWith(span);
+        Array.from(span.childNodes).forEach(cleanNode);
+        return;
+      }
+
+      // Clean attributes
+      const attrs = Array.from(node.attributes);
+      for (const attr of attrs) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value;
+        if (name.startsWith("on")) {
+          node.removeAttribute(attr.name);
+        } else if (name === "style") {
+          const clean = sanitizeStyle(val);
+          if (clean) node.setAttribute("style", clean);
+          else node.removeAttribute("style");
+        } else if (name === "href" && tag === "A") {
+          if (/^\s*javascript:/i.test(val)) node.removeAttribute("href");
+        } else if (name === "src" && tag === "IMG") {
+          if (/^\s*javascript:/i.test(val)) node.removeAttribute("src");
+        } else if (
+          (name === "colspan" || name === "rowspan" || name === "align" || name === "valign") &&
+          (tag === "TD" || tag === "TH")
+        ) {
+          // keep
+        } else if (name === "alt" && tag === "IMG") {
+          // keep
+        } else if (name.startsWith("data-asset") && tag === "IMG") {
+          // keep
+        } else {
+          node.removeAttribute(attr.name);
+        }
+      }
+
+      Array.from(node.childNodes).forEach(cleanNode);
+    }
+
+    Array.from(root.childNodes).forEach(cleanNode);
+    return root.innerHTML;
+  }
+
+  // -------------------------------------------------------------------------
+  // Markdown <-> WYSIWYG HTML Engine (100% Phone V2.1 Compatible)
+  // -------------------------------------------------------------------------
+  function assetPathToApiUrl(src) {
+    const m = src.match(/(?:(?:\.\.\/)+notes-assets\/|\.assets\/|\/api\/assets\/)([^)\s"']+)/);
+    if (m) return { url: `/api/assets/${m[1]}`, asset: m[1] };
+    return { url: src, asset: "" };
+  }
+
+  function renderInlineMarkdown(text) {
+    // Protect inline HTML tags (like <span style="color:...">, <mark>, <b>, <u>, <br>)
+    const htmlTokens = [];
+    let s = text.replace(/<\/?(?:span|b|strong|i|em|u|s|del|mark|sub|sup|br|a|font)\b[^>]*>/gi, (m) => {
+      const idx = htmlTokens.length;
+      htmlTokens.push(m);
+      return `\u0000HTML${idx}\u0000`;
+    });
+
+    // Escape remaining raw < >
+    s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    // Inline code
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    // Images ![alt](src)
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
+      const { url, asset } = assetPathToApiUrl(src.trim());
+      const dataAttr = asset ? ` data-asset="${escapeHtml(asset)}"` : "";
+      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${dataAttr} />`;
+    });
+    // Links [text](url)
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+      const safeHref = /^\s*javascript:/i.test(href) ? "#" : href.trim();
+      return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener">${label}</a>`;
+    });
+    // Highlight ==text==
+    s = s.replace(/==(.+?)==/g, "<mark>$1</mark>");
+    // Bold **text**
+    s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    // Italic *text*
+    s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+    // Strikethrough ~~text~~
+    s = s.replace(/~~(.+?)~~/g, "<del>$1</del>");
+
+    // Restore inline HTML tokens (sanitized)
+    s = s.replace(/\u0000HTML(\d+)\u0000/g, (_, idx) => htmlTokens[Number(idx)]);
+    return s;
+  }
+
+  function makeTodoLiHtml(checked, textHtml, level = 0) {
+    const chk = checked ? "checked" : "";
+    const cls = checked ? ' class="checked"' : "";
+    return `<li data-todo="1" data-level="${level}"${cls}><input type="checkbox" class="todo-cb" contenteditable="false" ${chk} /><span class="todo-text">${textHtml || "<br>"}</span></li>`;
+  }
+
+  function markdownToHtml(md) {
+    if (!md || !md.trim()) return "<p><br></p>";
+    const lines = md.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // Fenced code block
+      const fence = line.match(/^```(.*)$/);
+      if (fence) {
+        const lang = fence[1].trim();
+        const codeLines = [];
+        i++;
+        while (i < lines.length && !lines[i].startsWith("```")) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
+        out.push(`<pre data-lang="${escapeHtml(lang)}"><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+        continue;
+      }
+
+      // Raw HTML block (<table>, <details>, <dl>)
+      const htmlOpen = line.match(/^\s*<(table|details|dl)\b/i);
+      if (htmlOpen) {
+        const tag = htmlOpen[1].toLowerCase();
+        const blockLines = [line];
+        let depth = (line.match(new RegExp(`<${tag}\\b`, "gi")) || []).length -
+                    (line.match(new RegExp(`</${tag}\\s*>`, "gi")) || []).length;
+        i++;
+        while (i < lines.length && depth > 0) {
+          const cur = lines[i];
+          blockLines.push(cur);
+          depth += (cur.match(new RegExp(`<${tag}\\b`, "gi")) || []).length;
+          depth -= (cur.match(new RegExp(`</${tag}\\s*>`, "gi")) || []).length;
+          i++;
+        }
+        let rawBlock = blockLines.join("\n");
+        // Rewrite relative asset paths inside HTML blocks for browser display
+        rawBlock = rawBlock.replace(/src=(["'])(?:\.\.\/)+notes-assets\/([^"']+)\1/gi, 'src=$1/api/assets/$2$1 data-asset="$2"');
+        out.push(sanitizeHtmlFragment(rawBlock));
+        continue;
+      }
+
+      // Blank line
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+
+      // Headings
+      const h = line.match(/^(#{1,3})\s+(.+)$/);
+      if (h) {
+        const lvl = h[1].length;
+        out.push(`<h${lvl}>${renderInlineMarkdown(h[2])}</h${lvl}>`);
+        i++;
+        continue;
+      }
+
+      // Horizontal rule
+      if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
+        out.push("<hr />");
+        i++;
+        continue;
+      }
+
+      // Blockquote
+      if (/^>\s?/.test(line)) {
+        const bq = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          bq.push(renderInlineMarkdown(lines[i].replace(/^>\s?/, "")));
+          i++;
+        }
+        out.push(`<blockquote>${bq.join("<br>")}</blockquote>`);
+        continue;
+      }
+
+      // Todo checklist (- [ ] / - [x])
+      if (/^\s*[-*+]\s+\[([ xX]?)\](?:\s+(.*))?$/.test(line)) {
+        const items = [];
+        while (i < lines.length) {
+          const m = lines[i].match(/^(\s*)[-*+]\s+\[([ xX]?)\](?:\s+(.*))?$/);
+          if (!m) break;
+          const indentLen = m[1].replace(/\t/g, "  ").length;
+          const level = Math.min(2, Math.floor(indentLen / 2));
+          const checked = m[2].toLowerCase() === "x";
+          const txt = m[3] || "";
+          items.push(makeTodoLiHtml(checked, renderInlineMarkdown(txt), level));
+          i++;
+        }
+        out.push(`<ul class="todo-list">${items.join("")}</ul>`);
+        continue;
+      }
+
+      // Unordered bullet list
+      if (/^\s*[-*+]\s+(.+)$/.test(line)) {
+        const items = [];
+        while (i < lines.length) {
+          const m = lines[i].match(/^\s*[-*+]\s+(.+)$/);
+          if (!m || /^\s*[-*+]\s+\[[ xX]?\]/.test(lines[i])) break;
+          items.push(`<li>${renderInlineMarkdown(m[1])}</li>`);
+          i++;
+        }
+        out.push(`<ul>${items.join("")}</ul>`);
+        continue;
+      }
+
+      // Ordered numbered list
+      if (/^\s*\d+\.\s+(.+)$/.test(line)) {
+        const items = [];
+        while (i < lines.length) {
+          const m = lines[i].match(/^\s*\d+\.\s+(.+)$/);
+          if (!m) break;
+          items.push(`<li>${renderInlineMarkdown(m[1])}</li>`);
+          i++;
+        }
+        out.push(`<ol>${items.join("")}</ol>`);
+        continue;
+      }
+
+      // Markdown pipe table -> editable HTML <table>
+      if (
+        line.includes("|") &&
+        i + 1 < lines.length &&
+        /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])
+      ) {
+        const parseRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+        const headers = parseRow(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+          rows.push(parseRow(lines[i]));
+          i++;
+        }
+        const thead = `<thead><tr>${headers.map((c) => `<th>${renderInlineMarkdown(c)}</th>`).join("")}</tr></thead>`;
+        const tbody = `<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${renderInlineMarkdown(c)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+        out.push(`<table>${thead}${tbody}</table>`);
+        continue;
+      }
+
+      // Regular paragraph
+      out.push(`<p>${renderInlineMarkdown(line)}</p>`);
+      i++;
+    }
+
+    return out.join("\n");
+  }
+
+  function serializeInlineNode(node, assetPrefix) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent.replace(/\u00A0/g, " ");
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    const tag = node.tagName.toUpperCase();
+    const inner = Array.from(node.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("");
+
+    if (tag === "BR") return "\n";
+    if (tag === "STRONG" || tag === "B") return inner.trim() ? `**${inner}**` : inner;
+    if (tag === "EM" || tag === "I") return inner.trim() ? `*${inner}*` : inner;
+    if (tag === "MARK") return inner.trim() ? `==${inner}==` : inner;
+    if (tag === "DEL" || tag === "S") return inner.trim() ? `~~${inner}~~` : inner;
+    if (tag === "CODE") return inner ? `\`${inner}\`` : "";
+    if (tag === "U") return inner ? `<u>${inner}</u>` : "";
+    if (tag === "A") {
+      const href = node.getAttribute("href") || "";
+      if (!href) return inner;
+      return `[${inner || href}](${href})`;
+    }
+    if (tag === "IMG") {
+      const alt = node.getAttribute("alt") || "";
+      const asset = node.getAttribute("data-asset");
+      let src = node.getAttribute("src") || "";
+      if (asset) {
+        src = `${assetPrefix}${asset}`;
+      } else {
+        const m = src.match(/\/api\/assets\/([^?#]+)/);
+        if (m) src = `${assetPrefix}${m[1]}`;
+      }
+      return `![${alt}](${src})`;
+    }
+    if (tag === "SPAN") {
+      const style = sanitizeStyle(node.getAttribute("style") || "");
+      if (style && inner) {
+        return `<span style="${style}">${inner}</span>`;
+      }
+      return inner;
+    }
+    return inner;
+  }
+
+  function serializeTableHtml(tableEl, assetPrefix) {
+    const clone = tableEl.cloneNode(true);
+    clone.querySelectorAll("img").forEach((img) => {
+      const asset = img.getAttribute("data-asset");
+      if (asset) {
+        img.setAttribute("src", `${assetPrefix}${asset}`);
+        img.removeAttribute("data-asset");
+      }
+    });
+    return sanitizeHtmlFragment(clone.outerHTML);
+  }
+
+  function htmlToMarkdown(rootEl, folder) {
+    const assetPrefix = folder ? "../../notes-assets/" : "../notes-assets/";
+    const blocks = [];
+
+    function walkBlock(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = node.textContent.replace(/\u00A0/g, " ").trim();
+        if (t) blocks.push(t);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toUpperCase();
+
+      if (tag === "H1" || tag === "H2" || tag === "H3") {
+        const lvl = Number(tag[1]);
+        const txt = Array.from(node.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("").trim();
+        if (txt) blocks.push(`${"#".repeat(lvl)} ${txt}`);
+        return;
+      }
+      if (tag === "HR") {
+        blocks.push("---");
+        return;
+      }
+      if (tag === "PRE") {
+        const lang = node.getAttribute("data-lang") || "";
+        const code = node.textContent.replace(/\n$/, "");
+        blocks.push("```" + lang + "\n" + code + "\n```");
+        return;
+      }
+      if (tag === "BLOCKQUOTE") {
+        const txt = Array.from(node.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("").trim();
+        if (txt) blocks.push(txt.split("\n").map((l) => `> ${l}`).join("\n"));
+        return;
+      }
+      if (tag === "TABLE") {
+        blocks.push(serializeTableHtml(node, assetPrefix));
+        return;
+      }
+      if (tag === "DETAILS" || tag === "DL") {
+        blocks.push(sanitizeHtmlFragment(node.outerHTML));
+        return;
+      }
+      if (tag === "UL" && node.classList.contains("todo-list")) {
+        const lines = [];
+        node.querySelectorAll(":scope > li").forEach((li) => {
+          const cb = li.querySelector("input.todo-cb");
+          const checked = cb ? cb.checked : li.classList.contains("checked");
+          const level = Number(li.getAttribute("data-level") || "0");
+          const indent = "  ".repeat(Math.max(0, level));
+          const textEl = li.querySelector(".todo-text") || li;
+          const txt = Array.from(textEl.childNodes)
+            .filter((c) => !(c.nodeType === 1 && c.classList && c.classList.contains("todo-cb")))
+            .map((c) => serializeInlineNode(c, assetPrefix))
+            .join("")
+            .replace(/\n+/g, " ")
+            .trim();
+          lines.push(`${indent}- [${checked ? "x" : " "}] ${txt}`);
+        });
+        if (lines.length) blocks.push(lines.join("\n"));
+        return;
+      }
+      if (tag === "UL") {
+        const lines = [];
+        node.querySelectorAll(":scope > li").forEach((li) => {
+          const txt = Array.from(li.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("").replace(/\n+/g, " ").trim();
+          lines.push(`- ${txt}`);
+        });
+        if (lines.length) blocks.push(lines.join("\n"));
+        return;
+      }
+      if (tag === "OL") {
+        const lines = [];
+        let idx = 1;
+        node.querySelectorAll(":scope > li").forEach((li) => {
+          const txt = Array.from(li.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("").replace(/\n+/g, " ").trim();
+          lines.push(`${idx++}. ${txt}`);
+        });
+        if (lines.length) blocks.push(lines.join("\n"));
+        return;
+      }
+      if (tag === "P" || tag === "DIV") {
+        // Check if div wraps block elements
+        const hasBlockChild = Array.from(node.children).some((c) =>
+          ["TABLE", "UL", "OL", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "P", "DIV"].includes(c.tagName.toUpperCase())
+        );
+        if (hasBlockChild) {
+          Array.from(node.childNodes).forEach(walkBlock);
+          return;
+        }
+        const txt = Array.from(node.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("").replace(/\n+$/, "");
+        if (txt.trim() || blocks.length > 0) {
+          blocks.push(txt);
+        }
+        return;
+      }
+      if (tag === "IMG") {
+        blocks.push(serializeInlineNode(node, assetPrefix));
+        return;
+      }
+      // Fallback inline element at root
+      const txt = serializeInlineNode(node, assetPrefix).trim();
+      if (txt) blocks.push(txt);
+    }
+
+    Array.from(rootEl.childNodes).forEach(walkBlock);
+    return blocks.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  // -------------------------------------------------------------------------
+  // Data Loading & Rendering
+  // -------------------------------------------------------------------------
+  async function loadNotesList() {
+    const params = new URLSearchParams();
+    if (state.filter) params.set("filter", state.filter);
+    if (state.folder !== null) params.set("folder", state.folder);
+    if (state.label !== null) params.set("label", state.label);
+    if (state.q.trim()) params.set("q", state.q.trim());
+
+    try {
+      const data = await apiFetch(`/api/notes?${params.toString()}`);
+      state.notes = data.notes || [];
+      state.folders = data.folders || [];
+      state.labels = data.labels || [];
+
+      $("cnt-all").textContent = data.counts.all;
+      $("cnt-favorite").textContent = data.counts.favorite;
+      $("cnt-pinned").textContent = data.counts.pinned;
+      $("cnt-private").textContent = data.counts.private;
+      $("cnt-archived").textContent = data.counts.archived;
+
+      renderSidebarTrees();
+      renderNoteCards();
+      updateFolderDropdown();
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  function renderSidebarTrees() {
+    // Folders
+    elFolderTree.innerHTML = "";
+    const rootItem = document.createElement("div");
+    rootItem.className = "nav-item" + (state.folder === "__root__" ? " active" : "");
+    rootItem.innerHTML = `<span class="nav-label">📂 根目录</span>`;
+    rootItem.addEventListener("click", () => {
+      state.filter = "all";
+      state.folder = "__root__";
+      state.label = null;
+      syncSidebarActive();
+      loadNotesList();
+    });
+    elFolderTree.appendChild(rootItem);
+
+    for (const f of state.folders) {
+      const item = document.createElement("div");
+      item.className = "nav-item" + (state.folder === f.name ? " active" : "");
+      item.innerHTML = `<span class="nav-label">📁 ${escapeHtml(f.name)}</span><span class="nav-count">${f.count}</span>`;
+      item.addEventListener("click", () => {
+        state.filter = "all";
+        state.folder = f.name;
+        state.label = null;
+        syncSidebarActive();
+        loadNotesList();
+      });
+      elFolderTree.appendChild(item);
+    }
+
+    // Labels
+    elLabelTree.innerHTML = "";
+    for (const lb of state.labels) {
+      const item = document.createElement("div");
+      item.className = "nav-item" + (state.label === lb.name ? " active" : "");
+      item.innerHTML = `<span class="nav-label"># ${escapeHtml(lb.name)}</span><span class="nav-count">${lb.count}</span>`;
+      item.addEventListener("click", () => {
+        state.filter = "all";
+        state.folder = null;
+        state.label = lb.name;
+        syncSidebarActive();
+        loadNotesList();
+      });
+      elLabelTree.appendChild(item);
+    }
+  }
+
+  function syncSidebarActive() {
+    document.querySelectorAll(".sidebar .nav-item[data-filter]").forEach((el) => {
+      const active = state.folder === null && state.label === null && el.dataset.filter === state.filter;
+      el.classList.toggle("active", active);
+    });
+    const filterNames = {
+      all: "全部笔记",
+      favorite: "⭐ 星标收藏",
+      pinned: "📌 已置顶",
+      private: "🔒 私密笔记",
+      archived: "📦 已归档",
+    };
+    if (state.folder === "__root__") elListHeaderTitle.textContent = "📂 根目录";
+    else if (state.folder) elListHeaderTitle.textContent = `📁 ${state.folder}`;
+    else if (state.label) elListHeaderTitle.textContent = `🏷️ ${state.label}`;
+    else elListHeaderTitle.textContent = filterNames[state.filter] || "全部笔记";
+  }
+
+  function renderNoteCards() {
+    elNoteCards.innerHTML = "";
+    if (!state.notes.length) {
+      elNoteCards.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-muted);font-weight:600;">暂无匹配笔记</div>`;
+      return;
+    }
+
+    const activeId = state.activeNote ? state.activeNote.id : null;
+    for (const n of state.notes) {
+      const card = document.createElement("div");
+      card.className = "note-card" + (n.id === activeId ? " active" : "") + (n.is_locked ? " locked" : "");
+      const icons = [
+        n.is_locked ? "🔒" : "",
+        n.pinned ? "📌" : "",
+        n.favorite ? "⭐" : "",
+      ].filter(Boolean).join("");
+
+      const tagsHtml = (n.labels || []).slice(0, 3).map((t) => `<span class="chip">#${escapeHtml(t)}</span>`).join("");
+      const folderHtml = n.folder ? `<span class="chip">📁 ${escapeHtml(n.folder)}</span>` : "";
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-title">${escapeHtml(n.title)}</div>
+          <div class="card-icons">${icons}</div>
+        </div>
+        <div class="card-snippet">${escapeHtml(n.snippet || "（空内容）")}</div>
+        <div class="card-meta">
+          <span>${formatDate(n.modified_ms)}</span>
+          ${folderHtml}
+          ${tagsHtml}
+        </div>
+      `;
+      card.addEventListener("click", () => selectNote(n.id));
+      elNoteCards.appendChild(card);
+    }
+  }
+
+  function updateFolderDropdown() {
+    const cur = state.activeNote ? (state.activeNote.folder || "") : "";
+    elNoteFolder.innerHTML = `<option value="">📂 根目录</option>`;
+    for (const f of state.folders) {
+      const opt = document.createElement("option");
+      opt.value = f.name;
+      opt.textContent = `📁 ${f.name}`;
+      elNoteFolder.appendChild(opt);
+    }
+    elNoteFolder.value = cur;
+  }
+
+  // -------------------------------------------------------------------------
+  // Note Selection & Editor Population
+  // -------------------------------------------------------------------------
+  async function selectNote(noteId) {
+    if (state.dirty && state.activeNote && !state.activeNote.is_locked) {
+      await saveCurrentNote(true);
+    }
+    try {
+      const note = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}`);
+      state.activeNote = note;
+      state.dirty = false;
+      renderNoteCards();
+
+      elEditorEmpty.style.display = "none";
+
+      if (note.is_locked) {
+        elEditorActive.style.display = "none";
+        elLockedBanner.style.display = "flex";
+        elLockedTitle.textContent = note.title;
+        elLockedMeta.textContent = `最后修改：${formatDate(note.modified_ms)}${note.labels.length ? " · 标签：" + note.labels.join(", ") : ""}`;
+        return;
+      }
+
+      elLockedBanner.style.display = "none";
+      elEditorActive.style.display = "flex";
+
+      elNoteTitle.value = note.title || "";
+      updateFolderDropdown();
+      elNoteFolder.value = note.folder || "";
+      renderActiveLabels();
+      syncMetaButtons();
+
+      state.sourceMode = false;
+      $("btnMode").classList.remove("active");
+      $("btnMode").textContent = "源码";
+      elSource.style.display = "none";
+      elWysiwyg.style.display = "block";
+      $("officeToolbar").style.display = "flex";
+
+      elWysiwyg.innerHTML = markdownToHtml(note.body || "");
+      elSource.value = note.body || "";
+      setSaveStatus("saved", "已同步");
+      elTableTools.classList.remove("visible");
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  function syncMetaButtons() {
+    if (!state.activeNote) return;
+    $("btnPin").classList.toggle("active", !!state.activeNote.pinned);
+    $("btnFav").classList.toggle("active", !!state.activeNote.favorite);
+    $("btnArchive").classList.toggle("active", state.activeNote.archived !== null && state.activeNote.archived !== undefined);
+  }
+
+  function renderActiveLabels() {
+    elLabelsWrap.innerHTML = "";
+    const labels = (state.activeNote && state.activeNote.labels) || [];
+    for (const lb of labels) {
+      const pill = document.createElement("span");
+      pill.className = "label-pill";
+      pill.innerHTML = `<span>#${escapeHtml(lb)}</span><button title="移除">×</button>`;
+      pill.querySelector("button").addEventListener("click", () => {
+        state.activeNote.labels = state.activeNote.labels.filter((x) => x !== lb);
+        renderActiveLabels();
+        markDirty();
+      });
+      elLabelsWrap.appendChild(pill);
+    }
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "label-input";
+    input.placeholder = "+ 标签 (回车)";
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const val = input.value.trim();
+        if (val && !state.activeNote.labels.includes(val)) {
+          state.activeNote.labels.push(val);
+          renderActiveLabels();
+          markDirty();
+        }
+        input.value = "";
+      }
+    });
+    elLabelsWrap.appendChild(input);
+  }
+
+  function setSaveStatus(cls, text) {
+    elSaveStatus.className = `save-status ${cls}`;
+    elSaveStatus.textContent = text;
+  }
+
+  function markDirty() {
+    if (!state.activeNote || state.activeNote.is_locked) return;
+    state.dirty = true;
+    setSaveStatus("dirty", "未保存...");
+    clearTimeout(state.autoSaveTimer);
+    state.autoSaveTimer = setTimeout(() => saveCurrentNote(true), 1600);
+  }
+
+  function getCurrentBodyMarkdown() {
+    if (state.sourceMode) {
+      return elSource.value;
+    }
+    return htmlToMarkdown(elWysiwyg, elNoteFolder.value || null);
+  }
+
+  async function saveCurrentNote(silent = false) {
+    if (!state.activeNote || state.activeNote.is_locked) return;
+    clearTimeout(state.autoSaveTimer);
+    setSaveStatus("dirty", "保存中...");
+    const folderVal = elNoteFolder.value || null;
+    const payload = {
+      title: elNoteTitle.value.trim() || "未命名笔记",
+      body: getCurrentBodyMarkdown(),
+      folder: folderVal,
+      folder_set: true,
+      labels: state.activeNote.labels || [],
+      pinned: !!state.activeNote.pinned,
+      pinned_set: true,
+      favorite: !!state.activeNote.favorite,
+      archived: state.activeNote.archived,
+      archived_set: true,
+    };
+
+    try {
+      const updated = await apiFetch(`/api/notes/${encodeURIComponent(state.activeNote.id)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      state.activeNote = updated;
+      state.dirty = false;
+      setSaveStatus("saved", `已保存 ${formatDate(updated.modified_ms).slice(11)}`);
+      if (!silent) showToast("已保存（原文件已自动备份）");
+      await loadNotesList();
+    } catch (e) {
+      setSaveStatus("error", "保存失败");
+      showToast(e.message);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Office Toolbar Commands
+  // -------------------------------------------------------------------------
+  function getClosestBlock(node) {
+    let cur = node && node.nodeType === 3 ? node.parentElement : node;
+    while (cur && cur !== elWysiwyg) {
+      if (["P", "DIV", "H1", "H2", "H3", "LI", "PRE", "BLOCKQUOTE"].includes(cur.tagName)) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function cycleHeading() {
+    elWysiwyg.focus();
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const block = getClosestBlock(sel.anchorNode);
+    const curTag = block ? block.tagName.toUpperCase() : "P";
+    const nextTag = curTag === "H1" ? "H2" : curTag === "H2" ? "H3" : curTag === "H3" ? "P" : "H1";
+    document.execCommand("formatBlock", false, `<${nextTag}>`);
+    markDirty();
+  }
+
+  function toggleHighlight() {
+    elWysiwyg.focus();
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    // Check if inside <mark>
+    let parent = range.commonAncestorContainer;
+    if (parent.nodeType === 3) parent = parent.parentElement;
+    const existingMark = parent && parent.closest("mark");
+    if (existingMark && elWysiwyg.contains(existingMark)) {
+      const frag = document.createDocumentFragment();
+      while (existingMark.firstChild) frag.appendChild(existingMark.firstChild);
+      existingMark.replaceWith(frag);
+      markDirty();
+      return;
+    }
+    if (range.collapsed) {
+      const mark = document.createElement("mark");
+      mark.textContent = "高亮文字";
+      range.insertNode(mark);
+      range.selectNodeContents(mark);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } else {
+      const mark = document.createElement("mark");
+      try {
+        range.surroundContents(mark);
+      } catch (_) {
+        const frag = range.extractContents();
+        mark.appendChild(frag);
+        range.insertNode(mark);
+      }
+    }
+    markDirty();
+  }
+
+  function toggleTodoItem() {
+    elWysiwyg.focus();
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const block = getClosestBlock(sel.anchorNode);
+
+    // If already in a todo item -> convert back to paragraph
+    if (block && block.tagName === "LI" && block.getAttribute("data-todo") === "1") {
+      const textEl = block.querySelector(".todo-text") || block;
+      const p = document.createElement("p");
+      p.innerHTML = textEl.innerHTML || "<br>";
+      const ul = block.parentElement;
+      if (ul.children.length === 1) {
+        ul.replaceWith(p);
+      } else {
+        ul.parentElement.insertBefore(p, ul.nextSibling);
+        block.remove();
+      }
+      placeCaretAtEnd(p);
+      markDirty();
+      return;
+    }
+
+    const txtHtml = block ? block.innerHTML : "";
+    const ul = document.createElement("ul");
+    ul.className = "todo-list";
+    ul.innerHTML = makeTodoLiHtml(false, txtHtml || "<br>", 0);
+    if (block && block !== elWysiwyg && block.parentElement) {
+      block.replaceWith(ul);
+    } else {
+      const range = sel.getRangeAt(0);
+      range.insertNode(ul);
+    }
+    const span = ul.querySelector(".todo-text");
+    placeCaretAtEnd(span);
+    markDirty();
+  }
+
+  function placeCaretAtEnd(el) {
+    if (!el) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  function insertEditableTable() {
+    elWysiwyg.focus();
+    const html = `<table><thead><tr><th>列 1</th><th>列 2</th><th>列 3</th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table><p><br></p>`;
+    document.execCommand("insertHTML", false, html);
+    markDirty();
+  }
+
+  // Toolbar click delegation
+  $("officeToolbar").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cmd]");
+    if (!btn) return;
+    const cmd = btn.dataset.cmd;
+    if (state.sourceMode) {
+      showToast("请先切回所见即所得模式使用工具栏");
+      return;
+    }
+    if (cmd === "heading") cycleHeading();
+    else if (cmd === "bold") { elWysiwyg.focus(); document.execCommand("bold"); markDirty(); }
+    else if (cmd === "highlight") toggleHighlight();
+    else if (cmd === "todo") toggleTodoItem();
+    else if (cmd === "bullet") { elWysiwyg.focus(); document.execCommand("insertUnorderedList"); markDirty(); }
+    else if (cmd === "number") { elWysiwyg.focus(); document.execCommand("insertOrderedList"); markDirty(); }
+    else if (cmd === "link") openLinkModal();
+    else if (cmd === "image") { saveSelectionRange(); elImageInput.click(); }
+    else if (cmd === "table") insertEditableTable();
+  });
+
+  $("textColorPicker").addEventListener("input", (e) => {
+    if (state.sourceMode) return;
+    elWysiwyg.focus();
+    document.execCommand("styleWithCSS", false, true);
+    document.execCommand("foreColor", false, e.target.value);
+    markDirty();
+  });
+
+  // Link Modal
+  function saveSelectionRange() {
+    const sel = window.getSelection();
+    if (sel.rangeCount > 0 && elWysiwyg.contains(sel.anchorNode)) {
+      state.savedRange = sel.getRangeAt(0).cloneRange();
+    } else {
+      state.savedRange = null;
+    }
+  }
+
+  function restoreSelectionRange() {
+    elWysiwyg.focus();
+    if (state.savedRange) {
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(state.savedRange);
+    }
+  }
+
+  function openLinkModal() {
+    saveSelectionRange();
+    const selText = state.savedRange ? state.savedRange.toString() : "";
+    $("linkText").value = selText;
+    $("linkUrl").value = "";
+    elLinkModal.classList.add("open");
+    setTimeout(() => $("linkUrl").focus(), 40);
+  }
+
+  $("btnLinkCancel").addEventListener("click", () => elLinkModal.classList.remove("open"));
+  $("btnLinkOk").addEventListener("click", () => {
+    const url = $("linkUrl").value.trim();
+    const text = $("linkText").value.trim() || url;
+    if (!url) return;
+    elLinkModal.classList.remove("open");
+    restoreSelectionRange();
+    document.execCommand("insertHTML", false, `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`);
+    markDirty();
+  });
+
+  // -------------------------------------------------------------------------
+  // Image Upload (File Picker & Ctrl+V Clipboard Paste)
+  // -------------------------------------------------------------------------
+  async function uploadImageFile(file) {
+    if (!state.activeNote || state.activeNote.is_locked) return;
+    const fd = new FormData();
+    fd.append("file", file, file.name || "paste.png");
+    if (elNoteFolder.value) fd.append("folder", elNoteFolder.value);
+    showToast("正在上传图片...");
+    try {
+      const res = await apiFetch("/api/assets", { method: "POST", body: fd });
+      if (state.sourceMode) {
+        const mdImg = `![](${res.relative_path})`;
+        const start = elSource.selectionStart;
+        elSource.setRangeText(mdImg, start, elSource.selectionEnd, "end");
+      } else {
+        restoreSelectionRange();
+        const imgHtml = `<img src="${escapeHtml(res.url)}" data-asset="${escapeHtml(res.filename)}" alt="" /><p><br></p>`;
+        document.execCommand("insertHTML", false, imgHtml);
+      }
+      markDirty();
+      showToast(`图片已上传：${res.filename}`);
+    } catch (e) {
+      showToast(`上传失败：${e.message}`);
+    }
+  }
+
+  elImageInput.addEventListener("change", () => {
+    const file = elImageInput.files && elImageInput.files[0];
+    if (file) uploadImageFile(file);
+    elImageInput.value = "";
+  });
+
+  // Clipboard Paste: Image screenshot OR Rich HTML (Tables, Colors, Bold)
+  elWysiwyg.addEventListener("paste", (e) => {
+    const cd = e.clipboardData;
+    if (!cd) return;
+
+    // 1. Check for pasted image screenshot
+    for (const item of cd.items) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        e.preventDefault();
+        saveSelectionRange();
+        const file = item.getAsFile();
+        if (file) uploadImageFile(file);
+        return;
+      }
+    }
+
+    // 2. Check for rich HTML (tables, colors, formatted web content)
+    const html = cd.getData("text/html");
+    if (html && /<(table|tr|td|th|b|strong|mark|span|font|h[1-6]|ul|ol|a)\b/i.test(html)) {
+      e.preventDefault();
+      const cleaned = sanitizeHtmlFragment(html);
+      document.execCommand("insertHTML", false, cleaned);
+      markDirty();
+      return;
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Interactive Todo Checkboxes & Enter Key inside Todo List
+  // -------------------------------------------------------------------------
+  elWysiwyg.addEventListener("change", (e) => {
+    if (e.target.classList && e.target.classList.contains("todo-cb")) {
+      const li = e.target.closest("li");
+      if (li) li.classList.toggle("checked", e.target.checked);
+      markDirty();
+    }
+  });
+
+  elWysiwyg.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return;
+      const li = sel.anchorNode && (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode).closest("li[data-todo='1']");
+      if (li && elWysiwyg.contains(li)) {
+        e.preventDefault();
+        const textEl = li.querySelector(".todo-text");
+        const isEmpty = !textEl || !textEl.textContent.trim();
+        if (isEmpty) {
+          // Exit todo list on empty Enter
+          const p = document.createElement("p");
+          p.innerHTML = "<br>";
+          const ul = li.parentElement;
+          ul.parentElement.insertBefore(p, ul.nextSibling);
+          li.remove();
+          if (!ul.children.length) ul.remove();
+          placeCaretAtEnd(p);
+        } else {
+          const level = Number(li.getAttribute("data-level") || "0");
+          const temp = document.createElement("ul");
+          temp.innerHTML = makeTodoLiHtml(false, "<br>", level);
+          const newLi = temp.firstElementChild;
+          li.parentElement.insertBefore(newLi, li.nextSibling);
+          placeCaretAtEnd(newLi.querySelector(".todo-text"));
+        }
+        markDirty();
+      }
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Contextual HTML Table Editing Tools
+  // -------------------------------------------------------------------------
+  function updateTableToolbarVisibility() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !elWysiwyg.contains(sel.anchorNode)) {
+      elTableTools.classList.remove("visible");
+      state.activeTableCell = null;
+      return;
+    }
+    const el = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const cell = el ? el.closest("td, th") : null;
+    if (cell && elWysiwyg.contains(cell)) {
+      state.activeTableCell = cell;
+      elTableTools.classList.add("visible");
+    } else {
+      state.activeTableCell = null;
+      elTableTools.classList.remove("visible");
+    }
+  }
+
+  document.addEventListener("selectionchange", updateTableToolbarVisibility);
+
+  elTableTools.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tcmd]");
+    if (!btn || !state.activeTableCell) return;
+    const cell = state.activeTableCell;
+    const row = cell.parentElement;
+    const table = cell.closest("table");
+    if (!row || !table) return;
+    const cmd = btn.dataset.tcmd;
+    const colIdx = cell.cellIndex;
+
+    if (cmd === "addRowBelow") {
+      const newRow = document.createElement("tr");
+      const count = row.cells.length;
+      for (let k = 0; k < count; k++) {
+        const td = document.createElement("td");
+        td.innerHTML = "<br>";
+        newRow.appendChild(td);
+      }
+      row.parentElement.insertBefore(newRow, row.nextSibling);
+    } else if (cmd === "addColRight") {
+      table.querySelectorAll("tr").forEach((tr) => {
+        const isHead = tr.parentElement && tr.parentElement.tagName === "THEAD";
+        const c = document.createElement(isHead ? "th" : "td");
+        c.innerHTML = "<br>";
+        const ref = tr.cells[colIdx + 1] || null;
+        tr.insertBefore(c, ref);
+      });
+    } else if (cmd === "delRow") {
+      row.remove();
+      if (!table.querySelector("tr")) table.remove();
+    } else if (cmd === "delCol") {
+      table.querySelectorAll("tr").forEach((tr) => {
+        if (tr.cells[colIdx]) tr.cells[colIdx].remove();
+      });
+      if (!table.querySelector("td, th")) table.remove();
+    } else if (cmd === "delTable") {
+      table.remove();
+      elTableTools.classList.remove("visible");
+    }
+    markDirty();
+  });
+
+  // -------------------------------------------------------------------------
+  // Event Wiring
+  // -------------------------------------------------------------------------
+  elWysiwyg.addEventListener("input", markDirty);
+  elSource.addEventListener("input", markDirty);
+  elNoteTitle.addEventListener("input", markDirty);
+  elNoteFolder.addEventListener("change", markDirty);
+
+  $("btnSave").addEventListener("click", () => saveCurrentNote(false));
+
+  $("btnPin").addEventListener("click", () => {
+    if (!state.activeNote) return;
+    state.activeNote.pinned = !state.activeNote.pinned;
+    syncMetaButtons();
+    saveCurrentNote(true);
+  });
+
+  $("btnFav").addEventListener("click", () => {
+    if (!state.activeNote) return;
+    state.activeNote.favorite = !state.activeNote.favorite;
+    syncMetaButtons();
+    saveCurrentNote(true);
+  });
+
+  $("btnArchive").addEventListener("click", () => {
+    if (!state.activeNote) return;
+    state.activeNote.archived = state.activeNote.archived ? null : Date.now();
+    syncMetaButtons();
+    saveCurrentNote(true);
+  });
+
+  $("btnMode").addEventListener("click", () => {
+    if (!state.activeNote) return;
+    if (!state.sourceMode) {
+      elSource.value = htmlToMarkdown(elWysiwyg, elNoteFolder.value || null);
+      elWysiwyg.style.display = "none";
+      elSource.style.display = "block";
+      $("officeToolbar").style.display = "none";
+      elTableTools.classList.remove("visible");
+      $("btnMode").classList.add("active");
+      $("btnMode").textContent = "可视化";
+      state.sourceMode = true;
+    } else {
+      elWysiwyg.innerHTML = markdownToHtml(elSource.value);
+      elSource.style.display = "none";
+      elWysiwyg.style.display = "block";
+      $("officeToolbar").style.display = "flex";
+      $("btnMode").classList.remove("active");
+      $("btnMode").textContent = "源码";
+      state.sourceMode = false;
+    }
+  });
+
+  $("btnDelete").addEventListener("click", async () => {
+    if (!state.activeNote) return;
+    if (!confirm(`确定删除笔记「${state.activeNote.title}」吗？（删除前会自动备份到 .web-backups）`)) return;
+    try {
+      await apiFetch(`/api/notes/${encodeURIComponent(state.activeNote.id)}`, { method: "DELETE" });
+      state.activeNote = null;
+      state.dirty = false;
+      elEditorActive.style.display = "none";
+      elEditorEmpty.style.display = "flex";
+      showToast("笔记已删除（原文件已备份）");
+      await loadNotesList();
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
+
+  $("btnNewNote").addEventListener("click", async () => {
+    if (state.dirty && state.activeNote && !state.activeNote.is_locked) {
+      await saveCurrentNote(true);
+    }
+    const targetFolder = state.folder && state.folder !== "__root__" ? state.folder : null;
+    const labels = state.label ? [state.label] : [];
+    try {
+      const created = await apiFetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "未命名笔记", body: "", folder: targetFolder, labels }),
+      });
+      await loadNotesList();
+      await selectNote(created.id);
+      elNoteTitle.focus();
+      elNoteTitle.select();
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
+
+  $("btnNewFolder").addEventListener("click", async () => {
+    const name = prompt("请输入新文件夹名称：");
+    if (!name || !name.trim()) return;
+    try {
+      await apiFetch("/api/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      showToast(`已创建文件夹：${name.trim()}`);
+      await loadNotesList();
+    } catch (e) {
+      showToast(e.message);
+    }
+  });
+
+  $("btnRefresh").addEventListener("click", () => loadNotesList());
+
+  // Sidebar filter clicks
+  document.querySelectorAll(".sidebar .nav-item[data-filter]").forEach((el) => {
+    el.addEventListener("click", () => {
+      state.filter = el.dataset.filter;
+      state.folder = null;
+      state.label = null;
+      syncSidebarActive();
+      loadNotesList();
+    });
+  });
+
+  // Real-time search
+  let searchTimer = null;
+  elSearch.addEventListener("input", () => {
+    state.q = elSearch.value;
+    elSearchClear.style.display = state.q ? "block" : "none";
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadNotesList, 180);
+  });
+  elSearchClear.addEventListener("click", () => {
+    elSearch.value = "";
+    state.q = "";
+    elSearchClear.style.display = "none";
+    loadNotesList();
+  });
+
+  // Global keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      saveCurrentNote(false);
+    } else if (e.key === "/" && document.activeElement === document.body) {
+      e.preventDefault();
+      elSearch.focus();
+    }
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (state.dirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // Boot
+  (async () => {
+    initTheme();
+    const ok = await checkAuth();
+    if (ok) {
+      syncSidebarActive();
+      await loadNotesList();
+    }
+  })();
+})();
+</script>
+</body>
+</html>

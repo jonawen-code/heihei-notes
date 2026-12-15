@@ -1,0 +1,14 @@
+services:
+  heynote-web:
+    build: .
+    container_name: heynote-web-editor
+    restart: unless-stopped
+    ports:
+      - "3005:3005"
+    environment:
+      - NOTES_DATA_DIR=/data
+      # 建议修改为强密码以防外网裸奔；留空则免密访问
+      - WEB_PASSWORD=${WEB_PASSWORD:-change_me_please}
+      - TZ=Asia/Shanghai
+    volumes:
+      - /volume1/homes/heynote/data:/data

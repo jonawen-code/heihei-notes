@@ -4,6 +4,12 @@ package dev.dettmer.simplenotes.markdown
 import android.content.ClipData
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -11,6 +17,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,10 +43,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -52,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
@@ -72,13 +82,16 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
 import dev.dettmer.simplenotes.R
@@ -88,6 +101,7 @@ import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.storage.AssetStore
 import dev.dettmer.simplenotes.ui.main.components.PREVIEW_INDENT
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.utils.ExternalUriHandler
 import dev.dettmer.simplenotes.utils.truncate
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -222,6 +236,11 @@ fun MarkdownPreview(
                         Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
+                    is MarkdownBlock.OrderedList -> {
+                        OrderedListBlock(block, bodyStyle)
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
+                    }
+
                     is MarkdownBlock.CodeBlock -> {
                         CodeBlockSurface(block)
                         Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
@@ -229,6 +248,11 @@ fun MarkdownPreview(
 
                     is MarkdownBlock.Table -> {
                         TableBlock(block, bodyStyle)
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
+                    }
+
+                    is MarkdownBlock.HtmlBlock -> {
+                        HtmlFragmentBlock(block.html, bodyStyle)
                         Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
                     }
 
@@ -348,24 +372,40 @@ private fun HeadingBlock(heading: MarkdownBlock.Heading, compact: Boolean = fals
 
 @Composable
 private fun TaskListBlock(taskList: MarkdownBlock.TaskList, bodyStyle: TextStyle = MaterialTheme.typography.bodyLarge) {
-    Column {
+    val firstLineHeightDp = with(LocalDensity.current) {
+        val unit = if (bodyStyle.lineHeight.isSpecified) bodyStyle.lineHeight else bodyStyle.fontSize
+        if (unit.isSpecified) unit.toDp() else Dimensions.IconSizeMedium
+    }.coerceAtLeast(Dimensions.IconSizeMedium)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         taskList.items.forEach { item ->
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 // Unterpunkt: Kästchen steht unter dem Text des Oberpunkts
-                modifier = Modifier.padding(
-                    start = Dimensions.SpacingSmall + (Dimensions.IconSizeMedium + Dimensions.SpacingMedium) * item.level
-                )
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Dimensions.SpacingSmall + (Dimensions.IconSizeMedium + Dimensions.SpacingMedium) * item.level,
+                        top = 3.dp,
+                        bottom = 3.dp
+                    )
             ) {
-                Checkbox(
-                    checked = item.isChecked,
-                    onCheckedChange = null, // Read-only in preview
-                    // Schluckt den Tipp, damit er nicht als Tipp auf Text ins Bearbeiten wechselt (E10).
-                    modifier = Modifier
-                        .size(Dimensions.IconSizeMedium)
-                        .pointerInput(Unit) { detectTapGestures { } }
-                )
-                Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                    Box(
+                        modifier = Modifier.height(firstLineHeightDp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Checkbox(
+                            checked = item.isChecked,
+                            onCheckedChange = null, // Read-only in preview
+                            // Schluckt den Tipp, damit er nicht als Tipp auf Text ins Bearbeiten wechselt (E10).
+                            modifier = Modifier
+                                .size(Dimensions.IconSizeMedium)
+                                .pointerInput(Unit) { detectTapGestures { } }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 MarkdownText(
                     text = parseInlineFormatting(item.text),
                     style = bodyStyle,
@@ -378,27 +418,78 @@ private fun TaskListBlock(taskList: MarkdownBlock.TaskList, bodyStyle: TextStyle
                         TextDecoration.LineThrough
                     } else {
                         TextDecoration.None
-                    }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.height(Dimensions.SpacingXSmall))
         }
     }
 }
 
 @Composable
 private fun UnorderedListBlock(list: MarkdownBlock.UnorderedList, bodyStyle: TextStyle = MaterialTheme.typography.bodyLarge) {
-    Column {
+    Column(modifier = Modifier.fillMaxWidth()) {
         list.items.forEach { itemText ->
-            MarkdownText(
-                text = buildAnnotatedString {
-                    append("  \u2022  ")
-                    append(parseInlineFormatting(itemText))
-                },
-                style = bodyStyle,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(Dimensions.SpacingSmall))
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+            ) {
+                Text(
+                    text = "\u2022",
+                    style = bodyStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                MarkdownText(
+                    text = parseInlineFormatting(itemText),
+                    style = bodyStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderedListBlock(list: MarkdownBlock.OrderedList, bodyStyle: TextStyle = MaterialTheme.typography.bodyLarge) {
+    val maxNumber = list.items.maxOfOrNull { it.number } ?: 1
+    val markerColumnWidth = when {
+        maxNumber >= 100 -> 38.dp
+        maxNumber >= 10 -> 30.dp
+        else -> 24.dp
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        list.items.forEach { item ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Dimensions.SpacingLarge * item.level,
+                        top = 3.dp,
+                        bottom = 3.dp
+                    )
+            ) {
+                Text(
+                    text = "${item.number}.",
+                    style = bodyStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(markerColumnWidth)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                MarkdownText(
+                    text = parseInlineFormatting(item.text),
+                    style = bodyStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -559,6 +650,10 @@ internal val HighlightContentLight = Color(0xFF111827)
 internal val HighlightBackgroundDark = Color(0xFF785600)
 internal val HighlightContentDark = Color(0xFFFFFBEB)
 
+// 超链接高对比度强调蓝（浅色经典蓝 / 深色亮天蓝）
+internal val LinkColorLight = Color(0xFF1A73E8)
+internal val LinkColorDark = Color(0xFF60A5FA)
+
 @Composable
 internal fun rememberHighlightColors(): Pair<Color, Color> {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -566,6 +661,227 @@ internal fun rememberHighlightColors(): Pair<Color, Color> {
         HighlightBackgroundDark to HighlightContentDark
     } else {
         HighlightBackgroundLight to HighlightContentLight
+    }
+}
+
+@Composable
+internal fun rememberLinkColor(): Color {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return if (isDark) LinkColorDark else LinkColorLight
+}
+
+private val WEB_SCHEME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
+
+/** 规范化网址：自动去除尾随中英文标点，为 `www.` 或省略协议的网址补全 `https://`。 */
+internal fun normalizeWebUrl(raw: String): String {
+    val trimmed = raw.trim().trimEnd('!', '?', ',', '.', ';', ':', '，', '。', '！', '？', '；', '：')
+    if (trimmed.isEmpty()) return ""
+    return if (WEB_SCHEME_REGEX.containsMatchIn(trimmed)) trimmed else "https://$trimmed"
+}
+
+/** 查询编辑器源码偏移处是否命中 Markdown 链接或自动识别网址，命中则返回可打开的规范化网址。 */
+internal fun findLinkAtOffset(text: String, sourceOffset: Int): String? {
+    if (text.isEmpty() || sourceOffset !in 0..text.length) return null
+    val excludedRanges = findCodeBlockRanges(text) + findHtmlBlockRanges(text)
+    if (excludedRanges.any { sourceOffset in it }) return null
+    val masked = buildString(text.length) {
+        text.forEachIndexed { i, c -> append(if (excludedRanges.any { i in it }) ' ' else c) }
+    }
+    for (match in INLINE_COMBINED_REGEX.findAll(masked)) {
+        val start = match.range.first
+        val end = match.range.last + 1
+        when {
+            match.groups[INLINE_GROUP_LINK_TEXT] != null -> {
+                if (sourceOffset in start..end) {
+                    return normalizeWebUrl(match.groupValues[INLINE_GROUP_LINK_URL]).takeIf { it.isNotEmpty() }
+                }
+            }
+            match.groups[INLINE_GROUP_BOLD_ITALIC_ASTERISK] == null &&
+                match.groups[INLINE_GROUP_BOLD_ITALIC_UNDERSCORE] == null &&
+                match.groups[INLINE_GROUP_BOLD_ASTERISK] == null &&
+                match.groups[INLINE_GROUP_BOLD_UNDERSCORE] == null &&
+                match.groups[INLINE_GROUP_STRIKETHROUGH] == null &&
+                match.groups[INLINE_GROUP_ITALIC_ASTERISK] == null &&
+                match.groups[INLINE_GROUP_ITALIC_UNDERSCORE] == null &&
+                match.groups[INLINE_GROUP_INLINE_CODE] == null &&
+                match.groups[INLINE_GROUP_IMAGE_ASSET] == null &&
+                match.groups[INLINE_GROUP_HIGHLIGHT] == null -> {
+                val trimmed = match.value.trimEnd('!', '?', ',', '.', ';', ':')
+                if (trimmed.isNotEmpty() && sourceOffset in start..(start + trimmed.length)) {
+                    return normalizeWebUrl(trimmed).takeIf { it.isNotEmpty() }
+                }
+            }
+        }
+    }
+    return null
+}
+
+private fun Color.toCssHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
+
+/**
+ * 浏览态原样渲染干净 HTML 片段（复杂合并单元格表格、`<details>`、`<dl>` 等）：
+ * 离线零 JS WebView，自动适配当前浅/深色主题与字号，宽表格支持横向平滑滚动，链接跳转交由 [ExternalUriHandler]。
+ */
+@Composable
+private fun HtmlFragmentBlock(html: String, bodyStyle: TextStyle) {
+    val sanitized = remember(html) { HtmlToMarkdown.sanitizeHtmlFragment(html) }
+    if (sanitized.isBlank()) return
+
+    val textColorHex = MaterialTheme.colorScheme.onSurface.toCssHex()
+    val borderHex = MaterialTheme.colorScheme.outlineVariant.toCssHex()
+    val headerBgHex = MaterialTheme.colorScheme.surfaceVariant.toCssHex()
+    val linkHex = rememberLinkColor().toCssHex()
+    val (highlightBg, highlightFg) = rememberHighlightColors()
+    val highlightBgHex = highlightBg.toCssHex()
+    val highlightFgHex = highlightFg.toCssHex()
+    val fontSizePx = if (bodyStyle.fontSize.isSpecified) bodyStyle.fontSize.value else 16f
+
+    val htmlDoc = remember(
+        sanitized,
+        textColorHex,
+        borderHex,
+        headerBgHex,
+        linkHex,
+        highlightBgHex,
+        highlightFgHex,
+        fontSizePx
+    ) {
+        val wrapped = if (sanitized.trimStart().startsWith("<table", ignoreCase = true)) {
+            """<div class="hn-table-wrap">$sanitized</div>"""
+        } else {
+            sanitized
+        }
+        """
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <style>
+          * { box-sizing: border-box; }
+          html, body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            color: $textColorHex;
+            font-family: sans-serif;
+            font-size: ${fontSizePx}px;
+            line-height: 1.5;
+            word-break: break-word;
+          }
+          .hn-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+          }
+          table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 2px 0;
+            font-size: 0.94em;
+          }
+          th, td {
+            border: 1px solid $borderHex;
+            padding: 6px 8px;
+            vertical-align: top;
+            text-align: left;
+          }
+          th {
+            background: $headerBgHex;
+            font-weight: 600;
+          }
+          caption {
+            font-weight: 600;
+            margin-bottom: 6px;
+            text-align: left;
+          }
+          a {
+            color: $linkHex;
+            text-decoration: underline;
+          }
+          mark {
+            background: $highlightBgHex;
+            color: $highlightFgHex;
+            padding: 0 2px;
+            border-radius: 2px;
+          }
+          code {
+            background: $headerBgHex;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.9em;
+          }
+          details {
+            border: 1px solid $borderHex;
+            border-radius: 8px;
+            padding: 8px 10px;
+          }
+          summary {
+            font-weight: 600;
+            cursor: pointer;
+          }
+          dl { margin: 0; }
+          dt { font-weight: 600; margin-top: 6px; }
+          dd { margin: 2px 0 6px 16px; }
+          p { margin: 4px 0; }
+          ul, ol { margin: 4px 0; padding-left: 20px; }
+        </style>
+        </head>
+        <body>$wrapped</body>
+        </html>
+        """.trimIndent()
+    }
+
+    DisableSelection {
+        AndroidView(
+            modifier = Modifier.fillMaxWidth(),
+            factory = { ctx ->
+                val uriHandler = ExternalUriHandler(ctx)
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    isVerticalScrollBarEnabled = false
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    settings.apply {
+                        javaScriptEnabled = false
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        blockNetworkLoads = true
+                        loadsImagesAutomatically = false
+                        useWideViewPort = false
+                        loadWithOverviewMode = false
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val url = request?.url?.toString().orEmpty()
+                            if (url.isNotBlank()) uriHandler.openUri(url)
+                            return true
+                        }
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            view?.post { view.requestLayout() }
+                            view?.postDelayed({ view.requestLayout() }, 120L)
+                        }
+                    }
+                }
+            },
+            update = { webView ->
+                if (webView.tag != htmlDoc) {
+                    webView.tag = htmlDoc
+                    webView.loadDataWithBaseURL(null, htmlDoc, "text/html", "UTF-8", null)
+                }
+            },
+            onRelease = { webView ->
+                webView.stopLoading()
+                webView.destroy()
+            }
+        )
     }
 }
 
@@ -579,12 +895,13 @@ internal fun rememberHighlightColors(): Pair<Color, Color> {
  * - `==highlight==` → Fluorescent highlighter background (light/dark adaptive)
  * - `` `inline code` `` → Monospace with surface variant background
  * - `[text](url)` → Clickable link
+ * - `https://…` / `http://…` / `www.…` → Auto-detected clickable link
  *
  * The parser processes patterns left-to-right with greedy matching.
  */
 @Composable
 fun parseInlineFormatting(text: String): AnnotatedString {
-    val linkColor = MaterialTheme.colorScheme.primary
+    val linkColor = rememberLinkColor()
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val (highlightBackground, highlightColor) = rememberHighlightColors()
@@ -695,18 +1012,22 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
 
         match.groups[INLINE_GROUP_LINK_TEXT] != null -> {
             val linkText = match.groupValues[INLINE_GROUP_LINK_TEXT]
-            val linkUrl = match.groupValues[INLINE_GROUP_LINK_URL].trimEnd('!', '?', ',', '.', ';', ':')
-            withLink(
-                LinkAnnotation.Url(
-                    url = linkUrl,
-                    styles = TextLinkStyles(
-                        style = SpanStyle(
-                            color = linkColor,
-                            textDecoration = TextDecoration.Underline
+            val linkUrl = normalizeWebUrl(match.groupValues[INLINE_GROUP_LINK_URL])
+            if (linkUrl.isNotEmpty()) {
+                withLink(
+                    LinkAnnotation.Url(
+                        url = linkUrl,
+                        styles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline
+                            )
                         )
                     )
-                )
-            ) { append(linkText) }
+                ) { append(linkText) }
+            } else {
+                append(linkText)
+            }
         }
 
         match.groups[INLINE_GROUP_IMAGE_ASSET] != null -> {
@@ -741,20 +1062,25 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
         }
 
         else -> {
-            val url = match.value.trimEnd('!', '?', ',', '.', ';', ':')
-            withLink(
-                LinkAnnotation.Url(
-                    url = url,
-                    styles = TextLinkStyles(
-                        style = SpanStyle(
-                            color = linkColor,
-                            textDecoration = TextDecoration.Underline
+            val displayUrl = match.value.trimEnd('!', '?', ',', '.', ';', ':')
+            val openUrl = normalizeWebUrl(displayUrl)
+            if (displayUrl.isNotEmpty() && openUrl.isNotEmpty()) {
+                withLink(
+                    LinkAnnotation.Url(
+                        url = openUrl,
+                        styles = TextLinkStyles(
+                            style = SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline
+                            )
                         )
                     )
-                )
-            ) { append(url) }
-            val trimmed = match.value.length - url.length
-            if (trimmed > 0) append(match.value.takeLast(trimmed))
+                ) { append(displayUrl) }
+                val trimmed = match.value.length - displayUrl.length
+                if (trimmed > 0) append(match.value.takeLast(trimmed))
+            } else {
+                append(match.value)
+            }
         }
     }
 }
@@ -1021,6 +1347,24 @@ internal fun buildMarkdownCardPreview(
                 }
             }
 
+            is MarkdownBlock.OrderedList -> {
+                block.items.forEachIndexed { j, item ->
+                    if (j > 0) append("\n")
+                    append(PREVIEW_INDENT.repeat(item.level))
+                    append("${item.number}. ")
+                    append(
+                        parseInlineFormattingWithColors(
+                            item.text,
+                            linkColor,
+                            codeBackground,
+                            codeColor,
+                            highlightBackground,
+                            highlightColor
+                        )
+                    )
+                }
+            }
+
             is MarkdownBlock.CodeBlock -> {
                 withStyle(
                     SpanStyle(
@@ -1049,6 +1393,11 @@ internal fun buildMarkdownCardPreview(
                 )
             }
 
+            is MarkdownBlock.HtmlBlock -> {
+                val summary = HtmlToMarkdown.extractPlainSummary(block.html)
+                if (summary.isNotEmpty()) append(summary)
+            }
+
             MarkdownBlock.HorizontalRule -> Unit
 
             // oben herausgefiltert — der Zweig hält das `when` erschöpfend.
@@ -1067,7 +1416,7 @@ internal const val NOTE_PREVIEW_CHAR_LIMIT = 500
 
 @Composable
 internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
-    val linkColor = MaterialTheme.colorScheme.primary
+    val linkColor = rememberLinkColor()
     val codeBackground = MaterialTheme.colorScheme.surfaceVariant
     val codeColor = MaterialTheme.colorScheme.onSurfaceVariant
     val (highlightBackground, highlightColor) = rememberHighlightColors()
@@ -1111,7 +1460,8 @@ internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
 internal val INLINE_COMBINED_REGEX = Regex(
     """\*\*\*(.+?)\*\*\*|___(.+?)___|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|""" +
         """\*(.+?)\*|(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])|""" +
-        """`([^`]+)`|https?://[^\s<>"')\]!]+|\[([^\]]+)\]\(([^)]+)\)|""" +
+        """`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|""" +
+        """(?:https?://|(?<![A-Za-z0-9@._/])www\.)[^\s<>"')\]!\u3000-\u303F\uFF00-\uFFEF\u2018-\u201F]+|""" +
         """!\[([^\]]*)]\(\.assets/([A-Za-z0-9][A-Za-z0-9._-]*)\)|""" +
         """(?<!=)==(?!=)((?:[^\n=]|=(?!=))+?)=="""
 )
