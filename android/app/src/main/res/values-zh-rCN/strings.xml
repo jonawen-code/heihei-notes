@@ -1244,5 +1244,21 @@
     <string name="settings_storage_image_count">图片附件总数</string>
     <string name="settings_storage_total_size">本地总占用</string>
     <string name="settings_storage_size_caption">含笔记与图片附件</string>
+    <!-- V2.2.0-heynote: 跨端私密空间 ENC_V2 加密 -->
+    <string name="private_v2_section_title">私密空间跨端加密（V2.2）</string>
+    <string name="private_v2_password_set_title">设置跨端私密主密码</string>
+    <string name="private_v2_password_change_title">修改跨端私密主密码</string>
+    <string name="private_v2_password_set_subtitle">尚未设置（当前使用仅本机可用的 ENC_V1）。设置后可在群晖 Web 端用同一密码解密。</string>
+    <string name="private_v2_password_configured_subtitle">已启用跨端 ENC_V2（PBKDF2-SHA256 + AES-256-GCM），手机端仍支持指纹免输解锁。</string>
+    <string name="private_v2_migrate_title">一键升级旧版 ENC_V1 私密笔记</string>
+    <string name="private_v2_migrate_subtitle_pending">有 %1$d 条旧版私密笔记可升级为跨端 ENC_V2</string>
+    <string name="private_v2_migrate_subtitle_done">全部 %1$d 条私密笔记均已使用跨端 ENC_V2</string>
+    <string name="private_v2_section_footer">跨端主密码采用 PBKDF2-HMAC-SHA256（100,000 次迭代）本地校验，并由 Android Keystore 安全封装以保留日常指纹快捷解锁体验。</string>
+    <string name="private_v2_old_password_label">当前跨端主密码</string>
+    <string name="private_v2_new_password_label">新跨端主密码（至少 4 位）</string>
+    <string name="private_v2_confirm_password_label">再次输入新密码</string>
+    <string name="private_v2_error_too_short">密码长度至少需要 4 位</string>
+    <string name="private_v2_error_mismatch">两次输入的密码不一致</string>
+    <string name="private_v2_migrate_prompt_subtitle">请验证身份以将旧版 ENC_V1 私密笔记升级为跨端 ENC_V2</string>
 </resources>
-<!-- Version: V2.0-HeyNote -->
+<!-- Version: V2.2.0-heynote -->

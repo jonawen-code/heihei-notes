@@ -1,9 +1,10 @@
+<!-- Version: V2.2.0-heynote -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>HeyNote Web 编辑器</title>
+<title>HeyNote Web 编辑器 · V2.2.0-heynote</title>
 <style>
   :root {
     --bg-app: #ffffff;
@@ -26,6 +27,7 @@
     --danger: #dc2626;
     --danger-soft: #fee2e2;
     --success: #15803d;
+    --success-soft: #dcfce7;
     --highlight-bg: #fff176;
     --highlight-fg: #111827;
     --link-color: #1a73e8;
@@ -34,8 +36,8 @@
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
     --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
     --editor-font-size: 17px;
-    --sidebar-width: 240px;
-    --list-width: 330px;
+    --sidebar-width: 245px;
+    --list-width: 340px;
   }
 
   [data-theme="dark"] {
@@ -59,6 +61,7 @@
     --danger: #f87171;
     --danger-soft: #450a0a;
     --success: #4ade80;
+    --success-soft: #14532d;
     --highlight-bg: #785600;
     --highlight-fg: #fffbeb;
     --link-color: #60a5fa;
@@ -92,19 +95,113 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* 3-Column Zero-Wasted-Whitespace Layout */
-  .app-shell {
-    display: grid;
-    grid-template-columns: var(--sidebar-width) var(--list-width) 1fr;
+  /* Page wrapper: Top Error Banner + Private Status Bar + 3-Pane Shell */
+  .page-root {
+    display: flex;
+    flex-direction: column;
     height: 100vh;
     width: 100vw;
     overflow: hidden;
   }
 
+  /* Prominent Top Red Error Banner (Never Silent Failure) */
+  .error-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #b91c1c;
+    color: #ffffff;
+    padding: 9px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    border-bottom: 2px solid #7f1d1d;
+    z-index: 900;
+    flex-shrink: 0;
+  }
+  .error-banner.visible {
+    display: flex;
+  }
+  .error-banner-msg {
+    flex: 1;
+    word-break: break-all;
+  }
+  .error-banner-close {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 5px;
+    padding: 2px 10px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .error-banner-close:hover {
+    background: rgba(255, 255, 255, 0.32);
+  }
+
+  /* Private Space Unlocked Banner */
+  .private-unlocked-bar {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: #14532d;
+    color: #dcfce7;
+    padding: 5px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    border-bottom: 1px solid #166534;
+    flex-shrink: 0;
+  }
+  .private-unlocked-bar.visible {
+    display: flex;
+  }
+  .private-lock-btn {
+    background: #fbbf24;
+    color: #111827;
+    border: none;
+    border-radius: 5px;
+    padding: 2px 10px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .private-lock-btn:hover {
+    background: #f59e0b;
+  }
+
+  /* 3-Column Resizable Zero-Wasted-Whitespace Layout */
+  .app-shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .col-resizer {
+    width: 5px;
+    flex-shrink: 0;
+    cursor: col-resize;
+    background: var(--border-color);
+    transition: background 0.12s;
+    position: relative;
+    z-index: 20;
+  }
+  .col-resizer:hover,
+  .col-resizer.dragging {
+    background: var(--accent);
+  }
+
   /* Left Sidebar */
   .sidebar {
+    width: var(--sidebar-width);
+    min-width: 180px;
+    max-width: 440px;
+    flex-shrink: 0;
     background: var(--bg-sidebar);
-    border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -128,6 +225,14 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .brand-ver {
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 1px 6px;
+    border-radius: 4px;
   }
 
   .brand-actions {
@@ -247,8 +352,11 @@
 
   /* Middle Note List */
   .note-list-pane {
+    width: var(--list-width);
+    min-width: 240px;
+    max-width: 640px;
+    flex-shrink: 0;
     background: var(--bg-list);
-    border-right: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -258,7 +366,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px;
+    padding: 9px 10px;
     border-bottom: 1px solid var(--border-color);
     gap: 8px;
   }
@@ -270,6 +378,43 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Middle-Pane Multi-Sort Bar */
+  .sort-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-sidebar);
+    font-size: 13px;
+  }
+  .sort-select {
+    flex: 1;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border-radius: 5px;
+    padding: 4px 7px;
+    font-size: 13px;
+    font-weight: 700;
+    outline: none;
+  }
+  .sort-dir-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sort-dir-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
   }
 
   .btn-primary {
@@ -311,7 +456,7 @@
     border: 2px solid var(--accent);
     padding: 8px 10px;
   }
-  .note-card.locked {
+  .note-card.private-card {
     border-left: 4px solid #d97706;
   }
 
@@ -370,9 +515,11 @@
 
   /* Right Editor Pane */
   .editor-pane {
+    flex: 1;
+    min-width: 360px;
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100%;
     overflow: hidden;
     background: var(--bg-app);
   }
@@ -409,14 +556,14 @@
     color: var(--text-primary);
   }
   .locked-desc {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     color: var(--danger);
     background: var(--danger-soft);
     border: 1.5px solid var(--danger);
     border-radius: 10px;
     padding: 14px 22px;
-    max-width: 600px;
+    max-width: 640px;
   }
   .locked-meta {
     font-size: 14px;
@@ -448,6 +595,21 @@
     background: transparent;
     color: var(--text-primary);
     padding: 2px 0;
+  }
+
+  .private-badge {
+    display: none;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .private-badge.visible {
+    display: inline-block;
   }
 
   .save-status {
@@ -554,7 +716,7 @@
     border-color: var(--danger);
   }
 
-  /* Unified Office Toolbar (Matches Phone V2.1) */
+  /* Unified Office Toolbar (Matches Phone V2.1/V2.2) */
   .office-toolbar {
     display: flex;
     align-items: center;
@@ -708,7 +870,6 @@
     color: var(--text-secondary);
   }
 
-  /* Hanging indent for bullet and numbered lists */
   .wysiwyg-editor ul:not(.todo-list),
   .wysiwyg-editor ol {
     padding-left: 1.75em;
@@ -720,7 +881,6 @@
     padding-left: 0.2em;
   }
 
-  /* Interactive Todo Checklist */
   .wysiwyg-editor ul.todo-list {
     list-style: none;
     padding-left: 0.2em;
@@ -755,7 +915,6 @@
     min-height: 1.5em;
   }
 
-  /* Images */
   .wysiwyg-editor img {
     max-width: min(100%, 920px);
     height: auto;
@@ -766,7 +925,6 @@
     cursor: zoom-in;
   }
 
-  /* Editable HTML Tables */
   .wysiwyg-editor table {
     border-collapse: collapse;
     margin: 10px 0;
@@ -788,7 +946,6 @@
     font-weight: 800;
   }
 
-  /* Raw Markdown Source Mode */
   .source-editor {
     display: none;
     width: 100%;
@@ -804,7 +961,7 @@
     color: var(--text-primary);
   }
 
-  /* Modal (Login / Link / Folder) */
+  /* Modal (Login / Link / Private V2 Unlock) */
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -823,7 +980,7 @@
     border: 2px solid var(--border-strong);
     border-radius: 10px;
     padding: 22px 24px;
-    width: min(420px, 92vw);
+    width: min(440px, 92vw);
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
     display: flex;
     flex-direction: column;
@@ -832,6 +989,10 @@
   .modal-card h3 {
     font-size: 20px;
     font-weight: 800;
+  }
+  .modal-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
   }
   .modal-field {
     display: flex;
@@ -865,7 +1026,7 @@
     color: var(--danger);
     font-size: 14px;
     font-weight: 700;
-    min-height: 18px;
+    min-height: 20px;
   }
 
   /* Toast */
@@ -888,147 +1049,170 @@
   .toast.show {
     opacity: 1;
   }
-
-  @media (max-width: 1024px) {
-    :root {
-      --sidebar-width: 195px;
-      --list-width: 260px;
-    }
-  }
 </style>
 </head>
 <body>
-<div class="app-shell">
-  <!-- LEFT SIDEBAR -->
-  <aside class="sidebar">
-    <div class="sidebar-brand">
-      <div class="brand-title">📝 HeyNote</div>
-      <div class="brand-actions">
-        <button class="icon-btn" id="btnTheme" title="切换深浅高对比度主题">🌓</button>
-        <button class="icon-btn" id="btnLogout" title="退出登录" style="display:none">退出</button>
-      </div>
-    </div>
+<div class="page-root">
+  <!-- TOP RED ERROR BANNER -->
+  <div class="error-banner" id="errorBanner" role="alert">
+    <span class="error-banner-msg" id="errorBannerMsg"></span>
+    <button class="error-banner-close" id="btnCloseError">关闭</button>
+  </div>
 
-    <div class="search-wrap">
-      <input type="text" id="searchInput" class="search-input" placeholder="全文实时搜索 ( / )" autocomplete="off" />
-      <button id="searchClear" class="search-clear" title="清空">×</button>
-    </div>
+  <!-- PRIVATE SPACE UNLOCKED BAR -->
+  <div class="private-unlocked-bar" id="privateUnlockedBar">
+    <span>🔓 私密空间已解锁（仅当前标签页内存有效，刷新自动上锁）</span>
+    <button class="private-lock-btn" id="btnLockPrivate">点击锁定</button>
+  </div>
 
-    <div class="sidebar-scroll">
-      <div class="nav-item active" data-filter="all">
-        <span class="nav-label">📄 全部笔记</span>
-        <span class="nav-count" id="cnt-all">0</span>
-      </div>
-      <div class="nav-item" data-filter="favorite">
-        <span class="nav-label">⭐ 星标收藏</span>
-        <span class="nav-count" id="cnt-favorite">0</span>
-      </div>
-      <div class="nav-item" data-filter="pinned">
-        <span class="nav-label">📌 已置顶</span>
-        <span class="nav-count" id="cnt-pinned">0</span>
-      </div>
-      <div class="nav-item" data-filter="private">
-        <span class="nav-label">🔒 私密笔记</span>
-        <span class="nav-count" id="cnt-private">0</span>
-      </div>
-      <div class="nav-item" data-filter="archived">
-        <span class="nav-label">📦 已归档</span>
-        <span class="nav-count" id="cnt-archived">0</span>
-      </div>
-
-      <div class="nav-section-header">
-        <span>📁 文件夹</span>
-        <button class="icon-btn" id="btnNewFolder" title="新建文件夹" style="padding:1px 6px;font-size:12px;">+</button>
-      </div>
-      <div id="folderTree"></div>
-
-      <div class="nav-section-header">
-        <span>🏷️ 标签</span>
-      </div>
-      <div id="labelTree"></div>
-    </div>
-  </aside>
-
-  <!-- MIDDLE NOTE LIST -->
-  <section class="note-list-pane">
-    <div class="list-header">
-      <div class="list-title" id="listHeaderTitle">全部笔记</div>
-      <div style="display:flex;gap:5px;">
-        <button class="icon-btn" id="btnRefresh" title="刷新列表">↻</button>
-        <button class="btn-primary" id="btnNewNote">+ 新建</button>
-      </div>
-    </div>
-    <div class="note-cards" id="noteCards"></div>
-  </section>
-
-  <!-- RIGHT EDITOR PANE -->
-  <main class="editor-pane" id="editorPane">
-    <div class="editor-empty" id="editorEmpty">
-      <div style="font-size:44px;">📝</div>
-      <div>选择左侧笔记开始编辑，或点击「+ 新建」创建笔记</div>
-      <div style="font-size:14px;">支持 Ctrl+S 保存 · Ctrl+V 直接粘贴截图与网页富文本表格</div>
-    </div>
-
-    <div class="locked-banner" id="lockedBanner" style="display:none;">
-      <div class="locked-icon">🔒</div>
-      <div class="locked-title" id="lockedTitle"></div>
-      <div class="locked-desc">此笔记已由手机硬件密钥加密，请使用手机端查看或编辑</div>
-      <div class="locked-meta" id="lockedMeta"></div>
-    </div>
-
-    <div id="editorActive" style="display:none;flex-direction:column;height:100%;overflow:hidden;">
-      <div class="editor-header">
-        <div class="title-row">
-          <input type="text" id="noteTitle" class="title-input" placeholder="输入笔记标题..." />
-          <span class="save-status" id="saveStatus">已同步</span>
-          <button class="btn-primary" id="btnSave" title="保存 (Ctrl+S)">保存</button>
-        </div>
-        <div class="meta-row">
-          <select id="noteFolder" class="meta-select" title="所属文件夹"></select>
-          <div class="labels-wrap" id="labelsWrap"></div>
-          <button class="meta-btn" id="btnPin" title="置顶">📌 置顶</button>
-          <button class="meta-btn" id="btnFav" title="收藏">⭐ 收藏</button>
-          <button class="meta-btn" id="btnArchive" title="归档">📦 归档</button>
-          <button class="meta-btn" id="btnMode" title="切换所见即所得 / Markdown 源码">源码</button>
-          <button class="meta-btn danger" id="btnDelete" title="删除笔记（自动备份）">🗑️ 删除</button>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar" id="sidebarPane">
+      <div class="sidebar-brand">
+        <div class="brand-title">📝 HeyNote <span class="brand-ver">V2.2</span></div>
+        <div class="brand-actions">
+          <button class="icon-btn" id="btnTheme" title="切换深浅高对比度主题">🌓</button>
+          <button class="icon-btn" id="btnLogout" title="退出登录" style="display:none">退出</button>
         </div>
       </div>
 
-      <!-- UNIFIED OFFICE TOOLBAR (Matches Phone V2.1) -->
-      <div class="office-toolbar" id="officeToolbar">
-        <button class="tb-btn" data-cmd="heading" title="循环切换 H1 / H2 / H3 / 正文">H 标题</button>
-        <button class="tb-btn" data-cmd="bold" title="加粗 (Ctrl+B)"><b>B</b> 加粗</button>
-        <button class="tb-btn" data-cmd="highlight" title="高亮 (==...==)">🖊️ 高亮</button>
-        <button class="tb-btn" data-cmd="todo" title="待办事项 (- [ ] )">☑ 待办</button>
-        <button class="tb-btn" data-cmd="bullet" title="项目符号（悬挂缩进）">• 项目符号</button>
-        <button class="tb-btn" data-cmd="number" title="编号列表（自动递增）">1. 编号</button>
-        <button class="tb-btn" data-cmd="link" title="插入超链接">🔗 链接</button>
-        <button class="tb-btn" data-cmd="image" title="上传图片（也支持 Ctrl+V 粘贴截图）">🖼️ 图片</button>
-        <span class="tb-sep"></span>
-        <label class="color-picker-wrap" title="文字颜色（保留 HTML 富文本）">
-          <span>🎨 颜色</span>
-          <input type="color" id="textColorPicker" value="#dc2626" />
-        </label>
-        <button class="tb-btn" data-cmd="table" title="插入可编辑 HTML 表格">▦ 表格</button>
-        <input type="file" id="imageFileInput" accept="image/*" style="display:none" />
+      <div class="search-wrap">
+        <input type="text" id="searchInput" class="search-input" placeholder="全文实时搜索 ( / )" autocomplete="off" />
+        <button id="searchClear" class="search-clear" title="清空">×</button>
       </div>
 
-      <!-- CONTEXTUAL HTML TABLE TOOLS -->
-      <div class="table-tools" id="tableTools">
-        <span>表格编辑：</span>
-        <button class="meta-btn" data-tcmd="addRowBelow">+ 下方插行</button>
-        <button class="meta-btn" data-tcmd="addColRight">+ 右侧插列</button>
-        <button class="meta-btn" data-tcmd="delRow">- 删除当前行</button>
-        <button class="meta-btn" data-tcmd="delCol">- 删除当前列</button>
-        <button class="meta-btn danger" data-tcmd="delTable">删除表格</button>
+      <div class="sidebar-scroll">
+        <div class="nav-item active" data-filter="all">
+          <span class="nav-label">📄 全部笔记</span>
+          <span class="nav-count" id="cnt-all">0</span>
+        </div>
+        <div class="nav-item" data-filter="favorite">
+          <span class="nav-label">⭐ 星标收藏</span>
+          <span class="nav-count" id="cnt-favorite">0</span>
+        </div>
+        <div class="nav-item" data-filter="pinned">
+          <span class="nav-label">📌 已置顶</span>
+          <span class="nav-count" id="cnt-pinned">0</span>
+        </div>
+        <div class="nav-item" data-filter="private">
+          <span class="nav-label">🔒 私密笔记</span>
+          <span class="nav-count" id="cnt-private">0</span>
+        </div>
+        <div class="nav-item" data-filter="archived">
+          <span class="nav-label">📦 已归档</span>
+          <span class="nav-count" id="cnt-archived">0</span>
+        </div>
+
+        <div class="nav-section-header">
+          <span>📁 文件夹</span>
+          <button class="icon-btn" id="btnNewFolder" title="新建文件夹" style="padding:1px 6px;font-size:12px;">+</button>
+        </div>
+        <div id="folderTree"></div>
+
+        <div class="nav-section-header">
+          <span>🏷️ 标签</span>
+        </div>
+        <div id="labelTree"></div>
+      </div>
+    </aside>
+
+    <!-- RESIZER 1: LEFT <-> MIDDLE -->
+    <div class="col-resizer" id="resizerLeft" title="拖拽调整左侧边栏宽度"></div>
+
+    <!-- MIDDLE NOTE LIST -->
+    <section class="note-list-pane" id="listPane">
+      <div class="list-header">
+        <div class="list-title" id="listHeaderTitle">全部笔记</div>
+        <div style="display:flex;gap:5px;">
+          <button class="icon-btn" id="btnRefresh" title="刷新列表">↻</button>
+          <button class="btn-primary" id="btnNewNote">+ 新建</button>
+        </div>
+      </div>
+      <div class="sort-bar">
+        <select id="sortField" class="sort-select" title="排序维度">
+          <option value="modified">按修改时间</option>
+          <option value="created">按创建时间</option>
+          <option value="title">按标题名称</option>
+          <option value="category">按文件夹 / 标签</option>
+        </select>
+        <button id="btnSortDir" class="sort-dir-btn" title="切换正序 / 倒序">↓ 倒序</button>
+      </div>
+      <div class="note-cards" id="noteCards"></div>
+    </section>
+
+    <!-- RESIZER 2: MIDDLE <-> RIGHT -->
+    <div class="col-resizer" id="resizerMiddle" title="拖拽调整笔记列表宽度"></div>
+
+    <!-- RIGHT EDITOR PANE -->
+    <main class="editor-pane" id="editorPane">
+      <div class="editor-empty" id="editorEmpty">
+        <div style="font-size:44px;">📝</div>
+        <div>选择左侧笔记开始编辑，或点击「+ 新建」创建笔记</div>
+        <div style="font-size:14px;">支持 Ctrl+S 保存 · Ctrl+V 直接粘贴截图与网页富文本表格 · 跨端 ENC_V2 私密解密</div>
       </div>
 
-      <div class="editor-body-wrap">
-        <div id="wysiwygEditor" class="wysiwyg-editor" contenteditable="true" spellcheck="false"></div>
-        <textarea id="sourceEditor" class="source-editor" spellcheck="false"></textarea>
+      <div class="locked-banner" id="lockedBanner" style="display:none;">
+        <div class="locked-icon">🔒</div>
+        <div class="locked-title" id="lockedTitle"></div>
+        <div class="locked-desc" id="lockedDesc">此笔记为旧版手机硬件加密，无法在网页端解密</div>
+        <div class="locked-meta" id="lockedMeta"></div>
       </div>
-    </div>
-  </main>
+
+      <div id="editorActive" style="display:none;flex-direction:column;height:100%;overflow:hidden;">
+        <div class="editor-header">
+          <div class="title-row">
+            <input type="text" id="noteTitle" class="title-input" placeholder="输入笔记标题..." />
+            <span class="private-badge" id="privateBadge">🔒 ENC_V2 私密</span>
+            <span class="save-status" id="saveStatus">已同步</span>
+            <button class="btn-primary" id="btnSave" title="保存 (Ctrl+S)">保存</button>
+          </div>
+          <div class="meta-row">
+            <select id="noteFolder" class="meta-select" title="所属文件夹"></select>
+            <div class="labels-wrap" id="labelsWrap"></div>
+            <button class="meta-btn" id="btnPin" title="置顶">📌 置顶</button>
+            <button class="meta-btn" id="btnFav" title="收藏">⭐ 收藏</button>
+            <button class="meta-btn" id="btnArchive" title="归档">📦 归档</button>
+            <button class="meta-btn" id="btnMode" title="切换所见即所得 / Markdown 源码">源码</button>
+            <button class="meta-btn danger" id="btnDelete" title="删除笔记（自动备份）">🗑️ 删除</button>
+          </div>
+        </div>
+
+        <!-- UNIFIED OFFICE TOOLBAR (Matches Phone V2.1/V2.2) -->
+        <div class="office-toolbar" id="officeToolbar">
+          <button class="tb-btn" data-cmd="heading" title="循环切换 H1 / H2 / H3 / 正文">H 标题</button>
+          <button class="tb-btn" data-cmd="bold" title="加粗 (Ctrl+B)"><b>B</b> 加粗</button>
+          <button class="tb-btn" data-cmd="highlight" title="高亮 (==...==)">🖊️ 高亮</button>
+          <button class="tb-btn" data-cmd="todo" title="待办事项 (- [ ] )">☑ 待办</button>
+          <button class="tb-btn" data-cmd="bullet" title="项目符号（悬挂缩进）">• 项目符号</button>
+          <button class="tb-btn" data-cmd="number" title="编号列表（自动递增）">1. 编号</button>
+          <button class="tb-btn" data-cmd="link" title="插入超链接">🔗 链接</button>
+          <button class="tb-btn" data-cmd="image" title="上传图片（也支持 Ctrl+V 粘贴截图）">🖼️ 图片</button>
+          <span class="tb-sep"></span>
+          <label class="color-picker-wrap" title="文字颜色（保留 HTML 富文本）">
+            <span>🎨 颜色</span>
+            <input type="color" id="textColorPicker" value="#dc2626" />
+          </label>
+          <button class="tb-btn" data-cmd="table" title="插入可编辑 HTML 表格">▦ 表格</button>
+          <input type="file" id="imageFileInput" accept="image/*" style="display:none" />
+        </div>
+
+        <!-- CONTEXTUAL HTML TABLE TOOLS -->
+        <div class="table-tools" id="tableTools">
+          <span>表格编辑：</span>
+          <button class="meta-btn" data-tcmd="addRowBelow">+ 下方插行</button>
+          <button class="meta-btn" data-tcmd="addColRight">+ 右侧插列</button>
+          <button class="meta-btn" data-tcmd="delRow">- 删除当前行</button>
+          <button class="meta-btn" data-tcmd="delCol">- 删除当前列</button>
+          <button class="meta-btn danger" data-tcmd="delTable">删除表格</button>
+        </div>
+
+        <div class="editor-body-wrap">
+          <div id="wysiwygEditor" class="wysiwyg-editor" contenteditable="true" spellcheck="false"></div>
+          <textarea id="sourceEditor" class="source-editor" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </main>
+  </div>
 </div>
 
 <!-- LOGIN MODAL -->
@@ -1042,6 +1226,23 @@
     <div class="modal-error" id="loginError"></div>
     <div class="modal-actions">
       <button class="btn-primary" id="btnLoginSubmit">进入编辑器</button>
+    </div>
+  </div>
+</div>
+
+<!-- PRIVATE V2 UNLOCK MODAL -->
+<div class="modal-backdrop" id="privateUnlockModal">
+  <div class="modal-card">
+    <h3>🔒 解锁跨端私密笔记（ENC_V2）</h3>
+    <div class="modal-desc" id="privateUnlockDesc">请输入在手机端设置的跨端私密空间主密码。解密仅在本地浏览器内存中完成，绝不上传密码。</div>
+    <div class="modal-field">
+      <label for="privateMasterPwd">跨端私密主密码</label>
+      <input type="password" id="privateMasterPwd" placeholder="输入主密码..." autocomplete="off" />
+    </div>
+    <div class="modal-error" id="privateUnlockError"></div>
+    <div class="modal-actions">
+      <button class="meta-btn" id="btnPrivateCancel">取消</button>
+      <button class="btn-primary" id="btnPrivateUnlockOk">解锁并查看</button>
     </div>
   </div>
 </div>
@@ -1076,9 +1277,11 @@
   // -------------------------------------------------------------------------
   const state = {
     filter: "all",       // all | favorite | pinned | private | archived
-    folder: null,        // null | string
+    folder: null,        // null | "__root__" | string
     label: null,         // null | string
     q: "",
+    sortField: localStorage.getItem("heynote_sort_field") || "modified",
+    sortDir: localStorage.getItem("heynote_sort_dir") || "desc",
     notes: [],
     folders: [],
     labels: [],
@@ -1089,22 +1292,34 @@
     authRequired: false,
     savedRange: null,
     activeTableCell: null,
+    // Tab-memory only cross-device master password (NEVER persisted to localStorage)
+    privatePassword: null,
+    pendingPrivateNote: null,
   };
 
   // DOM refs
   const $ = (id) => document.getElementById(id);
+  const elErrorBanner = $("errorBanner");
+  const elErrorBannerMsg = $("errorBannerMsg");
+  const elPrivateUnlockedBar = $("privateUnlockedBar");
+  const elSidebarPane = $("sidebarPane");
+  const elListPane = $("listPane");
   const elSearch = $("searchInput");
   const elSearchClear = $("searchClear");
   const elFolderTree = $("folderTree");
   const elLabelTree = $("labelTree");
   const elNoteCards = $("noteCards");
   const elListHeaderTitle = $("listHeaderTitle");
+  const elSortField = $("sortField");
+  const elBtnSortDir = $("btnSortDir");
   const elEditorEmpty = $("editorEmpty");
   const elLockedBanner = $("lockedBanner");
   const elLockedTitle = $("lockedTitle");
+  const elLockedDesc = $("lockedDesc");
   const elLockedMeta = $("lockedMeta");
   const elEditorActive = $("editorActive");
   const elNoteTitle = $("noteTitle");
+  const elPrivateBadge = $("privateBadge");
   const elNoteFolder = $("noteFolder");
   const elLabelsWrap = $("labelsWrap");
   const elSaveStatus = $("saveStatus");
@@ -1113,11 +1328,21 @@
   const elTableTools = $("tableTools");
   const elImageInput = $("imageFileInput");
   const elLoginModal = $("loginModal");
+  const elPrivateUnlockModal = $("privateUnlockModal");
   const elLinkModal = $("linkModal");
 
   // -------------------------------------------------------------------------
-  // Utilities & API
+  // Prominent Error Banner & Toast
   // -------------------------------------------------------------------------
+  function showErrorBanner(msg) {
+    elErrorBannerMsg.textContent = `❌ ${msg}`;
+    elErrorBanner.classList.add("visible");
+  }
+  function hideErrorBanner() {
+    elErrorBanner.classList.remove("visible");
+  }
+  $("btnCloseError").addEventListener("click", hideErrorBanner);
+
   let toastTimer = null;
   function showToast(msg) {
     const t = $("toast");
@@ -1143,27 +1368,285 @@
   }
 
   async function apiFetch(url, options = {}) {
-    const resp = await fetch(url, {
-      credentials: "same-origin",
-      ...options,
-    });
+    let resp;
+    try {
+      resp = await fetch(url, {
+        credentials: "same-origin",
+        ...options,
+      });
+    } catch (netErr) {
+      const msg = `网络连接失败（${url}）：${netErr.message || netErr}`;
+      showErrorBanner(msg);
+      throw new Error(msg);
+    }
+
     if (resp.status === 401) {
       openLoginModal();
       throw new Error("未登录或会话已过期");
     }
     if (!resp.ok) {
-      let detail = `请求失败 (${resp.status})`;
+      let detail = `服务器返回错误 HTTP ${resp.status}`;
       try {
-        const j = await resp.json();
-        if (j && j.detail) detail = j.detail;
+        const text = await resp.text();
+        try {
+          const j = JSON.parse(text);
+          if (j && j.detail) detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+        } catch (_) {
+          if (text) detail = `${detail}: ${text.slice(0, 200)}`;
+        }
       } catch (_) {}
+      showErrorBanner(detail);
       throw new Error(detail);
     }
     return resp.json();
   }
 
   // -------------------------------------------------------------------------
-  // Theme
+  // Native Web Crypto API ENC_V2 (100% Compatible with Android V2.2.0)
+  // Layout: [0x02 (1B)] || [Salt (16B)] || [IV (12B)] || [AES-256-GCM CT + 16B Tag]
+  // KDF: PBKDF2-HMAC-SHA256, 100,000 iterations, 256 bits, UTF-8 password bytes
+  // -------------------------------------------------------------------------
+  const ENC_V2_PREFIX = "ENC_V2:";
+  const ENC_V1_PREFIX = "ENC_V1:";
+  const V2_VERSION_BYTE = 0x02;
+  const V2_SALT_LEN = 16;
+  const V2_IV_LEN = 12;
+  const V2_ITERATIONS = 100000;
+
+  function ensureWebCryptoAvailable() {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error(
+        "当前页面非安全上下文，浏览器已禁用 Web Crypto API。请通过 HTTPS（群晖反向代理）或 localhost 访问以使用 ENC_V2 私密加解密。"
+      );
+    }
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64.trim());
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function deriveV2AesKey(passwordStr, saltBytes, usages) {
+    ensureWebCryptoAvailable();
+    const pwdBytes = new TextEncoder().encode(passwordStr);
+    const baseKey = await crypto.subtle.importKey("raw", pwdBytes, { name: "PBKDF2" }, false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations: V2_ITERATIONS, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      usages
+    );
+  }
+
+  async function encryptV2String(plaintext, passwordStr) {
+    if (!plaintext) return "";
+    ensureWebCryptoAvailable();
+    const salt = crypto.getRandomValues(new Uint8Array(V2_SALT_LEN));
+    const iv = crypto.getRandomValues(new Uint8Array(V2_IV_LEN));
+    const key = await deriveV2AesKey(passwordStr, salt, ["encrypt"]);
+    const plainBytes = new TextEncoder().encode(plaintext);
+    const ctBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plainBytes);
+    const ctBytes = new Uint8Array(ctBuf);
+
+    const payload = new Uint8Array(1 + V2_SALT_LEN + V2_IV_LEN + ctBytes.length);
+    payload[0] = V2_VERSION_BYTE;
+    payload.set(salt, 1);
+    payload.set(iv, 1 + V2_SALT_LEN);
+    payload.set(ctBytes, 1 + V2_SALT_LEN + V2_IV_LEN);
+    return ENC_V2_PREFIX + bytesToBase64(payload);
+  }
+
+  async function decryptV2String(prefixedStr, passwordStr) {
+    if (!prefixedStr || !prefixedStr.startsWith(ENC_V2_PREFIX)) return prefixedStr;
+    ensureWebCryptoAvailable();
+    const payload = base64ToBytes(prefixedStr.slice(ENC_V2_PREFIX.length));
+    if (payload.length < 1 + V2_SALT_LEN + V2_IV_LEN + 16) {
+      throw new Error("ENC_V2 密文长度不足或已损坏");
+    }
+    if (payload[0] !== V2_VERSION_BYTE) {
+      throw new Error(`不支持的密文版本号: ${payload[0]}`);
+    }
+    const salt = payload.slice(1, 1 + V2_SALT_LEN);
+    const iv = payload.slice(1 + V2_SALT_LEN, 1 + V2_SALT_LEN + V2_IV_LEN);
+    const ct = payload.slice(1 + V2_SALT_LEN + V2_IV_LEN);
+    const key = await deriveV2AesKey(passwordStr, salt, ["decrypt"]);
+    const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, ct);
+    return new TextDecoder().decode(plainBuf);
+  }
+
+  async function decryptPrivateNoteBody(rawBody, noteType, passwordStr) {
+    if (!rawBody || !rawBody.trim()) return "";
+    if (noteType === "checklist") {
+      const lines = rawBody.split("\n");
+      const out = [];
+      for (const ln of lines) {
+        const m = ln.match(/^([ \t]*[-*+]\s+\[[ xX]?\]\s+)(ENC_V2:\S+)$/);
+        if (m) {
+          const dec = await decryptV2String(m[2], passwordStr);
+          out.push(m[1] + dec);
+        } else {
+          out.push(ln);
+        }
+      }
+      return out.join("\n");
+    }
+    const trimmed = rawBody.trim();
+    if (trimmed.startsWith(ENC_V2_PREFIX)) {
+      return await decryptV2String(trimmed, passwordStr);
+    }
+    return rawBody;
+  }
+
+  async function encryptPrivateNoteBody(plainBody, noteType, passwordStr) {
+    if (!plainBody || !plainBody.trim()) return "";
+    if (noteType === "checklist") {
+      const lines = plainBody.split("\n");
+      const out = [];
+      for (const ln of lines) {
+        if (!ln.trim()) continue;
+        const m = ln.match(/^([ \t]*[-*+]\s+\[[ xX]?\]\s*)(.*)$/);
+        if (m) {
+          const itemText = m[2].trim();
+          if (!itemText) {
+            out.push(m[1].trimEnd() + " ");
+          } else {
+            const enc = await encryptV2String(itemText, passwordStr);
+            out.push(`${m[1].trimEnd()} ${enc}`);
+          }
+        } else {
+          const enc = await encryptV2String(ln.trim(), passwordStr);
+          out.push(`- [ ] ${enc}`);
+        }
+      }
+      return out.join("\n");
+    }
+    return await encryptV2String(plainBody, passwordStr);
+  }
+
+  function updatePrivateUnlockedBar() {
+    elPrivateUnlockedBar.classList.toggle("visible", !!state.privatePassword);
+  }
+
+  $("btnLockPrivate").addEventListener("click", () => {
+    state.privatePassword = null;
+    updatePrivateUnlockedBar();
+    showToast("私密空间已手动上锁");
+    if (state.activeNote && state.activeNote.private) {
+      state.activeNote = null;
+      state.dirty = false;
+      elEditorActive.style.display = "none";
+      elLockedBanner.style.display = "none";
+      elEditorEmpty.style.display = "flex";
+      renderNoteCards();
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Resizable 3-Column Widths + localStorage Persistence
+  // -------------------------------------------------------------------------
+  function applySavedColumnWidths() {
+    const sw = parseInt(localStorage.getItem("heynote_sidebar_width") || "", 10);
+    const lw = parseInt(localStorage.getItem("heynote_list_width") || "", 10);
+    if (sw >= 180 && sw <= 440) {
+      document.documentElement.style.setProperty("--sidebar-width", `${sw}px`);
+    }
+    if (lw >= 240 && lw <= 640) {
+      document.documentElement.style.setProperty("--list-width", `${lw}px`);
+    }
+  }
+
+  function bindResizer(resizerEl, targetPane, cssVar, storageKey, minW, maxW) {
+    resizerEl.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = targetPane.getBoundingClientRect().width;
+      resizerEl.classList.add("dragging");
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      let lastW = startW;
+      const onMove = (ev) => {
+        const nextW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
+        lastW = nextW;
+        document.documentElement.style.setProperty(cssVar, `${nextW}px`);
+      };
+      const onUp = () => {
+        resizerEl.classList.remove("dragging");
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        localStorage.setItem(storageKey, String(lastW));
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Middle-Pane Multi-Sort (Pinned Always First)
+  // -------------------------------------------------------------------------
+  const zhCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+  function getSortedNotes(notes) {
+    const field = state.sortField;
+    const mult = state.sortDir === "asc" ? 1 : -1;
+
+    const cmpWithinGroup = (a, b) => {
+      let res = 0;
+      if (field === "modified") {
+        res = (a.modified_ms || 0) - (b.modified_ms || 0);
+      } else if (field === "created") {
+        res = (a.created_ms || 0) - (b.created_ms || 0);
+      } else if (field === "title") {
+        res = zhCollator.compare(a.title || "", b.title || "");
+      } else if (field === "category") {
+        const catA = a.folder || (a.labels && a.labels[0]) || "";
+        const catB = b.folder || (b.labels && b.labels[0]) || "";
+        res = zhCollator.compare(catA, catB);
+        if (res === 0) res = zhCollator.compare(a.title || "", b.title || "");
+      }
+      if (res === 0) res = (a.modified_ms || 0) - (b.modified_ms || 0);
+      return res * mult;
+    };
+
+    const pinned = notes.filter((n) => !!n.pinned).sort(cmpWithinGroup);
+    const normal = notes.filter((n) => !n.pinned).sort(cmpWithinGroup);
+    return [...pinned, ...normal];
+  }
+
+  function syncSortControls() {
+    elSortField.value = state.sortField;
+    elBtnSortDir.textContent = state.sortDir === "asc" ? "↑ 正序" : "↓ 倒序";
+  }
+
+  elSortField.addEventListener("change", () => {
+    state.sortField = elSortField.value;
+    localStorage.setItem("heynote_sort_field", state.sortField);
+    renderNoteCards();
+  });
+
+  elBtnSortDir.addEventListener("click", () => {
+    state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+    localStorage.setItem("heynote_sort_dir", state.sortDir);
+    syncSortControls();
+    renderNoteCards();
+  });
+
+  // -------------------------------------------------------------------------
+  // Theme & Auth
   // -------------------------------------------------------------------------
   function initTheme() {
     const saved = localStorage.getItem("heynote_theme") || "light";
@@ -1176,9 +1659,6 @@
     localStorage.setItem("heynote_theme", next);
   });
 
-  // -------------------------------------------------------------------------
-  // Auth
-  // -------------------------------------------------------------------------
   function openLoginModal() {
     elLoginModal.classList.add("open");
     $("loginError").textContent = "";
@@ -1214,6 +1694,7 @@
       }
       $("loginPassword").value = "";
       elLoginModal.classList.remove("open");
+      hideErrorBanner();
       await loadNotesList();
     } catch (e) {
       $("loginError").textContent = e.message;
@@ -1285,8 +1766,6 @@
         node.replaceWith(frag);
         return;
       }
-
-      // Convert legacy <font color="..."> to <span style="color:...">
       if (tag === "FONT") {
         const span = document.createElement("span");
         const color = node.getAttribute("color");
@@ -1296,8 +1775,6 @@
         Array.from(span.childNodes).forEach(cleanNode);
         return;
       }
-
-      // Clean attributes
       const attrs = Array.from(node.attributes);
       for (const attr of attrs) {
         const name = attr.name.toLowerCase();
@@ -1325,7 +1802,6 @@
           node.removeAttribute(attr.name);
         }
       }
-
       Array.from(node.childNodes).forEach(cleanNode);
     }
 
@@ -1334,7 +1810,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // Markdown <-> WYSIWYG HTML Engine (100% Phone V2.1 Compatible)
+  // Markdown <-> WYSIWYG HTML Engine
   // -------------------------------------------------------------------------
   function assetPathToApiUrl(src) {
     const m = src.match(/(?:(?:\.\.\/)+notes-assets\/|\.assets\/|\/api\/assets\/)([^)\s"']+)/);
@@ -1343,7 +1819,6 @@
   }
 
   function renderInlineMarkdown(text) {
-    // Protect inline HTML tags (like <span style="color:...">, <mark>, <b>, <u>, <br>)
     const htmlTokens = [];
     let s = text.replace(/<\/?(?:span|b|strong|i|em|u|s|del|mark|sub|sup|br|a|font)\b[^>]*>/gi, (m) => {
       const idx = htmlTokens.length;
@@ -1351,32 +1826,21 @@
       return `\u0000HTML${idx}\u0000`;
     });
 
-    // Escape remaining raw < >
     s = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-    // Inline code
     s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    // Images ![alt](src)
     s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
       const { url, asset } = assetPathToApiUrl(src.trim());
       const dataAttr = asset ? ` data-asset="${escapeHtml(asset)}"` : "";
       return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${dataAttr} />`;
     });
-    // Links [text](url)
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
       const safeHref = /^\s*javascript:/i.test(href) ? "#" : href.trim();
       return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener">${label}</a>`;
     });
-    // Highlight ==text==
     s = s.replace(/==(.+?)==/g, "<mark>$1</mark>");
-    // Bold **text**
     s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-    // Italic *text*
     s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-    // Strikethrough ~~text~~
     s = s.replace(/~~(.+?)~~/g, "<del>$1</del>");
-
-    // Restore inline HTML tokens (sanitized)
     s = s.replace(/\u0000HTML(\d+)\u0000/g, (_, idx) => htmlTokens[Number(idx)]);
     return s;
   }
@@ -1396,7 +1860,6 @@
     while (i < lines.length) {
       const line = lines[i];
 
-      // Fenced code block
       const fence = line.match(/^```(.*)$/);
       if (fence) {
         const lang = fence[1].trim();
@@ -1411,7 +1874,6 @@
         continue;
       }
 
-      // Raw HTML block (<table>, <details>, <dl>)
       const htmlOpen = line.match(/^\s*<(table|details|dl)\b/i);
       if (htmlOpen) {
         const tag = htmlOpen[1].toLowerCase();
@@ -1427,19 +1889,16 @@
           i++;
         }
         let rawBlock = blockLines.join("\n");
-        // Rewrite relative asset paths inside HTML blocks for browser display
         rawBlock = rawBlock.replace(/src=(["'])(?:\.\.\/)+notes-assets\/([^"']+)\1/gi, 'src=$1/api/assets/$2$1 data-asset="$2"');
         out.push(sanitizeHtmlFragment(rawBlock));
         continue;
       }
 
-      // Blank line
       if (!line.trim()) {
         i++;
         continue;
       }
 
-      // Headings
       const h = line.match(/^(#{1,3})\s+(.+)$/);
       if (h) {
         const lvl = h[1].length;
@@ -1448,14 +1907,12 @@
         continue;
       }
 
-      // Horizontal rule
       if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
         out.push("<hr />");
         i++;
         continue;
       }
 
-      // Blockquote
       if (/^>\s?/.test(line)) {
         const bq = [];
         while (i < lines.length && /^>\s?/.test(lines[i])) {
@@ -1466,7 +1923,6 @@
         continue;
       }
 
-      // Todo checklist (- [ ] / - [x])
       if (/^\s*[-*+]\s+\[([ xX]?)\](?:\s+(.*))?$/.test(line)) {
         const items = [];
         while (i < lines.length) {
@@ -1483,7 +1939,6 @@
         continue;
       }
 
-      // Unordered bullet list
       if (/^\s*[-*+]\s+(.+)$/.test(line)) {
         const items = [];
         while (i < lines.length) {
@@ -1496,7 +1951,6 @@
         continue;
       }
 
-      // Ordered numbered list
       if (/^\s*\d+\.\s+(.+)$/.test(line)) {
         const items = [];
         while (i < lines.length) {
@@ -1509,7 +1963,6 @@
         continue;
       }
 
-      // Markdown pipe table -> editable HTML <table>
       if (
         line.includes("|") &&
         i + 1 < lines.length &&
@@ -1529,7 +1982,6 @@
         continue;
       }
 
-      // Regular paragraph
       out.push(`<p>${renderInlineMarkdown(line)}</p>`);
       i++;
     }
@@ -1672,7 +2124,6 @@
         return;
       }
       if (tag === "P" || tag === "DIV") {
-        // Check if div wraps block elements
         const hasBlockChild = Array.from(node.children).some((c) =>
           ["TABLE", "UL", "OL", "PRE", "BLOCKQUOTE", "H1", "H2", "H3", "P", "DIV"].includes(c.tagName.toUpperCase())
         );
@@ -1690,7 +2141,6 @@
         blocks.push(serializeInlineNode(node, assetPrefix));
         return;
       }
-      // Fallback inline element at root
       const txt = serializeInlineNode(node, assetPrefix).trim();
       if (txt) blocks.push(txt);
     }
@@ -1724,13 +2174,12 @@
       renderSidebarTrees();
       renderNoteCards();
       updateFolderDropdown();
-    } catch (e) {
-      showToast(e.message);
+    } catch (_) {
+      // apiFetch already displayed the prominent top red error banner
     }
   }
 
   function renderSidebarTrees() {
-    // Folders
     elFolderTree.innerHTML = "";
     const rootItem = document.createElement("div");
     rootItem.className = "nav-item" + (state.folder === "__root__" ? " active" : "");
@@ -1758,7 +2207,6 @@
       elFolderTree.appendChild(item);
     }
 
-    // Labels
     elLabelTree.innerHTML = "";
     for (const lb of state.labels) {
       const item = document.createElement("div");
@@ -1795,23 +2243,25 @@
 
   function renderNoteCards() {
     elNoteCards.innerHTML = "";
-    if (!state.notes.length) {
+    const sorted = getSortedNotes(state.notes);
+    if (!sorted.length) {
       elNoteCards.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-muted);font-weight:600;">暂无匹配笔记</div>`;
       return;
     }
 
     const activeId = state.activeNote ? state.activeNote.id : null;
-    for (const n of state.notes) {
+    for (const n of sorted) {
       const card = document.createElement("div");
-      card.className = "note-card" + (n.id === activeId ? " active" : "") + (n.is_locked ? " locked" : "");
+      card.className = "note-card" + (n.id === activeId ? " active" : "") + (n.private ? " private-card" : "");
       const icons = [
-        n.is_locked ? "🔒" : "",
+        n.private ? "🔒" : "",
         n.pinned ? "📌" : "",
         n.favorite ? "⭐" : "",
       ].filter(Boolean).join("");
 
       const tagsHtml = (n.labels || []).slice(0, 3).map((t) => `<span class="chip">#${escapeHtml(t)}</span>`).join("");
       const folderHtml = n.folder ? `<span class="chip">📁 ${escapeHtml(n.folder)}</span>` : "";
+      const timeMs = state.sortField === "created" ? n.created_ms : n.modified_ms;
 
       card.innerHTML = `
         <div class="card-top">
@@ -1820,7 +2270,7 @@
         </div>
         <div class="card-snippet">${escapeHtml(n.snippet || "（空内容）")}</div>
         <div class="card-meta">
-          <span>${formatDate(n.modified_ms)}</span>
+          <span>${formatDate(timeMs)}</span>
           ${folderHtml}
           ${tagsHtml}
         </div>
@@ -1843,50 +2293,122 @@
   }
 
   // -------------------------------------------------------------------------
-  // Note Selection & Editor Population
+  // Note Selection, Private V2 Unlock Modal & Editor Population
   // -------------------------------------------------------------------------
+  function openEditorWithNote(note, plainBody) {
+    state.activeNote = note;
+    state.dirty = false;
+    renderNoteCards();
+
+    elEditorEmpty.style.display = "none";
+    elLockedBanner.style.display = "none";
+    elEditorActive.style.display = "flex";
+
+    elNoteTitle.value = note.title || "";
+    elPrivateBadge.classList.toggle("visible", !!note.private);
+    updateFolderDropdown();
+    elNoteFolder.value = note.folder || "";
+    renderActiveLabels();
+    syncMetaButtons();
+
+    state.sourceMode = false;
+    $("btnMode").classList.remove("active");
+    $("btnMode").textContent = "源码";
+    elSource.style.display = "none";
+    elWysiwyg.style.display = "block";
+    $("officeToolbar").style.display = "flex";
+
+    elWysiwyg.innerHTML = markdownToHtml(plainBody || "");
+    elSource.value = plainBody || "";
+    setSaveStatus("saved", "已同步");
+    elTableTools.classList.remove("visible");
+  }
+
+  function openPrivateUnlockModal(note) {
+    state.pendingPrivateNote = note;
+    $("privateUnlockError").textContent = "";
+    $("privateMasterPwd").value = "";
+    $("privateUnlockDesc").textContent = `笔记「${note.title}」使用跨端 ENC_V2 加密，请输入主密码以在浏览器本地解密。`;
+    elPrivateUnlockModal.classList.add("open");
+    setTimeout(() => $("privateMasterPwd").focus(), 50);
+  }
+
+  async function submitPrivateUnlock() {
+    const note = state.pendingPrivateNote;
+    if (!note) return;
+    const pwd = $("privateMasterPwd").value;
+    $("privateUnlockError").textContent = "";
+    if (!pwd) {
+      $("privateUnlockError").textContent = "请输入跨端私密主密码";
+      return;
+    }
+    try {
+      const decryptedBody = await decryptPrivateNoteBody(note.body || "", note.type, pwd);
+      state.privatePassword = pwd;
+      state.pendingPrivateNote = null;
+      elPrivateUnlockModal.classList.remove("open");
+      updatePrivateUnlockedBar();
+      openEditorWithNote(note, decryptedBody);
+      showToast("私密笔记已解锁");
+    } catch (e) {
+      const msg = e && e.name === "OperationError"
+        ? "主密码错误，无法解密此私密笔记"
+        : (e.message || "主密码错误或密文已损坏");
+      $("privateUnlockError").textContent = msg;
+    }
+  }
+
+  $("btnPrivateUnlockOk").addEventListener("click", submitPrivateUnlock);
+  $("privateMasterPwd").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitPrivateUnlock();
+  });
+  $("btnPrivateCancel").addEventListener("click", () => {
+    state.pendingPrivateNote = null;
+    elPrivateUnlockModal.classList.remove("open");
+  });
+
   async function selectNote(noteId) {
     if (state.dirty && state.activeNote && !state.activeNote.is_locked) {
       await saveCurrentNote(true);
     }
     try {
       const note = await apiFetch(`/api/notes/${encodeURIComponent(noteId)}`);
-      state.activeNote = note;
-      state.dirty = false;
-      renderNoteCards();
 
-      elEditorEmpty.style.display = "none";
-
-      if (note.is_locked) {
+      // Legacy ENC_V1 hardware-encrypted note -> strictly read-only banner
+      if (note.is_locked || note.encryption_version === "v1") {
+        state.activeNote = note;
+        state.dirty = false;
+        renderNoteCards();
+        elEditorEmpty.style.display = "none";
         elEditorActive.style.display = "none";
         elLockedBanner.style.display = "flex";
         elLockedTitle.textContent = note.title;
+        elLockedDesc.textContent = "此笔记为旧版手机硬件加密，无法在网页端解密（可在手机「安全设置」中一键升级为跨端 ENC_V2）";
         elLockedMeta.textContent = `最后修改：${formatDate(note.modified_ms)}${note.labels.length ? " · 标签：" + note.labels.join(", ") : ""}`;
         return;
       }
 
-      elLockedBanner.style.display = "none";
-      elEditorActive.style.display = "flex";
+      // Cross-device ENC_V2 private note -> decrypt in browser memory
+      if (note.private) {
+        if (!state.privatePassword) {
+          openPrivateUnlockModal(note);
+          return;
+        }
+        try {
+          const decryptedBody = await decryptPrivateNoteBody(note.body || "", note.type, state.privatePassword);
+          openEditorWithNote(note, decryptedBody);
+        } catch (_) {
+          // Cached password failed (e.g., password was changed on phone) -> clear and re-prompt
+          state.privatePassword = null;
+          updatePrivateUnlockedBar();
+          openPrivateUnlockModal(note);
+        }
+        return;
+      }
 
-      elNoteTitle.value = note.title || "";
-      updateFolderDropdown();
-      elNoteFolder.value = note.folder || "";
-      renderActiveLabels();
-      syncMetaButtons();
-
-      state.sourceMode = false;
-      $("btnMode").classList.remove("active");
-      $("btnMode").textContent = "源码";
-      elSource.style.display = "none";
-      elWysiwyg.style.display = "block";
-      $("officeToolbar").style.display = "flex";
-
-      elWysiwyg.innerHTML = markdownToHtml(note.body || "");
-      elSource.value = note.body || "";
-      setSaveStatus("saved", "已同步");
-      elTableTools.classList.remove("visible");
-    } catch (e) {
-      showToast(e.message);
+      openEditorWithNote(note, note.body || "");
+    } catch (_) {
+      // apiFetch already showed top error banner
     }
   }
 
@@ -1955,15 +2477,36 @@
     clearTimeout(state.autoSaveTimer);
     setSaveStatus("dirty", "保存中...");
     const folderVal = elNoteFolder.value || null;
+    const plainBody = getCurrentBodyMarkdown();
+    let bodyToSend = plainBody;
+
+    if (state.activeNote.private) {
+      if (!state.privatePassword) {
+        const msg = "私密空间未解锁，无法加密保存私密笔记";
+        setSaveStatus("error", "保存失败");
+        showErrorBanner(msg);
+        return;
+      }
+      try {
+        bodyToSend = await encryptPrivateNoteBody(plainBody, state.activeNote.type, state.privatePassword);
+      } catch (encErr) {
+        const msg = `浏览器端 ENC_V2 加密失败：${encErr.message || encErr}`;
+        setSaveStatus("error", "加密失败");
+        showErrorBanner(msg);
+        return;
+      }
+    }
+
     const payload = {
       title: elNoteTitle.value.trim() || "未命名笔记",
-      body: getCurrentBodyMarkdown(),
+      body: bodyToSend,
       folder: folderVal,
       folder_set: true,
       labels: state.activeNote.labels || [],
       pinned: !!state.activeNote.pinned,
       pinned_set: true,
       favorite: !!state.activeNote.favorite,
+      private: !!state.activeNote.private,
       archived: state.activeNote.archived,
       archived_set: true,
     };
@@ -1976,12 +2519,12 @@
       });
       state.activeNote = updated;
       state.dirty = false;
+      hideErrorBanner();
       setSaveStatus("saved", `已保存 ${formatDate(updated.modified_ms).slice(11)}`);
-      if (!silent) showToast("已保存（原文件已自动备份）");
+      if (!silent) showToast(updated.private ? "已使用 ENC_V2 加密保存（原文件已备份）" : "已保存（原文件已自动备份）");
       await loadNotesList();
-    } catch (e) {
+    } catch (_) {
       setSaveStatus("error", "保存失败");
-      showToast(e.message);
     }
   }
 
@@ -2015,7 +2558,6 @@
     const sel = window.getSelection();
     if (!sel.rangeCount) return;
     const range = sel.getRangeAt(0);
-    // Check if inside <mark>
     let parent = range.commonAncestorContainer;
     if (parent.nodeType === 3) parent = parent.parentElement;
     const existingMark = parent && parent.closest("mark");
@@ -2052,7 +2594,6 @@
     if (!sel.rangeCount) return;
     const block = getClosestBlock(sel.anchorNode);
 
-    // If already in a todo item -> convert back to paragraph
     if (block && block.tagName === "LI" && block.getAttribute("data-todo") === "1") {
       const textEl = block.querySelector(".todo-text") || block;
       const p = document.createElement("p");
@@ -2101,7 +2642,6 @@
     markDirty();
   }
 
-  // Toolbar click delegation
   $("officeToolbar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-cmd]");
     if (!btn) return;
@@ -2129,7 +2669,6 @@
     markDirty();
   });
 
-  // Link Modal
   function saveSelectionRange() {
     const sel = window.getSelection();
     if (sel.rangeCount > 0 && elWysiwyg.contains(sel.anchorNode)) {
@@ -2190,8 +2729,8 @@
       }
       markDirty();
       showToast(`图片已上传：${res.filename}`);
-    } catch (e) {
-      showToast(`上传失败：${e.message}`);
+    } catch (_) {
+      // apiFetch displays top red banner
     }
   }
 
@@ -2201,12 +2740,9 @@
     elImageInput.value = "";
   });
 
-  // Clipboard Paste: Image screenshot OR Rich HTML (Tables, Colors, Bold)
   elWysiwyg.addEventListener("paste", (e) => {
     const cd = e.clipboardData;
     if (!cd) return;
-
-    // 1. Check for pasted image screenshot
     for (const item of cd.items) {
       if (item.kind === "file" && item.type.startsWith("image/")) {
         e.preventDefault();
@@ -2216,20 +2752,17 @@
         return;
       }
     }
-
-    // 2. Check for rich HTML (tables, colors, formatted web content)
     const html = cd.getData("text/html");
     if (html && /<(table|tr|td|th|b|strong|mark|span|font|h[1-6]|ul|ol|a)\b/i.test(html)) {
       e.preventDefault();
       const cleaned = sanitizeHtmlFragment(html);
       document.execCommand("insertHTML", false, cleaned);
       markDirty();
-      return;
     }
   });
 
   // -------------------------------------------------------------------------
-  // Interactive Todo Checkboxes & Enter Key inside Todo List
+  // Interactive Todo Checkboxes & Table Tools
   // -------------------------------------------------------------------------
   elWysiwyg.addEventListener("change", (e) => {
     if (e.target.classList && e.target.classList.contains("todo-cb")) {
@@ -2249,7 +2782,6 @@
         const textEl = li.querySelector(".todo-text");
         const isEmpty = !textEl || !textEl.textContent.trim();
         if (isEmpty) {
-          // Exit todo list on empty Enter
           const p = document.createElement("p");
           p.innerHTML = "<br>";
           const ul = li.parentElement;
@@ -2270,9 +2802,6 @@
     }
   });
 
-  // -------------------------------------------------------------------------
-  // Contextual HTML Table Editing Tools
-  // -------------------------------------------------------------------------
   function updateTableToolbarVisibility() {
     const sel = window.getSelection();
     if (!sel.rangeCount || !elWysiwyg.contains(sel.anchorNode)) {
@@ -2305,8 +2834,7 @@
 
     if (cmd === "addRowBelow") {
       const newRow = document.createElement("tr");
-      const count = row.cells.length;
-      for (let k = 0; k < count; k++) {
+      for (let k = 0; k < row.cells.length; k++) {
         const td = document.createElement("td");
         td.innerHTML = "<br>";
         newRow.appendChild(td);
@@ -2317,8 +2845,7 @@
         const isHead = tr.parentElement && tr.parentElement.tagName === "THEAD";
         const c = document.createElement(isHead ? "th" : "td");
         c.innerHTML = "<br>";
-        const ref = tr.cells[colIdx + 1] || null;
-        tr.insertBefore(c, ref);
+        tr.insertBefore(c, tr.cells[colIdx + 1] || null);
       });
     } else if (cmd === "delRow") {
       row.remove();
@@ -2397,10 +2924,11 @@
       state.dirty = false;
       elEditorActive.style.display = "none";
       elEditorEmpty.style.display = "flex";
+      hideErrorBanner();
       showToast("笔记已删除（原文件已备份）");
       await loadNotesList();
-    } catch (e) {
-      showToast(e.message);
+    } catch (_) {
+      // apiFetch displays top red banner
     }
   });
 
@@ -2410,18 +2938,36 @@
     }
     const targetFolder = state.folder && state.folder !== "__root__" ? state.folder : null;
     const labels = state.label ? [state.label] : [];
+    const createAsPrivate = state.filter === "private" && !!state.privatePassword;
+
+    // Ensure new note is immediately visible in middle list
+    if (state.filter === "archived" || (state.filter === "private" && !createAsPrivate)) {
+      state.filter = "all";
+      syncSidebarActive();
+    }
+
     try {
       const created = await apiFetch("/api/notes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: "未命名笔记", body: "", folder: targetFolder, labels }),
+        body: JSON.stringify({
+          title: "未命名笔记",
+          body: "",
+          folder: targetFolder,
+          labels,
+          favorite: state.filter === "favorite",
+          pinned: state.filter === "pinned" ? true : null,
+          private: createAsPrivate,
+        }),
       });
+      hideErrorBanner();
       await loadNotesList();
-      await selectNote(created.id);
+      openEditorWithNote(created, "");
       elNoteTitle.focus();
       elNoteTitle.select();
-    } catch (e) {
-      showToast(e.message);
+      showToast("已新建笔记");
+    } catch (_) {
+      // apiFetch displays top red banner
     }
   });
 
@@ -2434,16 +2980,14 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim() }),
       });
+      hideErrorBanner();
       showToast(`已创建文件夹：${name.trim()}`);
       await loadNotesList();
-    } catch (e) {
-      showToast(e.message);
-    }
+    } catch (_) {}
   });
 
   $("btnRefresh").addEventListener("click", () => loadNotesList());
 
-  // Sidebar filter clicks
   document.querySelectorAll(".sidebar .nav-item[data-filter]").forEach((el) => {
     el.addEventListener("click", () => {
       state.filter = el.dataset.filter;
@@ -2454,7 +2998,6 @@
     });
   });
 
-  // Real-time search
   let searchTimer = null;
   elSearch.addEventListener("input", () => {
     state.q = elSearch.value;
@@ -2469,7 +3012,6 @@
     loadNotesList();
   });
 
-  // Global keyboard shortcuts
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
@@ -2490,6 +3032,10 @@
   // Boot
   (async () => {
     initTheme();
+    applySavedColumnWidths();
+    bindResizer($("resizerLeft"), elSidebarPane, "--sidebar-width", "heynote_sidebar_width", 180, 440);
+    bindResizer($("resizerMiddle"), elListPane, "--list-width", "heynote_list_width", 240, 640);
+    syncSortControls();
     const ok = await checkAuth();
     if (ok) {
       syncSidebarActive();
@@ -2500,3 +3046,4 @@
 </script>
 </body>
 </html>
+<!-- Version: V2.2.0-heynote -->

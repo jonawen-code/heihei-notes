@@ -1,3 +1,4 @@
+# Version: V2.2.0-heynote
 import hashlib
 import hmac
 import os
@@ -11,13 +12,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
+APP_VERSION = "2.2.0-heynote"
 NOTES_DATA_DIR = Path(os.environ.get("NOTES_DATA_DIR", "/data")).resolve()
 NOTES_MD_DIR = NOTES_DATA_DIR / "notes-md"
 NOTES_ASSETS_DIR = NOTES_DATA_DIR / "notes-assets"
@@ -26,7 +28,7 @@ WEB_BACKUPS_DIR = NOTES_DATA_DIR / ".web-backups"
 WEB_PASSWORD = os.environ.get("WEB_PASSWORD", "").strip()
 SESSION_COOKIE_NAME = "heynote_session"
 SESSION_SECRET = hashlib.sha256(
-    (WEB_PASSWORD or "heynote-local-dev-secret").encode("utf-8") + b":heynote-web-v2.1"
+    (WEB_PASSWORD or "heynote-local-dev-secret").encode("utf-8") + b":heynote-web-v2.2"
 ).digest()
 MAX_BACKUPS = 20
 MAX_FILENAME_LENGTH = 200
@@ -56,7 +58,7 @@ STANDARD_YAML_KEYS = [
 ]
 STANDARD_KEY_SET = set(STANDARD_YAML_KEYS) | {"isFavorite", "isPrivate", "tags"}
 
-app = FastAPI(title="HeyNote Web Editor", version="2.1.0")
+app = FastAPI(title="HeyNote Web Editor", version=APP_VERSION)
 
 
 # ---------------------------------------------------------------------------
@@ -93,15 +95,24 @@ def require_auth(request: Request) -> None:
         raise HTTPException(status_code=401, detail="未登录或登录已过期")
 
 
+def _raise_fs_error(action: str, target: Path, exc: Exception) -> None:
+    status = 403 if isinstance(exc, PermissionError) else 500
+    err_type = type(exc).__name__
+    raise HTTPException(
+        status_code=status,
+        detail=f"{action}失败（{err_type}）: {exc} | 目标路径: {target}",
+    )
+
+
 # ---------------------------------------------------------------------------
 # YAML Frontmatter & Markdown Parser / Serializer (100% aligned with Note.kt)
 # ---------------------------------------------------------------------------
 
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n?(.*)\Z", re.DOTALL)
 MULTILINE_LIST_ITEM_RE = re.compile(r"^\s*-\s+(.*)$")
-ENC_PREFIX = "ENC_V1:"
-ASSET_LINK_RE = re.compile(r"\]\((?:\.\./)+[^)]*?-assets/([^)\s]+)\)")
-ASSET_SRC_RE = re.compile(r'src=(["\'])(?:\.\./)+[^"\']*?-assets/([^"\']+)\1', re.IGNORECASE)
+ENC_V1_PREFIX = "ENC_V1:"
+ENC_V2_PREFIX = "ENC_V2:"
+CHECKLIST_LINE_RE = re.compile(r"^([ \t]*)[-*+]\s+\[([ xX]?)\](?:\s+(.*))?$")
 
 
 def utc_now_iso() -> str:
@@ -202,8 +213,6 @@ def parse_iso_to_ms(raw: Optional[str]) -> Optional[int]:
 def parse_frontmatter_raw(yaml_block: str) -> Tuple[Dict[str, str], Dict[str, List[str]], List[Tuple[str, List[str]]]]:
     """
     Parse YAML frontmatter preserving scalar values, block lists, and unknown/custom raw blocks.
-    Returns (scalars, lists, extra_entries) where extra_entries is a list of (key, raw_lines) for
-    any non-standard keys so they can be round-tripped losslessly.
     """
     scalars: Dict[str, str] = {}
     lists: Dict[str, List[str]] = {}
@@ -257,18 +266,70 @@ def parse_frontmatter_raw(yaml_block: str) -> Tuple[Dict[str, str], Dict[str, Li
     return scalars, lists, extra_entries
 
 
-def contains_encrypted_payload(body: str) -> bool:
+def contains_prefix_payload(body: str, prefix: str) -> bool:
     if not body:
         return False
-    if body.lstrip().startswith(ENC_PREFIX):
+    if body.lstrip().startswith(prefix):
         return True
     for line in body.splitlines():
         s = line.strip()
-        if s.startswith(ENC_PREFIX):
+        if s.startswith(prefix):
             return True
-        if re.match(r"^[-*+]\s+\[[ xX]?\]\s+ENC_V1:", s):
+        m = CHECKLIST_LINE_RE.match(line)
+        if m and (m.group(3) or "").strip().startswith(prefix):
             return True
     return False
+
+
+def contains_v1_payload(body: str) -> bool:
+    return contains_prefix_payload(body, ENC_V1_PREFIX)
+
+
+def contains_v2_payload(body: str) -> bool:
+    return contains_prefix_payload(body, ENC_V2_PREFIX)
+
+
+def validate_v2_private_body(body: str, note_type: str) -> Tuple[bool, str]:
+    """
+    Strict security check for saving private notes (V2.2.0-heynote):
+    - Text note: empty body is allowed; otherwise stripped body must be a single ENC_V2: payload.
+    - Checklist note: every non-empty checklist item text must start with ENC_V2:.
+    Never allow plaintext persistence for private: true notes!
+    """
+    if not body or not body.strip():
+        return True, ""
+
+    if contains_v1_payload(body):
+        return False, "禁止在网页端写入旧版 ENC_V1 硬件加密块"
+
+    if note_type == "checklist":
+        for raw_line in body.splitlines():
+            if not raw_line.strip():
+                continue
+            m = CHECKLIST_LINE_RE.match(raw_line)
+            if not m:
+                return False, "私密清单笔记包含未加密的非法行，拒绝明文落盘"
+            item_text = (m.group(3) or "").strip()
+            if item_text and not item_text.startswith(ENC_V2_PREFIX):
+                return False, "私密清单笔记的所有非空项必须以 ENC_V2: 加密，拒绝明文落盘"
+        return True, ""
+
+    stripped = body.strip()
+    if not stripped.startswith(ENC_V2_PREFIX) or "\n" in stripped:
+        return False, "私密文本笔记正文必须以单行 ENC_V2: 密文提交，拒绝明文落盘"
+    if len(stripped) <= len(ENC_V2_PREFIX) + 16:
+        return False, "ENC_V2 密文长度异常，拒绝写入"
+    return True, ""
+
+
+def detect_encryption_version(is_private: bool, body: str) -> str:
+    if contains_v1_payload(body):
+        return "v1"
+    if contains_v2_payload(body):
+        return "v2"
+    if is_private:
+        return "v2" if not body.strip() else "v1"
+    return "none"
 
 
 def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str, Any]:
@@ -289,7 +350,6 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
         content_block = m.group(2)
         scalars, lists, extra_entries = parse_frontmatter_raw(yaml_block)
 
-    # Extract title from first `# ` heading, fallback to YAML title or filename stem
     lines = content_block.split("\n")
     title_line_idx = -1
     title = ""
@@ -347,7 +407,6 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
 
     color = unquote_yaml(scalars.get("color", "")) or None
     pinned = parse_yaml_bool(scalars.get("pinned"))
-    # Directory is authoritative for folderName (same as MarkdownSyncManager.kt line 543)
     folder = rel_folder if rel_folder else (unquote_yaml(scalars.get("folder", "")) or None)
     archived = parse_yaml_int(scalars.get("archived"))
 
@@ -357,8 +416,10 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
     priv_raw = scalars.get("private") if "private" in scalars else scalars.get("isPrivate")
     is_private = parse_yaml_bool(priv_raw) is True
 
-    has_enc = contains_encrypted_payload(body)
-    is_locked = is_private or has_enc
+    enc_ver = detect_encryption_version(is_private, body)
+    is_private_effective = is_private or enc_ver in ("v1", "v2")
+    # Only legacy V1 (Android Keystore hardware-locked) is permanently locked on Web
+    is_locked = enc_ver == "v1"
 
     rel_path = file_path.relative_to(NOTES_MD_DIR).as_posix()
 
@@ -382,7 +443,8 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
         "folder": folder,
         "archived": archived,
         "favorite": favorite,
-        "private": is_private,
+        "private": is_private_effective,
+        "encryption_version": enc_ver,
         "is_locked": is_locked,
         "extra_yaml": extra_entries,
     }
@@ -440,7 +502,6 @@ def serialize_markdown(meta: Dict[str, Any], title: str, body: str) -> str:
     if meta.get("private"):
         yaml_lines.append("private: true")
 
-    # Preserve any custom/unknown YAML fields losslessly
     for _, raw_lines in (meta.get("extra_yaml") or []):
         for ln in raw_lines:
             yaml_lines.append(ln)
@@ -449,7 +510,12 @@ def serialize_markdown(meta: Dict[str, Any], title: str, body: str) -> str:
 
     clean_title = (title or "Untitled").replace("\n", " ").strip() or "Untitled"
     folder = meta.get("folder")
-    normalized_body = rewrite_asset_paths_for_folder(body.replace("\r\n", "\n").replace("\r", "\n"), folder)
+    if meta.get("private"):
+        normalized_body = body.replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        normalized_body = rewrite_asset_paths_for_folder(
+            body.replace("\r\n", "\n").replace("\r", "\n"), folder
+        )
 
     header = "\n".join(yaml_lines) + f"\n\n# {clean_title}"
     if normalized_body.strip():
@@ -458,16 +524,9 @@ def serialize_markdown(meta: Dict[str, Any], title: str, body: str) -> str:
 
 
 def rewrite_asset_paths_for_folder(body: str, folder: Optional[str]) -> str:
-    """
-    Ensure relative asset links point to ../notes-assets/ (root) or ../../notes-assets/ (subfolder).
-    Also converts any /api/assets/<name> URLs used by the web editor back to relative paths.
-    """
     prefix = "../../notes-assets/" if folder else "../notes-assets/"
-    # Convert /api/assets/<name> in markdown image links
     body = re.sub(r"\]\(/api/assets/([^)\s]+)\)", rf"]({prefix}\1)", body)
-    # Convert /api/assets/<name> in HTML <img src="...">
     body = re.sub(r'src=(["\'])/api/assets/([^"\']+)\1', rf'src=\1{prefix}\2\1', body, flags=re.IGNORECASE)
-    # Normalize existing ../notes-assets/ or ../../notes-assets/ or .assets/ to current folder depth
     body = re.sub(r"\]\((?:\.\./)+notes-assets/([^)\s]+)\)", rf"]({prefix}\1)", body)
     body = re.sub(r"\]\(\.assets/([^)\s]+)\)", rf"]({prefix}\1)", body)
     body = re.sub(r'src=(["\'])(?:\.\./)+notes-assets/([^"\']+)\1', rf'src=\1{prefix}\2\1', body, flags=re.IGNORECASE)
@@ -490,33 +549,41 @@ def sanitize_folder_name(folder: Optional[str]) -> Optional[str]:
     return clean
 
 
-def ensure_dirs() -> None:
-    NOTES_MD_DIR.mkdir(parents=True, exist_ok=True)
-    NOTES_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    WEB_BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+def ensure_dirs(write_required: bool = False) -> None:
+    for d in (NOTES_MD_DIR, NOTES_ASSETS_DIR, WEB_BACKUPS_DIR):
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+        except (PermissionError, OSError) as exc:
+            if write_required:
+                _raise_fs_error("创建数据目录", d, exc)
 
 
 def backup_file_before_write(file_path: Path) -> None:
-    """Copy original .md to /data/.web-backups/ and keep only the latest 20 snapshots."""
+    """Copy original .md to /data/.web-backups/ using content-only copyfile (NAS ACL safe) and keep latest 20."""
     if not file_path.exists():
         return
-    WEB_BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-    safe_stem = re.sub(r"[^A-Za-z0-9._\-\u4e00-\u9fff]+", "_", file_path.stem)[:60]
-    backup_name = f"{ts}_{safe_stem}.md"
-    shutil.copy2(file_path, WEB_BACKUPS_DIR / backup_name)
+    try:
+        WEB_BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+        safe_stem = re.sub(r"[^A-Za-z0-9._\-\u4e00-\u9fff]+", "_", file_path.stem)[:60]
+        backup_dest = WEB_BACKUPS_DIR / f"{ts}_{safe_stem}.md"
+        shutil.copyfile(file_path, backup_dest)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("保存前自动备份", WEB_BACKUPS_DIR, exc)
 
-    # Prune older backups, keeping only MAX_BACKUPS most recent
-    backups = sorted(
-        (p for p in WEB_BACKUPS_DIR.iterdir() if p.is_file() and p.suffix == ".md"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    for old in backups[MAX_BACKUPS:]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
+    try:
+        backups = sorted(
+            (p for p in WEB_BACKUPS_DIR.iterdir() if p.is_file() and p.suffix == ".md"),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        for old in backups[MAX_BACKUPS:]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -524,22 +591,28 @@ def backup_file_before_write(file_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def iter_md_files() -> List[Tuple[Path, Optional[str]]]:
-    ensure_dirs()
+    ensure_dirs(write_required=False)
+    if not NOTES_MD_DIR.exists():
+        return []
     results: List[Tuple[Path, Optional[str]]] = []
-    # Root .md files
     for p in sorted(NOTES_MD_DIR.iterdir()):
         if p.is_file() and p.suffix.lower() == ".md" and not p.name.startswith("."):
             results.append((p, None))
         elif p.is_dir() and not p.name.startswith("."):
             folder_name = p.name
-            for sub in sorted(p.iterdir()):
-                if sub.is_file() and sub.suffix.lower() == ".md" and not sub.name.startswith("."):
-                    results.append((sub, folder_name))
+            try:
+                for sub in sorted(p.iterdir()):
+                    if sub.is_file() and sub.suffix.lower() == ".md" and not sub.name.startswith("."):
+                        results.append((sub, folder_name))
+            except OSError:
+                continue
     return results
 
 
 def list_folders_on_disk() -> List[str]:
-    ensure_dirs()
+    ensure_dirs(write_required=False)
+    if not NOTES_MD_DIR.exists():
+        return []
     folders = []
     for p in sorted(NOTES_MD_DIR.iterdir()):
         if p.is_dir() and not p.name.startswith("."):
@@ -559,9 +632,13 @@ def find_note_by_id(note_id: str) -> Optional[Tuple[Path, Dict[str, Any]]]:
 
 
 def resolve_target_path(title: str, note_id: str, folder: Optional[str], current_path: Optional[Path] = None) -> Path:
-    ensure_dirs()
+    ensure_dirs(write_required=True)
     target_dir = NOTES_MD_DIR / folder if folder else NOTES_MD_DIR
-    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("创建笔记目录", target_dir, exc)
+
     base = sanitize_filename(title)
     candidate = target_dir / f"{base}.md"
 
@@ -571,7 +648,6 @@ def resolve_target_path(title: str, note_id: str, folder: Optional[str], current
     if not candidate.exists():
         return candidate
 
-    # Check if existing file belongs to the same note id
     try:
         existing = parse_markdown_file(candidate, folder)
         if existing["id"] == note_id:
@@ -583,9 +659,11 @@ def resolve_target_path(title: str, note_id: str, folder: Optional[str], current
     return target_dir / f"{base}_{short_id}.md"
 
 
-def make_snippet(body: str, is_locked: bool) -> str:
-    if is_locked:
-        return "🔒 此笔记已由手机硬件密钥加密，请使用手机端查看或编辑"
+def make_snippet(body: str, is_private: bool, enc_ver: str) -> str:
+    if enc_ver == "v1":
+        return "🔒 旧版手机硬件加密（ENC_V1），请使用手机端查看或升级"
+    if is_private or enc_ver == "v2":
+        return "🔒 跨端加密私密笔记（ENC_V2），点击输入主密码解锁查看"
     text = re.sub(r"<[^>]+>", " ", body or "")
     text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "[图片]", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
@@ -599,7 +677,7 @@ def to_summary(note: Dict[str, Any]) -> Dict[str, Any]:
         "id": note["id"],
         "rel_path": note["rel_path"],
         "title": note["title"],
-        "snippet": make_snippet(note["body"], note["is_locked"]),
+        "snippet": make_snippet(note["body"], note["private"], note["encryption_version"]),
         "created": note["created"],
         "updated": note["updated"],
         "modified": note["modified"],
@@ -614,6 +692,7 @@ def to_summary(note: Dict[str, Any]) -> Dict[str, Any]:
         "archived": note["archived"],
         "favorite": bool(note["favorite"]),
         "private": bool(note["private"]),
+        "encryption_version": note["encryption_version"],
         "is_locked": bool(note["is_locked"]),
     }
 
@@ -644,6 +723,7 @@ class NoteCreateRequest(BaseModel):
     type: str = "text"
     pinned: Optional[bool] = None
     favorite: bool = False
+    private: bool = False
     color: Optional[str] = None
 
 
@@ -656,6 +736,7 @@ class NoteUpdateRequest(BaseModel):
     pinned: Optional[bool] = None
     pinned_set: bool = False
     favorite: Optional[bool] = None
+    private: Optional[bool] = None
     archived: Optional[int] = None
     archived_set: bool = False
     color: Optional[str] = None
@@ -741,14 +822,13 @@ def list_notes(
                 counts["favorite"] += 1
             if note["pinned"]:
                 counts["pinned"] += 1
-            if note["is_locked"]:
+            if note["private"]:
                 counts["private"] += 1
             if note["folder"]:
                 folder_counts[note["folder"]] = folder_counts.get(note["folder"], 0) + 1
             for lb in note["labels"]:
                 label_counts[lb] = label_counts.get(lb, 0) + 1
 
-    # Apply filters
     filtered: List[Dict[str, Any]] = []
     query_lower = q.strip().lower() if q else ""
 
@@ -764,7 +844,7 @@ def list_notes(
                 continue
             if filter == "pinned" and not n["pinned"]:
                 continue
-            if filter == "private" and not n["is_locked"]:
+            if filter == "private" and not n["private"]:
                 continue
 
         if folder is not None:
@@ -780,7 +860,7 @@ def list_notes(
         if query_lower:
             haystack = " ".join([
                 n["title"] or "",
-                "" if n["is_locked"] else (n["body"] or ""),
+                "" if n["private"] else (n["body"] or ""),
                 " ".join(n["labels"]),
                 n["folder"] or "",
             ]).lower()
@@ -789,7 +869,6 @@ def list_notes(
 
         filtered.append(n)
 
-    # Sort: pinned first, then modified_ms descending
     filtered.sort(key=lambda x: (1 if x["pinned"] else 0, x["modified_ms"]), reverse=True)
 
     return {
@@ -811,13 +890,18 @@ def get_note(note_id: str):
 
 @app.post("/api/notes", dependencies=[Depends(require_auth)])
 def create_note(payload: NoteCreateRequest):
-    if payload.body and contains_encrypted_payload(payload.body):
-        raise HTTPException(status_code=403, detail="禁止在网页端创建包含硬件加密密文的笔记")
+    if payload.body and contains_v1_payload(payload.body):
+        raise HTTPException(status_code=403, detail="禁止在网页端创建包含旧版 ENC_V1 硬件加密块的笔记")
+
+    note_type = payload.type if payload.type in ("text", "checklist") else "text"
+    if payload.private:
+        ok, err_msg = validate_v2_private_body(payload.body, note_type)
+        if not ok:
+            raise HTTPException(status_code=400, detail=err_msg)
 
     now_iso = utc_now_iso()
     note_id = str(uuid.uuid4())
     folder = sanitize_folder_name(payload.folder)
-    note_type = payload.type if payload.type in ("text", "checklist") else "text"
 
     meta: Dict[str, Any] = {
         "id": note_id,
@@ -834,13 +918,17 @@ def create_note(payload: NoteCreateRequest):
         "folder": folder,
         "archived": None,
         "favorite": bool(payload.favorite),
-        "private": False,
+        "private": bool(payload.private),
         "extra_yaml": [],
     }
 
     target_path = resolve_target_path(payload.title, note_id, folder)
     md_text = serialize_markdown(meta, payload.title, payload.body)
-    target_path.write_text(md_text, encoding="utf-8", newline="\n")
+    try:
+        with open(target_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(md_text)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("新建笔记写入", target_path, exc)
 
     parsed = parse_markdown_file(target_path, folder)
     return to_detail(parsed)
@@ -854,28 +942,33 @@ def update_note(note_id: str, payload: NoteUpdateRequest):
 
     old_path, existing = found
 
-    # Hard security lock for private / ENC_V1: encrypted notes
-    if existing["is_locked"] or existing["private"]:
+    # Legacy V1 (Android Keystore) notes remain strictly read-only on Web
+    if existing["is_locked"] or existing["encryption_version"] == "v1":
         raise HTTPException(
             status_code=403,
-            detail="此笔记已由手机硬件密钥加密，请使用手机端查看或编辑",
+            detail="此笔记为旧版手机硬件加密（ENC_V1），无法在网页端解密或修改",
         )
-    if payload.body is not None and contains_encrypted_payload(payload.body):
-        raise HTTPException(
-            status_code=403,
-            detail="禁止写入 ENC_V1 硬件加密块",
-        )
+
+    new_type = payload.type if payload.type in ("text", "checklist") else existing["type"]
+    new_private = payload.private if payload.private is not None else existing["private"]
+    new_body = payload.body if payload.body is not None else existing["body"]
+
+    if new_body and contains_v1_payload(new_body):
+        raise HTTPException(status_code=403, detail="禁止写入旧版 ENC_V1 硬件加密块")
+
+    if new_private:
+        ok, err_msg = validate_v2_private_body(new_body, new_type)
+        if not ok:
+            raise HTTPException(status_code=400, detail=err_msg)
 
     now_iso = utc_now_iso()
     new_title = payload.title if payload.title is not None else existing["title"]
-    new_body = payload.body if payload.body is not None else existing["body"]
     new_folder = sanitize_folder_name(payload.folder) if payload.folder_set else existing["folder"]
     new_labels = [x.strip() for x in payload.labels if x.strip()] if payload.labels is not None else existing["labels"]
     new_pinned = payload.pinned if payload.pinned_set else existing["pinned"]
     new_favorite = payload.favorite if payload.favorite is not None else existing["favorite"]
     new_archived = payload.archived if payload.archived_set else existing["archived"]
     new_color = payload.color if payload.color_set else existing["color"]
-    new_type = payload.type if payload.type in ("text", "checklist") else existing["type"]
 
     meta: Dict[str, Any] = {
         "id": existing["id"],
@@ -892,19 +985,25 @@ def update_note(note_id: str, payload: NoteUpdateRequest):
         "folder": new_folder,
         "archived": new_archived,
         "favorite": bool(new_favorite),
-        "private": False,
+        "private": bool(new_private),
         "extra_yaml": existing["extra_yaml"],
     }
 
-    # Backup original file before overwriting
     backup_file_before_write(old_path)
 
     target_path = resolve_target_path(new_title, existing["id"], new_folder, current_path=old_path)
     md_text = serialize_markdown(meta, new_title, new_body)
-    target_path.write_text(md_text, encoding="utf-8", newline="\n")
+    try:
+        with open(target_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(md_text)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("保存笔记写入", target_path, exc)
 
     if target_path.resolve() != old_path.resolve() and old_path.exists():
-        old_path.unlink()
+        try:
+            old_path.unlink()
+        except (PermissionError, OSError) as exc:
+            _raise_fs_error("重命名/移动后清理旧文件", old_path, exc)
 
     parsed = parse_markdown_file(target_path, new_folder)
     return to_detail(parsed)
@@ -917,14 +1016,17 @@ def delete_note(note_id: str):
         raise HTTPException(status_code=404, detail="笔记不存在")
 
     old_path, existing = found
-    if existing["is_locked"] or existing["private"]:
+    if existing["is_locked"] or existing["encryption_version"] == "v1":
         raise HTTPException(
             status_code=403,
-            detail="此笔记已由手机硬件密钥加密，请使用手机端查看或编辑",
+            detail="此笔记为旧版手机硬件加密（ENC_V1），无法在网页端删除",
         )
 
     backup_file_before_write(old_path)
-    old_path.unlink()
+    try:
+        old_path.unlink()
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("删除笔记", old_path, exc)
     return {"ok": True, "id": note_id}
 
 
@@ -937,8 +1039,12 @@ def create_folder(payload: FolderCreateRequest):
     clean = sanitize_folder_name(payload.name)
     if not clean:
         raise HTTPException(status_code=400, detail="文件夹名称无效")
-    ensure_dirs()
-    (NOTES_MD_DIR / clean).mkdir(parents=True, exist_ok=True)
+    ensure_dirs(write_required=True)
+    target = NOTES_MD_DIR / clean
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("新建文件夹", target, exc)
     return {"ok": True, "name": clean}
 
 
@@ -947,11 +1053,10 @@ async def upload_asset(
     file: UploadFile = File(...),
     folder: Optional[str] = Form(default=None),
 ):
-    ensure_dirs()
+    ensure_dirs(write_required=True)
     orig_name = file.filename or "image.png"
     ext = Path(orig_name).suffix.lower()
     if ext not in ALLOWED_IMAGE_EXTS:
-        # Infer from content type if filename lacks extension
         ct = (file.content_type or "").lower()
         ct_map = {
             "image/png": ".png",
@@ -969,12 +1074,14 @@ async def upload_asset(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="图片过大（最大支持 25MB）")
 
-    # Phone IMAGE_REGEX requires [A-Za-z0-9][A-Za-z0-9._-]*
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     rand = secrets.token_hex(4)
     filename = f"img_{ts}_{rand}{ext}"
     dest = NOTES_ASSETS_DIR / filename
-    dest.write_bytes(data)
+    try:
+        dest.write_bytes(data)
+    except (PermissionError, OSError) as exc:
+        _raise_fs_error("保存图片附件", dest, exc)
 
     clean_folder = sanitize_folder_name(folder)
     rel_prefix = "../../notes-assets/" if clean_folder else "../notes-assets/"
@@ -999,6 +1106,7 @@ def get_asset(filename: str):
 def health():
     return {
         "status": "ok",
+        "version": APP_VERSION,
         "data_dir": str(NOTES_DATA_DIR),
         "notes_md_exists": NOTES_MD_DIR.exists(),
         "notes_assets_exists": NOTES_ASSETS_DIR.exists(),
@@ -1015,3 +1123,4 @@ def serve_index():
     if not index_path.exists():
         return HTMLResponse("<h1>Frontend not found</h1>", status_code=404)
     return HTMLResponse(index_path.read_text(encoding="utf-8"))
+# Version: V2.2.0-heynote

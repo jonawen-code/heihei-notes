@@ -1,3 +1,4 @@
+// Version: V2.2.0-heynote
 package dev.dettmer.simplenotes
 
 import android.app.Application
@@ -77,7 +78,7 @@ class SimpleNotesApplication : Application(), SingletonImageLoader.Factory {
         ComposeFoundationFlags.isSkipItemPlacementAnimationFixEnabled = false
 
         AppLock.init(this)
-        PrivateSpaceLock.init()
+        PrivateSpaceLock.init(this)
 
         // 🆕 v2.20.1: App im Hintergrund → Leerlauf-Verbindungen schließen (siehe ConnectionManager.sharedPool)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

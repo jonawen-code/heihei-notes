@@ -1,3 +1,4 @@
+// Version: V2.2.0-heynote
 package dev.dettmer.simplenotes.security
 
 import android.security.keystore.KeyGenParameterSpec
@@ -10,11 +11,15 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
+import java.security.SecureRandom
+import java.util.Arrays
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * 私密笔记加解密结果：显式区分成功与失败原因，避免解密异常直接导致应用崩溃。
@@ -247,12 +252,20 @@ class PrivateNoteCipher internal constructor(
         private const val GCM_TAG_BITS = 128
         private const val GCM_TAG_BYTES = 16
         private const val FORMAT_VERSION_V1: Byte = 0x01
+        private const val FORMAT_VERSION_V2: Byte = 0x02
         private const val MIN_PAYLOAD_BYTES = 1 + GCM_IV_BYTES + GCM_TAG_BYTES
+        internal const val V2_SALT_BYTES = 16
+        internal const val V2_KEY_BYTES = 32
+        internal const val V2_PBKDF2_ITERATIONS = 100_000
+        private const val MIN_V2_PAYLOAD_BYTES = 1 + V2_SALT_BYTES + GCM_IV_BYTES + GCM_TAG_BYTES
 
         const val DEFAULT_KEY_ALIAS = "heihei_private_note_master_key"
         const val ENCRYPTED_PREFIX = "ENC_V1:"
+        const val ENCRYPTED_PREFIX_V1 = "ENC_V1:"
+        const val ENCRYPTED_PREFIX_V2 = "ENC_V2:"
 
         private val keyLock = Any()
+        private val secureRandom = SecureRandom()
         private val defaultInstance: PrivateNoteCipher by lazy { PrivateNoteCipher(DEFAULT_KEY_ALIAS) }
 
         fun encrypt(plaintext: String): CipherResult = defaultInstance.encrypt(plaintext)
@@ -263,31 +276,254 @@ class PrivateNoteCipher internal constructor(
 
         fun deleteMasterKey(): Boolean = defaultInstance.deleteMasterKey()
 
-        fun isEncryptedPayload(text: String): Boolean = text.startsWith(ENCRYPTED_PREFIX)
+        fun isV1EncryptedPayload(text: String): Boolean = text.startsWith(ENCRYPTED_PREFIX_V1)
+
+        fun isV2EncryptedPayload(text: String): Boolean = text.startsWith(ENCRYPTED_PREFIX_V2)
+
+        fun isEncryptedPayload(text: String): Boolean =
+            isV1EncryptedPayload(text) || isV2EncryptedPayload(text)
 
         /**
-         * 加密正文并附加 [ENCRYPTED_PREFIX] 前缀。
-         * - 空字符串不加密，直接返回空串；
-         * - 已带有 [ENCRYPTED_PREFIX] 的密文直接原样返回（幂等，避免重复加密）。
+         * 标准 RFC 2898 PBKDF2-HMAC-SHA256 密钥派生（直接使用 UTF-8 密码字节流），
+         * 兼容 Android API 24+ 并与浏览器 Web Crypto API `PBKDF2` + `SHA-256` 100% 字节级互通。
+         */
+        internal fun pbkdf2HmacSha256(
+            passwordUtf8: ByteArray,
+            salt: ByteArray,
+            iterations: Int = V2_PBKDF2_ITERATIONS,
+            keyLengthBytes: Int = V2_KEY_BYTES
+        ): ByteArray {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(passwordUtf8, "HmacSHA256"))
+            val hLen = mac.macLength
+            val blockCount = (keyLengthBytes + hLen - 1) / hLen
+            val output = ByteArray(blockCount * hLen)
+            val saltBlock = ByteArray(salt.size + 4)
+            System.arraycopy(salt, 0, saltBlock, 0, salt.size)
+
+            for (blockIndex in 1..blockCount) {
+                saltBlock[salt.size] = (blockIndex ushr 24).toByte()
+                saltBlock[salt.size + 1] = (blockIndex ushr 16).toByte()
+                saltBlock[salt.size + 2] = (blockIndex ushr 8).toByte()
+                saltBlock[salt.size + 3] = blockIndex.toByte()
+
+                var u = mac.doFinal(saltBlock)
+                val t = u.copyOf()
+                for (iter in 1 until iterations) {
+                    u = mac.doFinal(u)
+                    for (j in t.indices) {
+                        t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
+                    }
+                }
+                System.arraycopy(t, 0, output, (blockIndex - 1) * hLen, hLen)
+            }
+            return output.copyOf(keyLengthBytes)
+        }
+
+        /**
+         * V2.2.0-heynote 跨端加密（AES-256-GCM + PBKDF2-HMAC-SHA256 100,000 次）：
+         * 二进制布局：`[0x02] || [16B Salt] || [12B IV] || [AES-256-GCM 密文 + 16B AuthTag]`
+         */
+        @Suppress("TooGenericExceptionCaught")
+        fun encryptV2(plaintext: String, passwordUtf8: ByteArray): CipherResult {
+            val salt = ByteArray(V2_SALT_BYTES).also { secureRandom.nextBytes(it) }
+            val iv = ByteArray(GCM_IV_BYTES).also { secureRandom.nextBytes(it) }
+            var derivedKeyBytes: ByteArray? = null
+            return try {
+                derivedKeyBytes = pbkdf2HmacSha256(passwordUtf8, salt, V2_PBKDF2_ITERATIONS, V2_KEY_BYTES)
+                val keySpec = SecretKeySpec(derivedKeyBytes, "AES")
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, iv))
+                val encryptedBytes = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+
+                val payload = ByteArray(1 + V2_SALT_BYTES + GCM_IV_BYTES + encryptedBytes.size)
+                payload[0] = FORMAT_VERSION_V2
+                System.arraycopy(salt, 0, payload, 1, V2_SALT_BYTES)
+                System.arraycopy(iv, 0, payload, 1 + V2_SALT_BYTES, GCM_IV_BYTES)
+                System.arraycopy(encryptedBytes, 0, payload, 1 + V2_SALT_BYTES + GCM_IV_BYTES, encryptedBytes.size)
+                CipherResult.Success(Base64.encodeToString(payload, Base64.NO_WRAP))
+            } catch (e: GeneralSecurityException) {
+                Logger.e(TAG, "V2 encryption failed", e)
+                CipherResult.Error(
+                    reason = CipherErrorReason.CRYPTO_ERROR,
+                    message = "跨端私密内容加密失败: ${e.message ?: e.javaClass.simpleName}",
+                    cause = e
+                )
+            } catch (e: Exception) {
+                Logger.e(TAG, "Unexpected error during V2 encryption", e)
+                CipherResult.Error(
+                    reason = CipherErrorReason.CRYPTO_ERROR,
+                    message = "跨端加密发生未知异常: ${e.message ?: e.javaClass.simpleName}",
+                    cause = e
+                )
+            } finally {
+                derivedKeyBytes?.let { Arrays.fill(it, 0) }
+            }
+        }
+
+        /**
+         * V2.2.0-heynote 跨端解密（兼容浏览器 Web Crypto API 生成的 ENC_V2 密文）。
+         */
+        @Suppress("TooGenericExceptionCaught", "ReturnCount")
+        fun decryptV2(ciphertextBase64: String, passwordUtf8: ByteArray): CipherResult {
+            val trimmed = ciphertextBase64.trim()
+            if (trimmed.isEmpty()) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.INVALID_FORMAT,
+                    message = "密文为空，无法解密"
+                )
+            }
+            val payload = try {
+                Base64.decode(trimmed, Base64.DEFAULT)
+            } catch (e: IllegalArgumentException) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.INVALID_FORMAT,
+                    message = "ENC_V2 密文 Base64 编码格式无效",
+                    cause = e
+                )
+            }
+            if (payload.size < MIN_V2_PAYLOAD_BYTES) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.INVALID_FORMAT,
+                    message = "ENC_V2 密文长度不足（实际 ${payload.size} 字节，至少需要 $MIN_V2_PAYLOAD_BYTES 字节）"
+                )
+            }
+            if (payload[0] != FORMAT_VERSION_V2) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.INVALID_FORMAT,
+                    message = "不支持的 ENC_V2 格式版本: ${payload[0]}"
+                )
+            }
+
+            val salt = payload.copyOfRange(1, 1 + V2_SALT_BYTES)
+            val ivOffset = 1 + V2_SALT_BYTES
+            val ctOffset = ivOffset + GCM_IV_BYTES
+            var derivedKeyBytes: ByteArray? = null
+            return try {
+                derivedKeyBytes = pbkdf2HmacSha256(passwordUtf8, salt, V2_PBKDF2_ITERATIONS, V2_KEY_BYTES)
+                val keySpec = SecretKeySpec(derivedKeyBytes, "AES")
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, payload, ivOffset, GCM_IV_BYTES))
+                val plainBytes = cipher.doFinal(payload, ctOffset, payload.size - ctOffset)
+                CipherResult.Success(String(plainBytes, Charsets.UTF_8))
+            } catch (e: AEADBadTagException) {
+                Logger.w(TAG, "V2 GCM authentication failed during decryption")
+                CipherResult.Error(
+                    reason = CipherErrorReason.AUTHENTICATION_FAILED,
+                    message = "跨端主密码不匹配或 ENC_V2 密文已损坏",
+                    cause = e
+                )
+            } catch (e: GeneralSecurityException) {
+                Logger.w(TAG, "V2 decryption failed: ${e.message}")
+                CipherResult.Error(
+                    reason = CipherErrorReason.CRYPTO_ERROR,
+                    message = "跨端私密内容解密失败: ${e.message ?: e.javaClass.simpleName}",
+                    cause = e
+                )
+            } catch (e: Exception) {
+                Logger.e(TAG, "Unexpected error during V2 decryption", e)
+                CipherResult.Error(
+                    reason = CipherErrorReason.CRYPTO_ERROR,
+                    message = "跨端解密发生未知异常: ${e.message ?: e.javaClass.simpleName}",
+                    cause = e
+                )
+            } finally {
+                derivedKeyBytes?.let { Arrays.fill(it, 0) }
+            }
+        }
+
+        /**
+         * 加密正文并附加密文版本前缀：
+         * - 空字符串或已带有 `ENC_V1:` / `ENC_V2:` 前缀的密文原样返回（幂等）；
+         * - 若已配置跨端主密码，统一使用 `ENC_V2:` 加密；
+         * - 若尚未配置跨端主密码，沿用原有 `ENC_V1:`（Android Keystore）加密。
          */
         fun encryptWithPrefix(plaintext: String): CipherResult {
             if (plaintext.isEmpty() || isEncryptedPayload(plaintext)) {
                 return CipherResult.Success(plaintext)
             }
+            if (PrivateMasterPasswordStore.isConfigured()) {
+                val pwdBytes = PrivateMasterPasswordStore.getSessionPasswordBytes()
+                    ?: return CipherResult.Error(
+                        reason = CipherErrorReason.KEY_NOT_FOUND,
+                        message = "跨端私密空间尚未解锁，无法使用 ENC_V2 加密"
+                    )
+                return try {
+                    when (val result = encryptV2(plaintext, pwdBytes)) {
+                        is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX_V2 + result.value)
+                        is CipherResult.Error -> result
+                    }
+                } finally {
+                    Arrays.fill(pwdBytes, 0)
+                }
+            }
             return when (val result = encrypt(plaintext)) {
-                is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX + result.value)
+                is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX_V1 + result.value)
                 is CipherResult.Error -> result
             }
         }
 
         /**
-         * 解密带有 [ENCRYPTED_PREFIX] 前缀的密文；不带前缀的历史/未加密文本原样透传。
+         * 双版本自动识别解密：
+         * - `ENC_V2:` → 跨端主密码 PBKDF2-HMAC-SHA256 + AES-256-GCM 解密；
+         * - `ENC_V1:` → 原有 Android Keystore AES-256-GCM 解密；
+         * - 无前缀的历史/未加密文本原样透传。
          */
         fun decryptWithPrefix(stored: String): CipherResult {
-            if (stored.isEmpty() || !isEncryptedPayload(stored)) {
-                return CipherResult.Success(stored)
+            if (stored.isEmpty()) return CipherResult.Success(stored)
+            if (isV2EncryptedPayload(stored)) {
+                val pwdBytes = PrivateMasterPasswordStore.getSessionPasswordBytes()
+                    ?: return CipherResult.Error(
+                        reason = CipherErrorReason.KEY_NOT_FOUND,
+                        message = "请先通过跨端私密主密码解锁后再查看此笔记"
+                    )
+                return try {
+                    decryptV2(stored.removePrefix(ENCRYPTED_PREFIX_V2), pwdBytes)
+                } finally {
+                    Arrays.fill(pwdBytes, 0)
+                }
             }
-            return decrypt(stored.removePrefix(ENCRYPTED_PREFIX))
+            if (isV1EncryptedPayload(stored)) {
+                return decrypt(stored.removePrefix(ENCRYPTED_PREFIX_V1))
+            }
+            return CipherResult.Success(stored)
+        }
+
+        /** 判断私密笔记当前磁盘形态是否仍包含旧版 `ENC_V1:` 密文。 */
+        fun noteHasV1Ciphertext(note: Note): Boolean {
+            if (!note.isPrivate) return false
+            if (isV1EncryptedPayload(note.content)) return true
+            return note.checklistItems?.any { isV1EncryptedPayload(it.text) } == true
+        }
+
+        /**
+         * 使用指定跨端主密码字节流，将已解密或明文形态的私密笔记强制加密为 `ENC_V2:`。
+         */
+        @Throws(IOException::class)
+        fun encryptNoteWithV2Password(note: Note, passwordUtf8: ByteArray): Note {
+            if (!note.isPrivate) return note
+            val encryptedContent = encryptRequiredV2(note.content, passwordUtf8)
+            val encryptedItems = if (note.noteType == NoteType.CHECKLIST && note.checklistItems != null) {
+                note.checklistItems.map { item ->
+                    if (item.text.isEmpty()) {
+                        item
+                    } else {
+                        item.copy(text = encryptRequiredV2(item.text, passwordUtf8))
+                    }
+                }
+            } else {
+                note.checklistItems
+            }
+            return note.copy(content = encryptedContent, checklistItems = encryptedItems)
+        }
+
+        @Throws(IOException::class)
+        private fun encryptRequiredV2(text: String, passwordUtf8: ByteArray): String {
+            if (text.isEmpty()) return text
+            return when (val res = encryptV2(text, passwordUtf8)) {
+                is CipherResult.Success -> ENCRYPTED_PREFIX_V2 + res.value
+                is CipherResult.Error -> throw IOException(res.message, res.cause)
+            }
         }
 
         /**
@@ -414,3 +650,4 @@ class PrivateNoteCipher internal constructor(
         }
     }
 }
+// Version: V2.2.0-heynote

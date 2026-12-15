@@ -1363,5 +1363,21 @@
     <string name="notes_list_widget_preview_content_2">Discuss roadmap and upcoming milestones</string>
     <string name="notes_list_widget_preview_title_3">Ideas</string>
     <string name="notes_list_widget_preview_content_3">New feature concepts for next sprint</string>
+    <!-- V2.2.0-heynote: Cross-device Private Space ENC_V2 -->
+    <string name="private_v2_section_title">Private Space Cross-Device Encryption (V2.2)</string>
+    <string name="private_v2_password_set_title">Set cross-device master password</string>
+    <string name="private_v2_password_change_title">Change cross-device master password</string>
+    <string name="private_v2_password_set_subtitle">Not configured (using device-only ENC_V1). Set a master password to decrypt private notes on Web.</string>
+    <string name="private_v2_password_configured_subtitle">Configured (ENC_V2 PBKDF2-SHA256 + AES-256-GCM). Fingerprint unlock stays enabled.</string>
+    <string name="private_v2_migrate_title">Upgrade legacy ENC_V1 notes to ENC_V2</string>
+    <string name="private_v2_migrate_subtitle_pending">%1$d legacy private note(s) pending upgrade for Web access</string>
+    <string name="private_v2_migrate_subtitle_done">All %1$d private note(s) already use cross-device ENC_V2</string>
+    <string name="private_v2_section_footer">Master password is verified via PBKDF2-HMAC-SHA256 (100,000 iterations) and safely wrapped by Android Keystore for daily biometric unlock.</string>
+    <string name="private_v2_old_password_label">Current master password</string>
+    <string name="private_v2_new_password_label">New master password (min 4 chars)</string>
+    <string name="private_v2_confirm_password_label">Confirm new password</string>
+    <string name="private_v2_error_too_short">Password must be at least 4 characters</string>
+    <string name="private_v2_error_mismatch">Passwords do not match</string>
+    <string name="private_v2_migrate_prompt_subtitle">Authenticate to upgrade legacy private notes to cross-device ENC_V2</string>
 </resources>
-<!-- Version: V2.0-HeyNote -->
+<!-- Version: V2.2.0-heynote -->
