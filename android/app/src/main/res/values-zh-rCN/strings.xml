@@ -1233,7 +1233,7 @@
     <string name="editor_delete_confirm_message">确定要删除这条笔记并移入回收站吗？</string>
     <string name="editor_unsaved_confirm_title">是否保存更改？</string>
     <string name="editor_unsaved_confirm_message">当前笔记已修改，离开前请选择保存更改、放弃更改或继续编辑。</string>
-    <string name="editor_unsaved_save">保存更改</string>
+    <string name="editor_unsaved_save">保存并退出</string>
     <string name="editor_unsaved_discard">放弃更改</string>
     <string name="editor_unsaved_continue">继续编辑</string>
     <string name="settings_storage_stats_title">本地笔记存储统计</string>

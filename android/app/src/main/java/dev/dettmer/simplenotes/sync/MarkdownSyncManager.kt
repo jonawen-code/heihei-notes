@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -54,6 +54,78 @@ internal class MarkdownSyncManager(
         /** Bis v2.18 zwei Regexe; der aus resolveExportUrl übersah `id` in der ersten Zeile. */
         private val FRONTMATTER_ID = Regex("""\A---\s*\n(?:.*?\n)?id:\s*([a-f0-9-]+)""", RegexOption.DOT_MATCHES_ALL)
         private val FRONTMATTER_OPEN = Regex("""\A---(\r?\n)""")
+
+        /** V2.3.0-heynote: 跨设备并发冲突时间窗口（60 秒 = 60,000 ms）。 */
+        internal const val CROSS_DEVICE_CONFLICT_WINDOW_MS = 60_000L
+
+        /**
+         * V2.3.0-heynote: 仅当最后修改设备标识不同（跨设备）且修改时间差 <= 60 秒时，
+         * 才判定为并发冲突并弹窗询问；否则一律按最新时间戳（LWW）自动覆盖。
+         */
+        internal fun isCrossDeviceConcurrentConflict(
+            localDeviceId: String,
+            remoteDeviceId: String,
+            localUpdatedAtMs: Long,
+            remoteUpdatedAtMs: Long
+        ): Boolean {
+            val localDev = localDeviceId.trim()
+            val remoteDev = remoteDeviceId.trim()
+            val isDifferentDevice = localDev.isNotEmpty() &&
+                remoteDev.isNotEmpty() &&
+                !localDev.equals(remoteDev, ignoreCase = true)
+            val timeDiffMs = kotlin.math.abs(localUpdatedAtMs - remoteUpdatedAtMs)
+            return isDifferentDevice && timeDiffMs <= CROSS_DEVICE_CONFLICT_WINDOW_MS
+        }
+
+        /** V2.3.0-heynote: 检查 YAML Frontmatter 中是否包含 `deleted: true`。 */
+        internal fun isFrontmatterDeleted(content: String): Boolean {
+            val open = FRONTMATTER_OPEN.find(content) ?: return false
+            val yaml = content.substring(open.range.last + 1).substringBefore("\n---")
+            for (line in yaml.lineSequence()) {
+                val colon = line.indexOf(':')
+                if (colon <= 0) continue
+                val key = line.substring(0, colon).trim()
+                if (key == "deleted") {
+                    val value = line.substring(colon + 1).trim().removeSurrounding("\"").removeSurrounding("'")
+                    return value.equals("true", ignoreCase = true)
+                }
+            }
+            return false
+        }
+
+        /** V2.3.0-heynote: 读取 YAML Frontmatter 中的 `deleted_at` ISO-8601 时间戳（毫秒，兼容 API 24+）。 */
+        internal fun frontmatterDeletedAt(content: String): Long? {
+            val open = FRONTMATTER_OPEN.find(content) ?: return null
+            val yaml = content.substring(open.range.last + 1).substringBefore("\n---")
+            for (line in yaml.lineSequence()) {
+                val colon = line.indexOf(':')
+                if (colon <= 0) continue
+                val key = line.substring(0, colon).trim()
+                if (key == "deleted_at") {
+                    val raw = line.substring(colon + 1).trim().removeSurrounding("\"").removeSurrounding("'")
+                    if (raw.isEmpty()) return null
+                    val patterns = listOf(
+                        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                        "yyyy-MM-dd'T'HH:mm:ssXXX",
+                        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"
+                    )
+                    for (pattern in patterns) {
+                        try {
+                            val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+                            if (pattern.endsWith("'Z'")) {
+                                sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                            }
+                            sdf.parse(raw)?.time?.let { return it }
+                        } catch (_: Exception) {
+                            // try next pattern
+                        }
+                    }
+                    return null
+                }
+            }
+            return null
+        }
     }
 
     /**
@@ -382,7 +454,8 @@ internal class MarkdownSyncManager(
         val importedCount: Int,
         val serverNoteIds: Set<String> = emptySet(),
         val listingComplete: Boolean = true,
-        val discoveredFolders: Set<String> = emptySet()
+        val discoveredFolders: Set<String> = emptySet(),
+        val softDeletedCount: Int = 0
     )
 
     @Suppress("NestedBlockDepth", "LoopWithTooManyJumpStatements", "CyclomaticComplexMethod", "LongMethod")
@@ -444,6 +517,7 @@ internal class MarkdownSyncManager(
 
             var importedCount = 0
             var skippedCount = 0
+            var softDeletedCount = 0
 
             Logger.d(TAG, "   📂 Found ${mdResources.size} markdown files (listingComplete=${collected.listingComplete})")
 
@@ -498,6 +572,50 @@ internal class MarkdownSyncManager(
                         Logger.w(TAG, "      ⚠️ Failed to parse ${resource.path} - fromMarkdown returned null")
                         continue
                     }
+
+                    // V2.3.0-heynote: 远端 .md 含 deleted: true 软删除标记 → 移入本地回收站并标 SYNCED，
+                    // 不计入存活集合 seenMdNoteIds，防止作为有效笔记反向重传回服务器。
+                    if (isFrontmatterDeleted(mdContent)) {
+                        val remoteDeleteTs = frontmatterDeletedAt(mdContent) ?: mdNote.updatedAt
+                        val localForDelete = storage.loadNote(mdNote.id, decryptPrivate = false)
+                        if (localForDelete != null &&
+                            (remoteDeleteTs >= localForDelete.updatedAt || !localForDelete.syncStatus.holdsLocalEdit)
+                        ) {
+                            if (localForDelete.trashedAt == null) {
+                                storage.saveNote(
+                                    localForDelete.copy(
+                                        trashedAt = remoteDeleteTs,
+                                        updatedAt = maxOf(localForDelete.updatedAt, remoteDeleteTs),
+                                        syncStatus = SyncStatus.SYNCED
+                                    )
+                                )
+                                softDeletedCount++
+                                Logger.d(TAG, "   🗑️ Remote soft-delete applied (deleted: true): ${localForDelete.title} (${mdNote.id})")
+                                ActivityLog.log(
+                                    ActivityLog.Op.TRASH,
+                                    ActivityLog.Src.REMOTE,
+                                    id = mdNote.id,
+                                    title = localForDelete.title,
+                                    folder = localForDelete.folderName,
+                                    why = "remote_md_soft_deleted"
+                                )
+                            } else if (localForDelete.syncStatus != SyncStatus.SYNCED) {
+                                storage.saveNote(localForDelete.copy(syncStatus = SyncStatus.SYNCED))
+                            }
+                            eTagCache.clearMdPath(mdNote.id)
+                            if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
+                        } else if (localForDelete == null) {
+                            if (hasServerMeta) prefs.edit { putString(metaKey, serverMetaSig) }
+                        } else {
+                            Logger.d(
+                                TAG,
+                                "   ⏭️ Remote soft-delete older than local pending edit for ${mdNote.id}; keeping local"
+                            )
+                        }
+                        skippedCount++
+                        continue
+                    }
+
                     seenMdNoteIds.add(mdNote.id)
 
                     // FIX-05 (v2.2.0): Checklist-Import-Logging + Korruptions-Warnung
@@ -733,9 +851,22 @@ internal class MarkdownSyncManager(
                         }
                         mdNote.updatedAt > localNote.updatedAt -> {
                             Logger.d(TAG, "      Decision: Markdown has newer timestamp!")
-                            if (!readOnlyServer && localNote.syncStatus.holdsLocalEdit) {
+                            // V2.3.0-heynote: 60 秒跨设备并发冲突窗口 — 仅当跨设备且时间差 <= 60s 才标 CONFLICT，
+                            // 否则一律以最新时间戳（此处远端更新）自动覆盖本地。
+                            val isConcurrentConflict = !readOnlyServer &&
+                                localNote.syncStatus.holdsLocalEdit &&
+                                isCrossDeviceConcurrentConflict(
+                                    localDeviceId = localNote.deviceId,
+                                    remoteDeviceId = mdNote.deviceId,
+                                    localUpdatedAtMs = localNote.updatedAt,
+                                    remoteUpdatedAtMs = mdNote.updatedAt
+                                )
+                            if (isConcurrentConflict) {
                                 storage.saveNote(localNote.copy(syncStatus = SyncStatus.CONFLICT))
-                                Logger.w(TAG, "   ⚠️ Conflict: Markdown vs local pending: ${mdNote.id}")
+                                Logger.w(
+                                    TAG,
+                                    "   ⚠️ Conflict (cross-device <=60s): Markdown(${mdNote.deviceId}) vs local(${localNote.deviceId}) for ${mdNote.id}"
+                                )
                             } else {
                                 val contentUpdatedAt = if (contentChanged) mdNote.editedAt else localNote.editedAt
                                 storage.saveNote(
@@ -761,7 +892,7 @@ internal class MarkdownSyncManager(
                                     if (hasServerMeta) putString(metaKey, serverMetaSig)
                                 }
                                 importedCount++
-                                Logger.d(TAG, "   ✅ Updated from Markdown (newer timestamp): ${mdNote.title}")
+                                Logger.d(TAG, "   ✅ Updated from Markdown (LWW newer timestamp): ${mdNote.title}")
                             }
                         }
                         else -> {
@@ -786,7 +917,8 @@ internal class MarkdownSyncManager(
                 importedCount = importedCount,
                 serverNoteIds = seenMdNoteIds,
                 listingComplete = collected.listingComplete,
-                discoveredFolders = collected.discoveredFolders
+                discoveredFolders = collected.discoveredFolders,
+                softDeletedCount = softDeletedCount
             )
         } catch (e: Exception) {
             Logger.e(TAG, "❌ Markdown import failed", e)

@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -288,7 +288,7 @@ internal class NoteUploader(
                 val cachedMdETag = eTagCache.getMdETag(note.id)
 
                 if (policy == UploadPolicy.TWO_WAY) {
-                    preflightMd(note, cachedMdETag, serverSnapshot)?.let { return it }
+                    preflightMd(webdav, note, cachedMdETag, serverSnapshot)?.let { return it }
                 }
 
                 val encryptedNote = if (note.isPrivate) PrivateNoteCipher.encryptNote(note) else note
@@ -353,6 +353,7 @@ internal class NoteUploader(
      * V2.1-HeyNote: 上传前预检（基于 notes-md/ 的内容哈希与 ETag 冲突检测）。
      */
     private suspend fun preflightMd(
+        webdav: WebDavClient,
         note: Note,
         cachedMdETag: String?,
         serverSnapshot: MdServerSnapshot
@@ -373,6 +374,51 @@ internal class NoteUploader(
         }
 
         if (isMdStaleAgainstServer(note, cachedMdETag, serverSnapshot)) {
+            // V2.3.0-heynote: 60 秒跨设备并发冲突窗口 — 读取远端 .md 的 device 与 updated 时间戳判定：
+            // 仅当跨设备且时间差 <= 60s 才标记 CONFLICT；否则按最新时间戳（LWW）自动覆盖。
+            val rememberedUrl = eTagCache.getMdPath(note.id)
+            if (rememberedUrl != null) {
+                try {
+                    val remoteMd = webdav.get(rememberedUrl).use { it.bufferedReader().readText() }
+                    val remoteNote = Note.fromMarkdown(remoteMd)
+                    if (MarkdownSyncManager.isFrontmatterDeleted(remoteMd)) {
+                        val remoteDeleteTs = MarkdownSyncManager.frontmatterDeletedAt(remoteMd)
+                            ?: remoteNote?.updatedAt ?: 0L
+                        if (remoteDeleteTs >= note.updatedAt) {
+                            Logger.d(TAG, "   ⏭️ Deferring upload for ${note.id}: remote soft-deleted (deleted: true)")
+                            return UploadTaskResult.Skipped(noteId = note.id, reason = "Remote soft-deleted")
+                        }
+                        return null
+                    }
+                    if (remoteNote != null) {
+                        val isConcurrentConflict = MarkdownSyncManager.isCrossDeviceConcurrentConflict(
+                            localDeviceId = note.deviceId,
+                            remoteDeviceId = remoteNote.deviceId,
+                            localUpdatedAtMs = note.updatedAt,
+                            remoteUpdatedAtMs = remoteNote.updatedAt
+                        )
+                        if (isConcurrentConflict) {
+                            return markConflict(note, why = "cross_device_60s_conflict")
+                        }
+                        if (remoteNote.updatedAt > note.updatedAt) {
+                            Logger.d(
+                                TAG,
+                                "   ⏭️ Deferring upload for ${note.id}: remote is newer (LWW, " +
+                                    "remote=${remoteNote.updatedAt} > local=${note.updatedAt})"
+                            )
+                            return UploadTaskResult.Skipped(noteId = note.id, reason = "Remote newer (LWW)")
+                        }
+                        Logger.d(
+                            TAG,
+                            "   ⬆️ Local is newer or same-device (LWW, local=${note.updatedAt} >= remote=${remoteNote.updatedAt}): " +
+                                "proceeding to upload ${note.id}"
+                        )
+                        return null
+                    }
+                } catch (e: Exception) {
+                    Logger.w(TAG, "   ⚠️ Could not inspect remote MD for 60s conflict check (${note.id}): ${e.message}")
+                }
+            }
             return markConflict(note, why = "server_etag_changed")
         }
         return null

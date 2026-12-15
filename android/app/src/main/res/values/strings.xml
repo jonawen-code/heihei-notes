@@ -1345,7 +1345,7 @@
     <string name="editor_delete_confirm_message">Move this note to the trash?</string>
     <string name="editor_unsaved_confirm_title">Save changes?</string>
     <string name="editor_unsaved_confirm_message">You have edited this note. Save changes, discard changes, or continue editing?</string>
-    <string name="editor_unsaved_save">Save changes</string>
+    <string name="editor_unsaved_save">Save &amp; exit</string>
     <string name="editor_unsaved_discard">Discard</string>
     <string name="editor_unsaved_continue">Continue editing</string>
     <string name="settings_storage_stats_title">Local Storage Statistics</string>

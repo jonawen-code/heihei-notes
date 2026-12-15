@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
@@ -1110,6 +1110,9 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // 🆕 v2.14.0: aus dem Root-Listing für den folders.json-Fast-Path.
                 var foldersJsonEtag: String? = null
                 var newFoldersDiscovered = false
+                val markdownAutoImportEnabledInStep5 = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                var downloadServerNoteIds: Set<String> = emptySet()
+                var downloadListingComplete = true
                 try {
                     Logger.d(TAG, "⬇️ Downloading remote notes...")
                     val downloadResult = downloadRemoteNotes(
@@ -1129,8 +1132,12 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                                 total = total,
                                 currentFileName = noteTitle
                             )
-                        }
+                        },
+                        // V2.3.0-heynote: 启用 notes-md/ 自动导入时，延迟到 Step 6 使用 notes-md/ 权威存活集合统一做删除检测
+                        skipDeletionDetection = markdownAutoImportEnabledInStep5
                     )
+                    downloadServerNoteIds = downloadResult.serverNoteIds
+                    downloadListingComplete = downloadResult.listingComplete
                     syncedCount += downloadResult.downloadedCount
                     remoteDownloadedCount = downloadResult.downloadedCount
                     conflictCount += downloadResult.conflictCount
@@ -1199,15 +1206,44 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         // verarbeitet werden müssen (nicht beim Fast-Path).
 
                         Logger.d(TAG, "📥 Auto-importing Markdown files...")
-                        // 🆕 v1.11.0: Pass exported note IDs to prevent re-import of just-exported files.
-                        // 🆕 Also exclude IDs whose JSON was just taken from the server (new, remote
-                        // newer, tied-timestamp edit) so a stale MD mirror cannot override it this cycle.
-                        markdownImportedCount = importMarkdownFiles(
-                            webdav,
-                            serverUrl,
-                            markdownExportedNoteIds + adoptedFromDownloadIds
+                        // V2.3.0-heynote: 使用 importAllWithPolicy 完整保留远端存活集合 seenMdNoteIds 与 listingComplete
+                        val mdOutcome = markdownSyncManager.importAllWithPolicy(
+                            webdav = webdav,
+                            serverUrl = serverUrl,
+                            excludeNoteIds = markdownExportedNoteIds + adoptedFromDownloadIds
                         )
-                        Logger.d(TAG, "✅ Auto-imported: $markdownImportedCount Markdown files")
+                        markdownImportedCount = mdOutcome.importedCount
+                        deletedOnServerCount += mdOutcome.softDeletedCount
+                        Logger.d(
+                            TAG,
+                            "✅ Auto-imported: $markdownImportedCount Markdown files " +
+                                "(alive=${mdOutcome.serverNoteIds.size}, softDeleted=${mdOutcome.softDeletedCount}, " +
+                                "listingComplete=${mdOutcome.listingComplete})"
+                        )
+
+                        // V2.3.0-heynote: 将 notes-md/ 权威存活集合接入双向删除检测，清理远端已消失的 SYNCED 本地笔记
+                        if (mdOutcome.listingComplete) {
+                            val authoritativeAliveIds = if (mdOutcome.serverNoteIds.isNotEmpty() || markdownExportedNoteIds.isNotEmpty()) {
+                                mdOutcome.serverNoteIds + markdownExportedNoteIds
+                            } else if (downloadListingComplete) {
+                                downloadServerNoteIds
+                            } else {
+                                emptySet()
+                            }
+                            val mdDeletedCount = noteDownloader.detectDeletions(
+                                serverNoteIds = authoritativeAliveIds,
+                                localNotes = storage.loadAllNotes(),
+                                deletionTracker = storage.loadDeletionTracker(),
+                                listingComplete = true
+                            )
+                            deletedOnServerCount += mdDeletedCount
+                            if (mdDeletedCount > 0) {
+                                Logger.d(TAG, "🗑️ [notes-md] Detected $mdDeletedCount note(s) deleted on server")
+                            }
+                        } else {
+                            deletionDetectionSkipped = true
+                            Logger.w(TAG, "⚠️ [notes-md] Listing incomplete — skipping deletion detection")
+                        }
 
                         // 🔧 v1.7.2 (IMPL_014): Re-upload notes that were updated from Markdown
                         if (markdownImportedCount > 0) {
@@ -1585,7 +1621,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         forceOverwrite: Boolean = false,
         deletionTracker: DeletionTracker = storage.loadDeletionTracker(),
         onProgress: (current: Int, total: Int, fileName: String) -> Unit = { _, _, _ -> },
-        policy: DownloadPolicy = DownloadPolicy.TWO_WAY
+        policy: DownloadPolicy = DownloadPolicy.TWO_WAY,
+        skipDeletionDetection: Boolean = false
     ): DownloadResult = noteDownloader.downloadAll(
         webdav = webdav,
         serverUrl = serverUrl,
@@ -1593,7 +1630,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         forceOverwrite = forceOverwrite,
         deletionTracker = deletionTracker,
         onProgress = onProgress,
-        policy = policy
+        policy = policy,
+        skipDeletionDetection = skipDeletionDetection
     )
 
     private fun saveLastSyncTimestamp() = timestampManager.save()

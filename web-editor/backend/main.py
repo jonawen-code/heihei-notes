@@ -1,4 +1,4 @@
-# Version: V2.2.0-heynote
+# Version: V2.3.0-heynote
 import hashlib
 import hmac
 import os
@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 # Configuration
 # ---------------------------------------------------------------------------
 
-APP_VERSION = "2.2.0-heynote"
+APP_VERSION = "2.3.0-heynote"
 NOTES_DATA_DIR = Path(os.environ.get("NOTES_DATA_DIR", "/data")).resolve()
 NOTES_MD_DIR = NOTES_DATA_DIR / "notes-md"
 NOTES_ASSETS_DIR = NOTES_DATA_DIR / "notes-assets"
@@ -56,7 +56,7 @@ STANDARD_YAML_KEYS = [
     "favorite",
     "private",
 ]
-STANDARD_KEY_SET = set(STANDARD_YAML_KEYS) | {"isFavorite", "isPrivate", "tags"}
+STANDARD_KEY_SET = set(STANDARD_YAML_KEYS) | {"isFavorite", "isPrivate", "tags", "deleted", "deleted_at"}
 
 app = FastAPI(title="HeyNote Web Editor", version=APP_VERSION)
 
@@ -416,6 +416,9 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
     priv_raw = scalars.get("private") if "private" in scalars else scalars.get("isPrivate")
     is_private = parse_yaml_bool(priv_raw) is True
 
+    is_deleted = parse_yaml_bool(scalars.get("deleted")) is True
+    deleted_at = unquote_yaml(scalars.get("deleted_at", "")) or None
+
     enc_ver = detect_encryption_version(is_private, body)
     is_private_effective = is_private or enc_ver in ("v1", "v2")
     # Only legacy V1 (Android Keystore hardware-locked) is permanently locked on Web
@@ -444,6 +447,8 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
         "archived": archived,
         "favorite": favorite,
         "private": is_private_effective,
+        "deleted": is_deleted,
+        "deleted_at": deleted_at,
         "encryption_version": enc_ver,
         "is_locked": is_locked,
         "extra_yaml": extra_entries,
@@ -501,6 +506,10 @@ def serialize_markdown(meta: Dict[str, Any], title: str, body: str) -> str:
         yaml_lines.append("favorite: true")
     if meta.get("private"):
         yaml_lines.append("private: true")
+    if meta.get("deleted"):
+        yaml_lines.append("deleted: true")
+        if meta.get("deleted_at"):
+            yaml_lines.append(f"deleted_at: {meta['deleted_at']}")
 
     for _, raw_lines in (meta.get("extra_yaml") or []):
         for ln in raw_lines:
@@ -811,6 +820,8 @@ def list_notes(
             note = parse_markdown_file(path, rel_folder)
         except Exception:
             continue
+        if note.get("deleted"):
+            continue
         all_notes.append(note)
 
         is_arch = note["archived"] is not None
@@ -975,7 +986,7 @@ def update_note(note_id: str, payload: NoteUpdateRequest):
         "created": existing["created"],
         "updated": now_iso,
         "modified": now_iso,
-        "device": existing["device"] or "desktop",
+        "device": "desktop",
         "type": new_type,
         "sort": existing["sort"],
         "imported": existing["imported"],
@@ -986,6 +997,8 @@ def update_note(note_id: str, payload: NoteUpdateRequest):
         "archived": new_archived,
         "favorite": bool(new_favorite),
         "private": bool(new_private),
+        "deleted": False,
+        "deleted_at": None,
         "extra_yaml": existing["extra_yaml"],
     }
 
@@ -1023,11 +1036,34 @@ def delete_note(note_id: str):
         )
 
     backup_file_before_write(old_path)
+    now_iso = utc_now_iso()
+    meta: Dict[str, Any] = {
+        "id": existing["id"],
+        "created": existing["created"],
+        "updated": now_iso,
+        "modified": now_iso,
+        "device": "desktop",
+        "type": existing["type"],
+        "sort": existing["sort"],
+        "imported": existing["imported"],
+        "labels": existing["labels"],
+        "color": existing["color"],
+        "pinned": existing["pinned"],
+        "folder": existing["folder"],
+        "archived": existing["archived"],
+        "favorite": bool(existing["favorite"]),
+        "private": bool(existing["private"]),
+        "deleted": True,
+        "deleted_at": now_iso,
+        "extra_yaml": existing["extra_yaml"],
+    }
+    md_text = serialize_markdown(meta, existing["title"], existing["body"])
     try:
-        old_path.unlink()
+        with open(old_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(md_text)
     except (PermissionError, OSError) as exc:
-        _raise_fs_error("删除笔记", old_path, exc)
-    return {"ok": True, "id": note_id}
+        _raise_fs_error("软删除笔记写入", old_path, exc)
+    return {"ok": True, "id": note_id, "deleted": True, "deleted_at": now_iso}
 
 
 # ---------------------------------------------------------------------------
@@ -1123,4 +1159,4 @@ def serve_index():
     if not index_path.exists():
         return HTMLResponse("<h1>Frontend not found</h1>", status_code=404)
     return HTMLResponse(index_path.read_text(encoding="utf-8"))
-# Version: V2.2.0-heynote
+# Version: V2.3.0-heynote

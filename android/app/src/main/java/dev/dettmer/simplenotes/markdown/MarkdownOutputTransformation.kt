@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.markdown
 
 import androidx.compose.foundation.text.input.OutputTransformation
@@ -130,19 +130,24 @@ class MarkdownOutputTransformation(
         var lineStart = 0
         for (line in text.split('\n')) {
             if (codeRanges.none { lineStart in it }) {
-                lineStylesAndEdits(line, lineStart, edits, styles, paragraphStyles)
+                lineStylesAndEdits(text, line, lineStart, edits, styles, paragraphStyles)
             }
             lineStart += line.length + 1
         }
     }
 
     private fun lineStylesAndEdits(
+        fullText: String,
         line: String,
         lineStart: Int,
         edits: MutableList<TextEdit>,
         styles: MutableList<StyleSpan>,
         paragraphStyles: MutableList<ParagraphSpan>
     ) {
+        // V2.3.0-heynote: ParagraphStyle 区间必须包含行尾 '\n'，否则 Compose MultiParagraph
+        // 会将 '\n' 拆成独立空白段落，导致编辑态下列表/编号行距暴增 2~3 倍！
+        val lineEnd = lineStart + line.length
+        val paraEnd = if (lineEnd < fullText.length && fullText[lineEnd] == '\n') lineEnd + 1 else lineEnd
         val headingMatch = mdHeadingRegex.matchEntire(line)
         val taskMatch = MarkdownEngine.TASK_LIST_REGEX.matchEntire(line)
         val listMatch = mdListRegex.matchEntire(line)
@@ -197,7 +202,7 @@ class MarkdownOutputTransformation(
                 val hangSp = ((22 + leadingIndent * 6) * fontSizeMultiplier).sp
                 paragraphStyles += ParagraphSpan(
                     lineStart,
-                    lineStart + line.length,
+                    paraEnd,
                     ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
                 )
             }
@@ -208,7 +213,7 @@ class MarkdownOutputTransformation(
                 val hangSp = ((16 + indentLen * 6) * fontSizeMultiplier).sp
                 paragraphStyles += ParagraphSpan(
                     lineStart,
-                    lineStart + line.length,
+                    paraEnd,
                     ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
                 )
             }
@@ -223,7 +228,7 @@ class MarkdownOutputTransformation(
                 val hangSp = ((baseHang + indentLen * 6) * fontSizeMultiplier).sp
                 paragraphStyles += ParagraphSpan(
                     lineStart,
-                    lineStart + line.length,
+                    paraEnd,
                     ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = hangSp))
                 )
             }

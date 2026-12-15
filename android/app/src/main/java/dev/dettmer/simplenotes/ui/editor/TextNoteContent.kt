@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.content.Context
@@ -66,9 +66,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.dettmer.simplenotes.R
@@ -529,7 +531,7 @@ private fun SegmentedInlineMarkdownEditor(
             modifier = modifier
                 .verticalScroll(scrollState)
                 .padding(horizontal = Dimensions.SpacingSmall),
-            verticalArrangement = Arrangement.spacedBy(Dimensions.SpacingMedium)
+            verticalArrangement = Arrangement.spacedBy(Dimensions.SpacingSmall)
         ) {
             segments.forEach { seg ->
                 when (seg) {
@@ -571,7 +573,12 @@ private fun SegmentedInlineMarkdownEditor(
                             state = segState,
                             modifier = segFieldModifier,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Proportional,
+                                    trim = LineHeightStyle.Trim.None
+                                )
                             ),
                             keyboardOptions = keyboardOptions,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

@@ -1,7 +1,8 @@
-// Version: 1.1.0-heynote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,7 +23,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -46,11 +51,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -234,17 +241,35 @@ private fun PlainTitleField(
 }
 
 /**
- * E5: Speichern-Knopf zeigt den Zustand: Haken, wenn alles gespeichert ist ([saved]), Diskette bei offenen
- * Änderungen oder einer neuen, nie gespeicherten Notiz. Tippen speichert in beiden Fällen sofort.
- * Im alten Design immer die Diskette.
+ * V2.3.0-heynote: 统一保存按钮语义——始终使用单一保存图标 [Icons.Default.Save]，
+ * 不再在 ✓ 与磁盘图标间跳变：
+ * - 未保存（saved=false）：主题强调色高亮 + 右上角状态圆点提示有未落盘改动；
+ * - 已保存（saved=true）：柔和静态确认态。
  */
 @Composable
 fun SaveStateButton(saved: Boolean, onSave: () -> Unit) {
+    val iconTint = if (saved) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     IconButton(onClick = onSave) {
-        Icon(
-            imageVector = if (saved) Icons.Default.Done else Icons.Default.Save,
-            contentDescription = stringResource(if (saved) R.string.editor_saved else R.string.save)
-        )
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                imageVector = Icons.Default.Save,
+                contentDescription = stringResource(if (saved) R.string.editor_saved else R.string.save),
+                tint = iconTint
+            )
+            if (!saved) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = 2.dp, y = (-2).dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
     }
 }
 
@@ -311,7 +336,14 @@ internal fun FramelessContentField(
             BasicTextField(
                 state = textFieldState,
                 modifier = fieldModifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Proportional,
+                        trim = LineHeightStyle.Trim.None
+                    )
+                ),
                 keyboardOptions = keyboardOptions,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 inputTransformation = inputTransformation,
@@ -330,4 +362,4 @@ internal fun FramelessContentField(
         }
     }
 }
-// Version: 1.1.0-heynote
+// Version: V2.3.0-heynote

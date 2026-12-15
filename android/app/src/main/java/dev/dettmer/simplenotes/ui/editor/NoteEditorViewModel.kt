@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.app.Application
@@ -1340,6 +1340,28 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
             WidgetUpdateHelper.refreshAllWidgets(getApplication())
 
             _events.emit(NoteEditorEvent.NavigateBack)
+        }
+    }
+
+    /**
+     * V2.3.0-heynote: 主动点击顶部保存按键直接落盘，严禁弹出二次确认框；
+     * 保存成功后同步更新基准快照与已保存状态提示“已保存”，停留在当前编辑页。
+     */
+    fun saveNoteInPlace() {
+        autosaveJob?.cancel()
+        viewModelScope.launch {
+            flushLatestContent()
+            if (isDirty || existingNote == null) {
+                if (!performSave()) {
+                    return@launch
+                }
+            }
+            initialOpenedNote = existingNote
+            isDirty = false
+            savedSnapshot = currentSnapshot()
+            triggerOnSaveSync()
+            WidgetUpdateHelper.refreshAllWidgets(getApplication())
+            _events.emit(NoteEditorEvent.ShowToast(ToastMessage.NOTE_SAVED))
         }
     }
 

@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.3.0-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -508,12 +508,15 @@ internal class NoteDownloader(
                                         }
                                     }
                                     localNote.updatedAt < remoteNote.updatedAt -> {
-                                        // Remote is newer
-                                        if (localNote.syncStatus.holdsLocalEdit) {
-                                            // Conflict detected. 🆕 v2.16.0: gilt auch für eine bereits
-                                            // markierte Notiz — sie bleibt liegen, bis der Nutzer auflöst.
-                                            // Markieren und protokollieren aber nur beim ersten Mal, sonst
-                                            // schreibt jeder Sync-Zyklus denselben Eintrag ins Activity-Log.
+                                        // Remote is newer — V2.3.0-heynote: 仅跨设备且 <=60s 才标 CONFLICT，否则 LWW 自动覆盖
+                                        val isConcurrentConflict = localNote.syncStatus.holdsLocalEdit &&
+                                            MarkdownSyncManager.isCrossDeviceConcurrentConflict(
+                                                localDeviceId = localNote.deviceId,
+                                                remoteDeviceId = remoteNote.deviceId,
+                                                localUpdatedAtMs = localNote.updatedAt,
+                                                remoteUpdatedAtMs = remoteNote.updatedAt
+                                            )
+                                        if (isConcurrentConflict) {
                                             if (localNote.syncStatus != SyncStatus.CONFLICT) {
                                                 storage.saveNote(localNote.copy(syncStatus = SyncStatus.CONFLICT))
                                                 ActivityLog.log(
@@ -525,7 +528,7 @@ internal class NoteDownloader(
                                                 )
                                             }
                                             conflictCount++
-                                            Logger.w(TAG, "   ⚠️ Conflict: ${remoteNote.id}")
+                                            Logger.w(TAG, "   ⚠️ Conflict (cross-device <=60s): ${remoteNote.id}")
                                         } else {
                                             // Safe to overwrite
                                             storage.saveNote(remoteNoteFoldered.copy(syncStatus = SyncStatus.SYNCED))
@@ -807,7 +810,15 @@ internal class NoteDownloader(
                                     Logger.d(TAG, "   ♻️ Overwritten from ROOT: ${remoteNote.id}")
                                 }
                                 localNote.updatedAt < remoteNote.updatedAt -> {
-                                    if (localNote.syncStatus.holdsLocalEdit) {
+                                    // V2.3.0-heynote: 仅跨设备且 <=60s 才标 CONFLICT，否则 LWW 自动覆盖
+                                    val isConcurrentConflict = localNote.syncStatus.holdsLocalEdit &&
+                                        MarkdownSyncManager.isCrossDeviceConcurrentConflict(
+                                            localDeviceId = localNote.deviceId,
+                                            remoteDeviceId = remoteNote.deviceId,
+                                            localUpdatedAtMs = localNote.updatedAt,
+                                            remoteUpdatedAtMs = remoteNote.updatedAt
+                                        )
+                                    if (isConcurrentConflict) {
                                         if (localNote.syncStatus != SyncStatus.CONFLICT) {
                                             storage.saveNote(localNote.copy(syncStatus = SyncStatus.CONFLICT))
                                             ActivityLog.log(
