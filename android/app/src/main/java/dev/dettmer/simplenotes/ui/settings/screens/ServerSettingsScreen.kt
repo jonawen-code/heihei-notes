@@ -1,3 +1,4 @@
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.activity.compose.BackHandler
@@ -98,7 +99,9 @@ fun ServerSettingsScreen(
     val connectionTimeoutSeconds by viewModel.connection.connectionTimeoutSeconds.collectAsState() // 🆕 v1.10.0
     val remoteTargetChangePending by viewModel.server.remoteTargetChangePending.collectAsState() // 🆕 v2.12.0
     val folderChangePrompt by viewModel.server.folderChangePrompt.collectAsState() // 🆕 v2.11.0
-    val folderChangeInProgress by viewModel.server.folderChangeInProgress.collectAsState() // 🆕 v2.11.0
+    val folderChangeInProgress by viewModel.server.folderChangeInProgress.collectAsState()
+    val showFirstSyncGuide by viewModel.server.showFirstSyncGuide.collectAsState()
+    var firstSyncPromptedByTest by remember { mutableStateOf(false) } // 🆕 v2.11.0
     val credentialsUnencrypted by viewModel.server.credentialsUnencrypted.collectAsState() // 🆕 v2.17.0
     val isServerConfigured by viewModel.server.isServerConfigured.collectAsState()
     val certificatePrompt by viewModel.connection.certificatePrompt.collectAsState() // 🆕 v2.21.0
@@ -148,9 +151,68 @@ fun ServerSettingsScreen(
         )
     }
 
+    // V2.4.0-heynote: 首次配置服务器且测试连接成功时，自动弹出「单向下载覆盖本地」强引导
+    LaunchedEffect(serverStatus) {
+        if (serverStatus is SettingsViewModel.ServerStatus.Reachable &&
+            !firstSyncPromptedByTest &&
+            viewModel.server.isFirstTimeServerSetup()
+        ) {
+            firstSyncPromptedByTest = true
+            viewModel.server.promptFirstSyncGuideIfNeeded()
+        }
+    }
+
+    if (showFirstSyncGuide) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { if (!folderChangeInProgress) viewModel.server.dismissFirstSyncGuide() },
+            title = { Text(stringResource(R.string.first_sync_guide_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.first_sync_guide_message))
+                    if (folderChangeInProgress) {
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    enabled = !folderChangeInProgress,
+                    onClick = {
+                        viewModel.server.runFirstSyncDownloadOverwriteLocal {
+                            viewModel.sync.reloadFromPrefs()
+                            onBack()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.first_sync_guide_download_overwrite))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !folderChangeInProgress,
+                    onClick = {
+                        viewModel.server.runFirstSyncKeepTwoWay {
+                            viewModel.sync.reloadFromPrefs()
+                            viewModel.connection.syncNow()
+                            onBack()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.first_sync_guide_keep_two_way))
+                }
+            }
+        )
+    }
+
     SettingsScaffold(
         title = stringResource(R.string.server_settings_title),
-        onBack = { if (remoteTargetChangePending) viewModel.server.requestRemoteChangeDecision() else onBack() }
+        onBack = {
+            when {
+                viewModel.server.promptFirstSyncGuideIfNeeded() -> Unit
+                remoteTargetChangePending -> viewModel.server.requestRemoteChangeDecision()
+                else -> onBack()
+            }
+        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -300,7 +362,11 @@ fun ServerSettingsScreen(
                 isSyncing = isSyncing,
                 onTest = { viewModel.connection.testConnection() },
                 onSync = {
-                    if (remoteTargetChangePending) viewModel.server.requestRemoteChangeDecision() else viewModel.connection.syncNow()
+                    when {
+                        viewModel.server.promptFirstSyncGuideIfNeeded() -> Unit
+                        remoteTargetChangePending -> viewModel.server.requestRemoteChangeDecision()
+                        else -> viewModel.connection.syncNow()
+                    }
                 }
             )
         }

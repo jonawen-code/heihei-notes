@@ -1,3 +1,4 @@
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.widget
 
 import android.content.Context
@@ -139,6 +140,9 @@ fun applyFilterAndSort(
         NoteFilter.TEXT_ONLY -> publicNotes.filter { it.noteType == NoteType.TEXT }
         NoteFilter.CHECKLIST_ONLY -> publicNotes.filter { it.noteType == NoteType.CHECKLIST }
         NoteFilter.FAVORITES_ONLY -> publicNotes.filter { it.isFavorite }
+        NoteFilter.WITH_IMAGES -> publicNotes.filter {
+            dev.dettmer.simplenotes.utils.AssetReferences.extractAssetNames(it.content).isNotEmpty()
+        }
     }
 
     // SortOption.COLOR is skipped — no color palette reference in widget; falls back to UPDATED_AT.

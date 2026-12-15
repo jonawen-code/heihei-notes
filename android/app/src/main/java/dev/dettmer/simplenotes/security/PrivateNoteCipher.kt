@@ -1,4 +1,4 @@
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.security
 
 import android.security.keystore.KeyGenParameterSpec
@@ -405,7 +405,15 @@ class PrivateNoteCipher internal constructor(
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, payload, ivOffset, GCM_IV_BYTES))
                 val plainBytes = cipher.doFinal(payload, ctOffset, payload.size - ctOffset)
-                CipherResult.Success(String(plainBytes, Charsets.UTF_8))
+                val decoded = String(plainBytes, Charsets.UTF_8)
+                if (decoded.indexOf('\uFFFD') >= 0) {
+                    Logger.w(TAG, "V2 decrypted text contains UTF-8 replacement char (\\uFFFD) — aborting")
+                    return CipherResult.Error(
+                        reason = CipherErrorReason.AUTHENTICATION_FAILED,
+                        message = "解密结果包含非法 UTF-8 字符，请检查跨端主密码"
+                    )
+                }
+                CipherResult.Success(decoded)
             } catch (e: AEADBadTagException) {
                 Logger.w(TAG, "V2 GCM authentication failed during decryption")
                 CipherResult.Error(
@@ -433,33 +441,40 @@ class PrivateNoteCipher internal constructor(
         }
 
         /**
-         * 加密正文并附加密文版本前缀：
+         * V2.4.0-heynote: 纯密码派生加密入口（彻底禁止回退到绑定硬件 Keystore 的 ENC_V1）：
          * - 空字符串或已带有 `ENC_V1:` / `ENC_V2:` 前缀的密文原样返回（幂等）；
-         * - 若已配置跨端主密码，统一使用 `ENC_V2:` 加密；
-         * - 若尚未配置跨端主密码，沿用原有 `ENC_V1:`（Android Keystore）加密。
+         * - 落盘前执行 UTF-8 合法性检查（禁止包含 `\uFFFD` 乱码替换符）；
+         * - 一律使用用户跨端主密码通过 PBKDF2-HMAC-SHA256 + 随机 Salt/IV 加密为自包含 `ENC_V2:`；
+         *   若尚未设置或未解锁跨端主密码，明确报错返回 [CipherResult.Error]，绝不静默回退 `ENC_V1:`。
          */
         fun encryptWithPrefix(plaintext: String): CipherResult {
             if (plaintext.isEmpty() || isEncryptedPayload(plaintext)) {
                 return CipherResult.Success(plaintext)
             }
-            if (PrivateMasterPasswordStore.isConfigured()) {
-                val pwdBytes = PrivateMasterPasswordStore.getSessionPasswordBytes()
-                    ?: return CipherResult.Error(
-                        reason = CipherErrorReason.KEY_NOT_FOUND,
-                        message = "跨端私密空间尚未解锁，无法使用 ENC_V2 加密"
-                    )
-                return try {
-                    when (val result = encryptV2(plaintext, pwdBytes)) {
-                        is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX_V2 + result.value)
-                        is CipherResult.Error -> result
-                    }
-                } finally {
-                    Arrays.fill(pwdBytes, 0)
-                }
+            if (plaintext.indexOf('\uFFFD') >= 0) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.INVALID_FORMAT,
+                    message = "明文包含非法 UTF-8 乱码字符，已阻止加密写入"
+                )
             }
-            return when (val result = encrypt(plaintext)) {
-                is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX_V1 + result.value)
-                is CipherResult.Error -> result
+            if (!PrivateMasterPasswordStore.isConfigured()) {
+                return CipherResult.Error(
+                    reason = CipherErrorReason.KEY_NOT_FOUND,
+                    message = "请先在「安全设置」中设置跨端私密主密码（ENC_V2），再加密私密笔记"
+                )
+            }
+            val pwdBytes = PrivateMasterPasswordStore.getSessionPasswordBytes()
+                ?: return CipherResult.Error(
+                    reason = CipherErrorReason.KEY_NOT_FOUND,
+                    message = "跨端私密空间尚未解锁，无法使用 ENC_V2 加密"
+                )
+            return try {
+                when (val result = encryptV2(plaintext, pwdBytes)) {
+                    is CipherResult.Success -> CipherResult.Success(ENCRYPTED_PREFIX_V2 + result.value)
+                    is CipherResult.Error -> result
+                }
+            } finally {
+                Arrays.fill(pwdBytes, 0)
             }
         }
 
@@ -650,4 +665,4 @@ class PrivateNoteCipher internal constructor(
         }
     }
 }
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote

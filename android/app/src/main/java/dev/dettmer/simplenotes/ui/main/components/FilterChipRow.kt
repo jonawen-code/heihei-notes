@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
@@ -381,6 +382,21 @@ fun FilterChipRow(
                     onClick = {
                         focusManager.clearFocus()
                         onFilterSelected(if (favSelected) NoteFilter.ALL else NoteFilter.FAVORITES_ONLY)
+                    }
+                )
+
+                // 5.5 🖼️ 含图片（V2.4.0-heynote）
+                val imagesSelected = currentFilter == NoteFilter.WITH_IMAGES
+                QuickToolbarCapsule(
+                    icon = Icons.Outlined.Image,
+                    label = stringResource(R.string.quickbar_images),
+                    selected = imagesSelected,
+                    selectedBg = selectedBg,
+                    selectedFg = selectedFg,
+                    unselectedFg = unselectedFg,
+                    onClick = {
+                        focusManager.clearFocus()
+                        onFilterSelected(if (imagesSelected) NoteFilter.ALL else NoteFilter.WITH_IMAGES)
                     }
                 )
 

@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.content.Context
@@ -425,9 +425,22 @@ internal fun TextNoteContent(
         return
     }
 
+    val compactEditStyle = MaterialTheme.typography.bodyLarge.let { base ->
+        base.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            lineHeight = if (base.fontSize.isSp) base.fontSize * 1.28f else base.lineHeight,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        )
+    }
+
     OutlinedTextField(
         state = textFieldState,
         modifier = modifier.then(fieldModifier).then(checkboxTapModifier),
+        textStyle = compactEditStyle,
         label = { Text(stringResource(R.string.content)) },
         keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(16.dp),
@@ -569,17 +582,21 @@ private fun SegmentedInlineMarkdownEditor(
                                 }
                             }
 
+                        val segCompactEditStyle = MaterialTheme.typography.bodyLarge.let { base ->
+                            base.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = if (base.fontSize.isSp) base.fontSize * 1.28f else base.lineHeight,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(
+                                    alignment = LineHeightStyle.Alignment.Center,
+                                    trim = LineHeightStyle.Trim.Both
+                                )
+                            )
+                        }
                         BasicTextField(
                             state = segState,
                             modifier = segFieldModifier,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                lineHeightStyle = LineHeightStyle(
-                                    alignment = LineHeightStyle.Alignment.Proportional,
-                                    trim = LineHeightStyle.Trim.None
-                                )
-                            ),
+                            textStyle = segCompactEditStyle,
                             keyboardOptions = keyboardOptions,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             inputTransformation = ListContinuationInputTransformation,

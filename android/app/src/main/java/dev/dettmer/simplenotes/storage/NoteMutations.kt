@@ -1,9 +1,10 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.1-heynote
 package dev.dettmer.simplenotes.storage
 
 import dev.dettmer.simplenotes.models.Note
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.sync.PendingServerDeletions
+import dev.dettmer.simplenotes.utils.Logger
 
 /**
  * Änderungen, die die Hauptliste an mehreren Notizen auf einmal vornimmt: Farbe, Anheften,
@@ -53,26 +54,82 @@ class NoteMutations(
     }
 
     /**
-     * V2.0-HeyNote: 批量将选中笔记移入私密空间（NotesStorage.writeNote 自动执行 AES-256-GCM 密文落盘）。
+     * V2.4.1-heynote: 批量将选中笔记移入私密空间（NotesStorage.writeNote 自动执行 ENC_V2 密文落盘）：
+     * - 逐条 `try/catch` 隔离异常，单条失败绝不中断整批操作或阻断后续同步；
+     * - 同步更新 `updatedAt`、`deviceId` 与 `syncStatus = PENDING`，返回 `(成功数, 失败跳过数)`。
      */
-    suspend fun moveToPrivateSpace(ids: Collection<String>): Int {
+    suspend fun moveToPrivateSpace(ids: Collection<String>, deviceId: String? = null): Pair<Int, Int> {
         val now = clock()
         var moved = 0
+        var failed = 0
         ids.forEach { id ->
-            val updated = storage.updateNote(id, decryptForTransform = false) { note ->
-                if (note.isPrivate) {
-                    null
-                } else {
-                    note.copy(
-                        isPrivate = true,
-                        updatedAt = now,
-                        syncStatus = statusAfterEdit(note.folderName)
-                    )
+            try {
+                val updated = storage.updateNote(id, decryptForTransform = false) { note ->
+                    if (note.isPrivate) {
+                        null
+                    } else {
+                        note.copy(
+                            isPrivate = true,
+                            updatedAt = now,
+                            deviceId = deviceId?.takeIf { it.isNotBlank() } ?: note.deviceId,
+                            syncStatus = statusAfterEdit(note.folderName)
+                        )
+                    }
                 }
+                if (updated != null) moved++
+            } catch (e: Exception) {
+                Logger.w("NoteMutations", "Failed to move note $id to private space: ${e.message}")
+                failed++
             }
-            if (updated != null) moved++
         }
-        return moved
+        return moved to failed
+    }
+
+    /**
+     * V2.4.1-heynote: 批量移出私密空间：
+     * - 逐条 `try/catch` 隔离异常；先安全解密并校验明文合法（无解密失败、无残留密文前缀、无 UTF-8 乱码符），
+     * - 校验失败原样跳过绝不覆写原密文；成功则置 `isPrivate = false`、更新 `updatedAt` 与 `deviceId` 并标记 PENDING 同步。
+     */
+    suspend fun moveOutOfPrivateSpace(ids: Collection<String>, deviceId: String? = null): Pair<Int, Int> {
+        val now = clock()
+        var moved = 0
+        var failed = 0
+        ids.forEach { id ->
+            try {
+                val raw = storage.loadNote(id, decryptPrivate = false) ?: return@forEach
+                if (!raw.isPrivate) return@forEach
+                val decrypted = dev.dettmer.simplenotes.security.PrivateNoteCipher.decryptNoteForDisplay(
+                    note = raw,
+                    isUnlocked = true
+                )
+                if (decrypted.decryptionError != null) {
+                    failed++
+                    return@forEach
+                }
+                val plain = decrypted.note
+                val hasCipherLeftover = dev.dettmer.simplenotes.security.PrivateNoteCipher.isEncryptedPayload(plain.content) ||
+                    plain.checklistItems?.any { dev.dettmer.simplenotes.security.PrivateNoteCipher.isEncryptedPayload(it.text) } == true
+                val hasGarble = plain.content.indexOf('\uFFFD') >= 0 ||
+                    plain.checklistItems?.any { it.text.indexOf('\uFFFD') >= 0 } == true
+                if (hasCipherLeftover || hasGarble) {
+                    failed++
+                    return@forEach
+                }
+                storage.saveNote(
+                    plain.copy(
+                        isPrivate = false,
+                        updatedAt = now,
+                        deviceId = deviceId?.takeIf { it.isNotBlank() } ?: plain.deviceId,
+                        syncStatus = statusAfterEdit(plain.folderName)
+                    )
+                )
+                moved++
+            } catch (e: Exception) {
+                Logger.w("NoteMutations", "Failed to move note $id out of private space: ${e.message}")
+                failed++
+            }
+        }
+        return moved to failed
     }
 
     /** @return die Fassungen vor der Änderung, als Payload für [restoreArchived]. */

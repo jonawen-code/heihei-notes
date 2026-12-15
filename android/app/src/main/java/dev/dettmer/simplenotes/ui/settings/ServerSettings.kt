@@ -1,3 +1,4 @@
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.content.Context
@@ -7,8 +8,10 @@ import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.backup.RestoreMode
 import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
+import dev.dettmer.simplenotes.sync.SyncMode
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
 import dev.dettmer.simplenotes.sync.WebDavSyncService
+import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.FolderChangePrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.RemoteChangeKind
 import dev.dettmer.simplenotes.utils.Constants
@@ -125,6 +128,74 @@ class ServerSettings(
     // 🆕 v2.11.0: Ordnerwechsel läuft noch: Dialog bleibt offen, Navigation wartet auf Completion
     private val _folderChangeInProgress = MutableStateFlow(false)
     val folderChangeInProgress: StateFlow<Boolean> = _folderChangeInProgress.asStateFlow()
+
+    // V2.4.0-heynote: 全新安装/清数据后首次同步强引导对话框状态
+    private val _showFirstSyncGuide = MutableStateFlow(false)
+    val showFirstSyncGuide: StateFlow<Boolean> = _showFirstSyncGuide.asStateFlow()
+
+    fun isFirstTimeServerSetup(): Boolean {
+        val lastSync = prefs.getLong("last_sync_timestamp", 0L)
+        return !_offlineMode.value && lastSync == 0L && isServerConfigured.value
+    }
+
+    fun promptFirstSyncGuideIfNeeded(): Boolean {
+        if (!isFirstTimeServerSetup()) return false
+        _showFirstSyncGuide.value = true
+        return true
+    }
+
+    fun dismissFirstSyncGuide() {
+        _showFirstSyncGuide.value = false
+    }
+
+    /**
+     * V2.4.0-heynote: 首次同步强引导主操作——临时切换为 DOWNLOAD_ONLY + 覆盖本地，
+     * 立即执行首次全量拉取，拉取完成后自动切回 TWO_WAY 双向同步。
+     */
+    fun runFirstSyncDownloadOverwriteLocal(onComplete: () -> Unit = {}) {
+        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newServerUrl = currentFullServerUrl()
+        _folderChangeInProgress.value = true
+        ctx.scope.launch {
+            try {
+                prefs.edit {
+                    putString(Constants.KEY_SYNC_MODE, SyncMode.DOWNLOAD_ONLY.prefValue)
+                    putBoolean(Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, true)
+                }
+                val syncService = WebDavSyncService(ctx.app)
+                val result = withContext(ioDispatcher) {
+                    syncService.syncNotes(ActivityLog.Trigger.SETTINGS)
+                }
+                prefs.edit {
+                    putString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue)
+                }
+                if (result.isSuccess) {
+                    confirmedSyncFolderName.value = newFolder
+                    confirmedServerUrl.value = newServerUrl
+                    _showFirstSyncGuide.value = false
+                    ctx.toast(ctx.string(R.string.first_sync_guide_download_done, result.downloadedCount))
+                    onComplete()
+                } else {
+                    ctx.toast(ctx.string(R.string.toast_error, result.errorMessage.orEmpty()))
+                }
+            } finally {
+                _folderChangeInProgress.value = false
+            }
+        }
+    }
+
+    /** V2.4.0-heynote: 首次同步强引导次要操作——保持双向同步并执行同步。 */
+    fun runFirstSyncKeepTwoWay(onComplete: () -> Unit = {}) {
+        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newServerUrl = currentFullServerUrl()
+        prefs.edit {
+            putString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue)
+        }
+        confirmedSyncFolderName.value = newFolder
+        confirmedServerUrl.value = newServerUrl
+        _showFirstSyncGuide.value = false
+        onComplete()
+    }
 
     private val _folderChangeCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val folderChangeCompleted: SharedFlow<Unit> = _folderChangeCompleted.asSharedFlow()

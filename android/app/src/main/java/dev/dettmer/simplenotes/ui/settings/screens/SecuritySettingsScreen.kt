@@ -1,4 +1,4 @@
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.content.Intent
@@ -19,10 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.SecurityUpdateGood
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -43,9 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.security.AppLock
-import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.security.showAppLockPrompt
-import dev.dettmer.simplenotes.security.showPrivateSpacePrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel
 import dev.dettmer.simplenotes.ui.settings.components.SegmentLabel
 import dev.dettmer.simplenotes.ui.settings.components.SettingsActionCard
@@ -137,26 +133,6 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
         }
     }
 
-    val migratePromptSubtitle = stringResource(R.string.private_v2_migrate_prompt_subtitle)
-    val onMigrateV1Click: () -> Unit = {
-        if (PrivateSpaceLock.isUnlocked.value) {
-            viewModel.migrateLegacyV1NotesToV2()
-        } else if (activity != null) {
-            showPrivateSpacePrompt(
-                activity = activity,
-                subtitle = migratePromptSubtitle,
-                onSuccess = {
-                    PrivateSpaceLock.unlock()
-                    viewModel.migrateLegacyV1NotesToV2()
-                },
-                onCancelled = {},
-                onUnavailable = { showNoBiometricDialog = true }
-            )
-        } else {
-            showNoBiometricDialog = true
-        }
-    }
-
     SettingsScaffold(
         title = stringResource(R.string.settings_security),
         onBack = onBack
@@ -222,31 +198,6 @@ fun SecuritySettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             enabled = !privateEncState.isBusy,
                             onClick = { showMasterPasswordDialog = true }
                         )
-                    }
-                    if (privateEncState.isConfigured) {
-                        add { pos ->
-                            val hasLegacy = privateEncState.legacyV1Count > 0
-                            SettingsActionCard(
-                                icon = Icons.Filled.SecurityUpdateGood,
-                                title = stringResource(R.string.private_v2_migrate_title),
-                                subtitle = if (hasLegacy) {
-                                    stringResource(R.string.private_v2_migrate_subtitle_pending, privateEncState.legacyV1Count)
-                                } else {
-                                    stringResource(R.string.private_v2_migrate_subtitle_done, privateEncState.totalPrivateCount)
-                                },
-                                groupPosition = pos,
-                                enabled = hasLegacy && !privateEncState.isBusy,
-                                onClick = onMigrateV1Click,
-                                trailing = {
-                                    if (privateEncState.isBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    }
-                                }
-                            )
-                        }
                     }
                 },
                 footer = stringResource(R.string.private_v2_section_footer)
@@ -369,4 +320,4 @@ private fun GraceTimeSelector(currentMs: Long, onSelected: (Long) -> Unit) {
         SegmentLabel(stringResource(options.first { it.first == ms }.second))
     }
 }
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote

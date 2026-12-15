@@ -1379,5 +1379,19 @@
     <string name="private_v2_error_too_short">Password must be at least 4 characters</string>
     <string name="private_v2_error_mismatch">Passwords do not match</string>
     <string name="private_v2_migrate_prompt_subtitle">Authenticate to upgrade legacy private notes to cross-device ENC_V2</string>
+    <!-- V2.4.0-heynote -->
+    <string name="action_batch_move_out_of_private">Remove from Private Space</string>
+    <string name="batch_moved_out_of_private">Decrypted and moved %1$d note(s) out of Private Space</string>
+    <string name="batch_moved_out_of_private_partial">Moved %1$d note(s) out, %2$d failed decryption and stayed untouched</string>
+    <string name="batch_moved_out_of_private_failed">Failed to decrypt %1$d note(s); original ciphertext kept intact</string>
+    <string name="first_sync_guide_title">First Sync Mode Guide</string>
+    <string name="first_sync_guide_message">Detected first-time server setup. Choose "One-way Download (Overwrite Local)" to safely pull all notes from NAS first. After pulling, it will automatically switch back to two-way sync.</string>
+    <string name="first_sync_guide_download_overwrite">One-way Download &amp; Overwrite Local (Recommended)</string>
+    <string name="first_sync_guide_keep_two_way">Keep Two-Way Sync</string>
+    <string name="first_sync_guide_download_done">Pulled %1$d note(s) from NAS and switched back to two-way sync</string>
+    <string name="quickbar_images">Photos</string>
+    <string name="batch_moved_to_private_partial">Encrypted %1$d note(s) to Private Space, %2$d skipped</string>
+    <string name="batch_moved_to_private_failed">Failed to encrypt %1$d note(s); please unlock Private Space master password first</string>
+    <string name="action_scroll_to_top">Scroll to top</string>
 </resources>
-<!-- Version: V2.2.0-heynote -->
+<!-- Version: V2.4.1-heynote -->

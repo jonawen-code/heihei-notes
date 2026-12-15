@@ -1260,5 +1260,19 @@
     <string name="private_v2_error_too_short">密码长度至少需要 4 位</string>
     <string name="private_v2_error_mismatch">两次输入的密码不一致</string>
     <string name="private_v2_migrate_prompt_subtitle">请验证身份以将旧版 ENC_V1 私密笔记升级为跨端 ENC_V2</string>
+    <!-- V2.4.0-heynote -->
+    <string name="action_batch_move_out_of_private">移出私密空间</string>
+    <string name="batch_moved_out_of_private">已安全解密并将 %1$d 条笔记移出私密空间</string>
+    <string name="batch_moved_out_of_private_partial">已移出 %1$d 条笔记，%2$d 条解密失败已保留原密文</string>
+    <string name="batch_moved_out_of_private_failed">%1$d 条笔记解密失败，已原样保留密文未改动</string>
+    <string name="first_sync_guide_title">首次同步模式引导</string>
+    <string name="first_sync_guide_message">检测到全新安装或首次配置服务器。强烈建议先执行「单向下载覆盖本地」完整拉取 NAS 上的全部笔记，拉取完成后将自动切回常规双向同步。</string>
+    <string name="first_sync_guide_download_overwrite">单向下载覆盖本地（推荐 · 拉取 NAS 全部笔记）</string>
+    <string name="first_sync_guide_keep_two_way">保持双向同步</string>
+    <string name="first_sync_guide_download_done">已从 NAS 全量拉取 %1$d 条笔记并自动切回双向同步</string>
+    <string name="quickbar_images">含图片</string>
+    <string name="batch_moved_to_private_partial">已将 %1$d 条笔记加密移入私密空间，%2$d 条异常已跳过</string>
+    <string name="batch_moved_to_private_failed">%1$d 条笔记加密失败，请先在安全设置配置并解锁跨端私密主密码</string>
+    <string name="action_scroll_to_top">返回顶部</string>
 </resources>
-<!-- Version: V2.2.0-heynote -->
+<!-- Version: V2.4.1-heynote -->

@@ -1,7 +1,8 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.models
 
 import androidx.compose.runtime.Immutable
+import dev.dettmer.simplenotes.utils.AssetReferences
 
 /**
  * 🆕 v1.9.0 (F06): Filter-Optionen für die Notizliste.
@@ -14,7 +15,8 @@ enum class NoteFilter(val prefsValue: String) {
     ALL("all"),
     TEXT_ONLY("text"),
     CHECKLIST_ONLY("checklist"),
-    FAVORITES_ONLY("favorites");
+    FAVORITES_ONLY("favorites"),
+    WITH_IMAGES("images");
 
     companion object {
         fun fromPrefsValue(value: String): NoteFilter {
@@ -47,6 +49,8 @@ data class NoteFilterCriteria(
             NoteFilter.CHECKLIST_ONLY -> note.noteType == NoteType.CHECKLIST ||
                 MARKDOWN_TODO_LINE_REGEX.containsMatchIn(note.content)
             NoteFilter.FAVORITES_ONLY -> note.isFavorite
+            // V2.4.0-heynote: 筛选所有包含图片/照片附件的笔记
+            NoteFilter.WITH_IMAGES -> AssetReferences.extractAssetNames(note.content).isNotEmpty()
         }
         if (!matchesBase) return false
 
@@ -65,4 +69,4 @@ data class NoteFilterCriteria(
         private val MARKDOWN_TODO_LINE_REGEX = Regex("""^\s*[-*+]\s+\[[ xX]\]""", RegexOption.MULTILINE)
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote

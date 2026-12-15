@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.4.1-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -51,8 +51,8 @@ internal class MarkdownSyncManager(
         /** 404 = Parent fehlt, 409 = Conflict (Parent-Collection existiert nicht). */
         private val MISSING_DIR_STATUS_CODES = setOf(404, 409)
 
-        /** Bis v2.18 zwei Regexe; der aus resolveExportUrl übersah `id` in der ersten Zeile. */
-        private val FRONTMATTER_ID = Regex("""\A---\s*\n(?:.*?\n)?id:\s*([a-f0-9-]+)""", RegexOption.DOT_MATCHES_ALL)
+        /** V2.4.1-heynote: 兼容标准 UUID 与带引号/非十六进制历史迁移 ID（如 `id: "miui_443"`）。 */
+        private val FRONTMATTER_ID = Regex("""\A---\s*\n(?:.*?\n)?id:\s*["']?([^"'\r\n]+)["']?""", RegexOption.DOT_MATCHES_ALL)
         private val FRONTMATTER_OPEN = Regex("""\A---(\r?\n)""")
 
         /** V2.3.0-heynote: 跨设备并发冲突时间窗口（60 秒 = 60,000 ms）。 */
@@ -813,9 +813,12 @@ internal class MarkdownSyncManager(
                         // MD-Datei eine getrashte Notiz über diesen Force-Import-Pfad wiederbeleben.
                         // V2.0-HeyNote: 移除对 lastSyncTime > 0 的依赖；只要本地处于 SYNCED（无未上传改动）
                         // 且远端 .md 内容确实变化（且未被 JSON 采用排除、ETag 未匹配旧镜像），即直接采纳远端版本。
+                        // V2.4.1-heynote: 增加 mdNote.updatedAt >= localNote.updatedAt 时间戳保护，
+                        // 严禁用时间戳更旧的远端残留副本反向覆盖本地更新版本（杜绝双胞胎旧明文文件倒灌覆盖私密笔记）。
                         contentChanged &&
                             localNote.syncStatus == SyncStatus.SYNCED &&
-                            localNote.trashedAt == null -> {
+                            localNote.trashedAt == null &&
+                            mdNote.updatedAt >= localNote.updatedAt -> {
                             // 保留 YAML 头部解析的真实历史 modified 时间作为 contentUpdatedAt，禁止用当前系统时间覆盖历史修改时间
                             val historicalModified = mdNote.editedAt
                             val merged = mdNoteFoldered.copy(
@@ -1146,9 +1149,9 @@ internal class MarkdownSyncManager(
         return content.replace("](.assets/", "]($depthPrefix$syncFolderName${SyncUrlBuilder.ASSETS_SUFFIX}/")
     }
 
-    /** `id:` aus dem YAML-Frontmatter; `id` darf die erste Zeile sein. */
+    /** `id:` aus dem YAML-Frontmatter; `id` darf die erste Zeile sein（兼容带引号及 `miui_*` ID）。 */
     internal fun frontmatterId(content: String): String? =
-        FRONTMATTER_ID.find(content)?.groupValues?.get(1)
+        FRONTMATTER_ID.find(content)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
     /** Prüft, ob im YAML-Frontmatter einer MD-Datei einer der angegebenen Schlüssel vorkommt. */
     private fun hasFrontmatterKey(content: String, vararg keys: String): Boolean {

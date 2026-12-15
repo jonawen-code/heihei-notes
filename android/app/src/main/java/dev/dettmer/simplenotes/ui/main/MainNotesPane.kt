@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sync
@@ -123,6 +124,7 @@ internal fun NotesPane(
     onOpenNote: (String) -> Unit,
     onStartSelection: (String) -> Unit,
     onToggleSelection: (String) -> Unit,
+    onCanScrollToTopChanged: (Boolean) -> Unit = {}, // V2.4.0-heynote: 一键回顶按钮显示状态回调
     focusManager: FocusManager
 ) {
     // Scroll-State bewusst NICHT saveable (kein rememberSaveable): Position bleibt innerhalb
@@ -132,6 +134,21 @@ internal fun NotesPane(
     // Kaltstart (Prozess-Tod) immer ganz oben mit sichtbarem "Angeheftet"-Header.
     val listState = remember(folderKey) { LazyListState() }
     val gridState = remember(folderKey) { LazyStaggeredGridState() }
+    // V2.4.0-heynote: 向下滚动超过首屏顶部时通知 MainScreen 显示「一键回顶」悬浮按钮
+    val canScrollToTop by remember(displayMode, listState, gridState) {
+        androidx.compose.runtime.derivedStateOf {
+            if (displayMode == "grid") {
+                gridState.firstVisibleItemIndex > 1
+            } else {
+                listState.firstVisibleItemIndex > 1
+            }
+        }
+    }
+    LaunchedEffect(isActive, canScrollToTop) {
+        if (isActive) {
+            onCanScrollToTopChanged(canScrollToTop)
+        }
+    }
     // Ordner nur in der Root-Ansicht — und nicht während einer Suche, die ohnehin flach über alles geht
     val foldersForPane = remember(folders, folderKey, showArchived, inPrivateSpace, searchActive, sortOption, sortDirection) {
         if (folderKey == null && !showArchived && !inPrivateSpace && !searchActive) {
@@ -336,6 +353,7 @@ internal fun SelectionActions(
     onColorClick: () -> Unit,
     onLabelClick: () -> Unit = {}, // V2.0-HeyNote: 批量贴标签
     onMoveToPrivateClick: () -> Unit = {}, // V2.0-HeyNote: 批量移入私密空间
+    onMoveOutOfPrivateClick: () -> Unit = {}, // V2.4.0-heynote: 私密空间批量移出
     onMoveClick: () -> Unit,
     onRename: () -> Unit, // 🆕 v2.7.0 (Folders)
     onToggleLocalOnly: () -> Unit, // 🆕 v2.8.0 (Local-Only Folders)
@@ -351,6 +369,7 @@ internal fun SelectionActions(
     val colorLabel = stringResource(R.string.action_set_note_color)
     val labelBatchLabel = stringResource(R.string.action_batch_label)
     val moveToPrivateLabel = stringResource(R.string.action_batch_move_to_private)
+    val moveOutOfPrivateLabel = stringResource(R.string.action_batch_move_out_of_private)
     val moveLabel = stringResource(R.string.action_move_to_folder)
     val renameLabel = stringResource(R.string.action_rename_folder)
     val localOnlyLabel = stringResource(
@@ -379,9 +398,11 @@ internal fun SelectionActions(
         if (selectedNoteCount > 0) {
             add(SelectionAction(Icons.Outlined.Label, labelBatchLabel, keepPriority = 4, enabled = true, onClick = onLabelClick))
         }
-        // V2.0-HeyNote: 批量移入私密空间（仅普通列表选中笔记时显示）
+        // V2.0-HeyNote: 批量移入私密空间（普通列表） / V2.4.0-heynote: 批量移出私密空间（私密空间）
         if (selectedNoteCount > 0 && !inPrivateSpace) {
             add(SelectionAction(Icons.Outlined.Lock, moveToPrivateLabel, keepPriority = 3, enabled = true, onClick = onMoveToPrivateClick))
+        } else if (selectedNoteCount > 0 && inPrivateSpace) {
+            add(SelectionAction(Icons.Outlined.LockOpen, moveOutOfPrivateLabel, keepPriority = 3, enabled = true, onClick = onMoveOutOfPrivateClick))
         }
         // Move: nur wenn Notizen ausgewählt sind
         if (selectedNoteCount > 0) {

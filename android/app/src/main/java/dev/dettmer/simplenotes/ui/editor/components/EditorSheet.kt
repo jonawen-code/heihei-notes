@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.foundation.ScrollState
@@ -333,17 +333,21 @@ internal fun FramelessContentField(
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier = modifier.verticalScroll(scrollState), propagateMinConstraints = true) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val compactEditStyle = MaterialTheme.typography.bodyLarge.let { base ->
+                base.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = if (base.fontSize.isSp) base.fontSize * 1.28f else base.lineHeight,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.Both
+                    )
+                )
+            }
             BasicTextField(
                 state = textFieldState,
                 modifier = fieldModifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = LineHeightStyle(
-                        alignment = LineHeightStyle.Alignment.Proportional,
-                        trim = LineHeightStyle.Trim.None
-                    )
-                ),
+                textStyle = compactEditStyle,
                 keyboardOptions = keyboardOptions,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 inputTransformation = inputTransformation,
@@ -352,7 +356,7 @@ internal fun FramelessContentField(
                 decorator = { innerTextField ->
                     Box {
                         if (textFieldState.text.isEmpty()) {
-                            Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = placeholderColor)
+                            Text(placeholder, style = compactEditStyle, color = placeholderColor)
                         }
                         innerTextField()
                     }
@@ -362,4 +366,4 @@ internal fun FramelessContentField(
         }
     }
 }
-// Version: V2.3.0-heynote
+// Version: V2.4.0-heynote

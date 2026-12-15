@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import android.content.Intent
@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +141,7 @@ fun MainScreen(
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     var showPrivateUnavailableDialog by remember { mutableStateOf(false) }
+    var canScrollToTop by remember { mutableStateOf(false) } // V2.4.0-heynote: 一键回顶按钮显隐状态
 
     // Step 4: 平板双栏右侧当前编辑目标；锁定或退出私密空间时立即清理右侧私密笔记状态
     var activeDetail by remember { mutableStateOf<TabletDetailTarget?>(null) }
@@ -382,6 +387,7 @@ fun MainScreen(
                                 showPrivateUnavailableDialog = true
                             }
                         },
+                        onMoveOutOfPrivateClick = { viewModel.moveSelectedNotesOutOfPrivateSpace() },
                         onMoveClick = { showMoveSheet = true },
                         onRename = { showRenameDialog = true },
                         onToggleLocalOnly = {
@@ -652,6 +658,7 @@ fun MainScreen(
                                 onOpenNote = { openNoteHandler(it) },
                                 onStartSelection = { viewModel.selection.startSelectionMode(it) },
                                 onToggleSelection = { viewModel.selection.toggleNoteSelection(it) },
+                                onCanScrollToTopChanged = { canScrollToTop = it },
                                 focusManager = focusManager
                             )
                         }
@@ -861,6 +868,29 @@ fun MainScreen(
             )
         }
 
+        // V2.4.0-heynote: 右下角 + 按钮上方随滚动显示的「一键返回最顶端」悬浮按钮
+        androidx.compose.animation.AnimatedVisibility(
+            visible = canScrollToTop && !isSelectionMode,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 20.dp, bottom = 84.dp)
+                .zIndex(Float.MAX_VALUE - 1f)
+        ) {
+            androidx.compose.material3.SmallFloatingActionButton(
+                onClick = { viewModel.scrollToTop() },
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.action_scroll_to_top)
+                )
+            }
+        }
+
         // 🆕 v1.11.0: FAB als Fullscreen-Overlay ÜBER dem Scaffold — Scrim deckt Statusbar ab
         // 🆕 v2.11.0 (Archive): FAB im Archiv ausgeblendet (Archiv legt keine neuen Notizen an).
         androidx.compose.animation.AnimatedVisibility(
@@ -916,4 +946,4 @@ fun MainScreen(
         } // end Row
     } // end BoxWithConstraints
 }
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote

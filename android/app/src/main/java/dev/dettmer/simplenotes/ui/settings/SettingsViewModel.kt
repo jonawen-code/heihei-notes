@@ -1,4 +1,4 @@
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.app.Application
@@ -192,6 +192,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         if (decrypted.decryptionError != null) {
                             throw IllegalStateException(decrypted.decryptionError.message)
                         }
+                        if (decrypted.note.content.indexOf('\uFFFD') >= 0 ||
+                            decrypted.note.checklistItems?.any { it.text.indexOf('\uFFFD') >= 0 } == true
+                        ) {
+                            throw IllegalStateException("检测到解密结果包含非法 UTF-8 字符，已中止操作以防覆盖原文")
+                        }
                         decrypted.note
                     }
                 } else {
@@ -228,63 +233,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val err = e.message ?: "设置主密码失败"
                 withContext(Dispatchers.Main) { onComplete(false, err) }
             } finally {
-                _privateEncryptionState.value = _privateEncryptionState.value.copy(isBusy = false)
-            }
-        }
-    }
-
-    /**
-     * 一键将全部旧版 ENC_V1 私密笔记升级为跨端 ENC_V2 并标记 PENDING 同步至 NAS。
-     */
-    fun migrateLegacyV1NotesToV2(onComplete: (migrated: Int, failed: Int) -> Unit = { _, _ -> }) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>()
-            if (!PrivateMasterPasswordStore.isConfigured(app)) {
-                showSnackbar("请先设置跨端私密主密码")
-                withContext(Dispatchers.Main) { onComplete(0, 0) }
-                return@launch
-            }
-            val pwdBytes = PrivateMasterPasswordStore.getSessionPasswordBytes()
-            if (pwdBytes == null) {
-                showSnackbar("请先解锁私密空间后再执行升级")
-                withContext(Dispatchers.Main) { onComplete(0, 0) }
-                return@launch
-            }
-
-            _privateEncryptionState.value = _privateEncryptionState.value.copy(isBusy = true)
-            var migrated = 0
-            var failed = 0
-            try {
-                val rawPrivate = notesStorage.loadAllNotes(forceReload = true)
-                    .filter { it.isPrivate && it.trashedAt == null && PrivateNoteCipher.noteHasV1Ciphertext(it) }
-                val now = System.currentTimeMillis()
-                for (raw in rawPrivate) {
-                    val decrypted = PrivateNoteCipher.decryptNoteForDisplay(raw, isUnlocked = true)
-                    if (decrypted.decryptionError != null) {
-                        Logger.w(TAG, "Skipping V1→V2 migration for ${raw.id}: ${decrypted.decryptionError.message}")
-                        failed++
-                        continue
-                    }
-                    try {
-                        val upgraded = PrivateNoteCipher.encryptNoteWithV2Password(decrypted.note, pwdBytes)
-                            .copy(updatedAt = now, syncStatus = SyncStatus.PENDING)
-                        notesStorage.saveNote(upgraded)
-                        migrated++
-                    } catch (e: Exception) {
-                        Logger.e(TAG, "Failed to re-encrypt note ${raw.id} to ENC_V2", e)
-                        failed++
-                    }
-                }
-                refreshPrivateEncryptionState()
-                val summary = if (failed == 0) {
-                    "已将 $migrated 条旧版私密笔记升级为跨端 ENC_V2，下次同步生效"
-                } else {
-                    "已升级 $migrated 条，$failed 条解密失败已原样保留"
-                }
-                showSnackbar(summary)
-                withContext(Dispatchers.Main) { onComplete(migrated, failed) }
-            } finally {
-                java.util.Arrays.fill(pwdBytes, 0)
                 _privateEncryptionState.value = _privateEncryptionState.value.copy(isBusy = false)
             }
         }
@@ -407,4 +355,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val TAG = "SettingsViewModel"
     }
 }
-// Version: V2.2.0-heynote
+// Version: V2.4.0-heynote

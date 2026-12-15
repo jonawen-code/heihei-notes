@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.1-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import android.app.Application
@@ -427,21 +427,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** V2.0-HeyNote: 生物识别/锁屏验证通过后，批量 AES-256 加密将选中笔记移入私密空间。 */
+    /** V2.4.1-heynote: 生物识别/锁屏验证通过后，批量 ENC_V2 加密将选中笔记移入私密空间（单条异常隔离 + 更新 deviceId）。 */
     fun moveSelectedNotesToPrivateSpace() {
         val noteIds = selection.selectedNotes.value
         if (noteIds.isEmpty()) return
+        val localDeviceId = dev.dettmer.simplenotes.utils.DeviceIdGenerator.getDeviceId(getApplication())
         viewModelScope.launch {
-            val moved = withContext(ioDispatcher) {
-                noteMutations.moveToPrivateSpace(noteIds)
+            val (moved, failed) = withContext(ioDispatcher) {
+                noteMutations.moveToPrivateSpace(noteIds, deviceId = localDeviceId)
             }
             selection.clearSelection()
             loadNotes(forceReload = true)
             ctx.refreshWidgets()
-            ctx.triggerOnSaveSync()
             if (moved > 0) {
-                emitSnackbar(ctx.string(R.string.batch_moved_to_private, moved))
+                ctx.triggerOnSaveSync()
             }
+            val msg = when {
+                moved > 0 && failed == 0 -> ctx.string(R.string.batch_moved_to_private, moved)
+                moved > 0 && failed > 0 -> ctx.string(R.string.batch_moved_to_private_partial, moved, failed)
+                failed > 0 -> ctx.string(R.string.batch_moved_to_private_failed, failed)
+                else -> null
+            }
+            if (msg != null) emitSnackbar(msg)
+        }
+    }
+
+    /** V2.4.1-heynote: 私密空间内多选批量移出加密区（安全解密校验 + 单条异常隔离 + 更新 deviceId）。 */
+    fun moveSelectedNotesOutOfPrivateSpace() {
+        val noteIds = selection.selectedNotes.value
+        if (noteIds.isEmpty()) return
+        val localDeviceId = dev.dettmer.simplenotes.utils.DeviceIdGenerator.getDeviceId(getApplication())
+        viewModelScope.launch {
+            val (moved, failed) = withContext(ioDispatcher) {
+                noteMutations.moveOutOfPrivateSpace(noteIds, deviceId = localDeviceId)
+            }
+            selection.clearSelection()
+            loadNotes(forceReload = true)
+            ctx.refreshWidgets()
+            if (moved > 0) {
+                ctx.triggerOnSaveSync()
+            }
+            val msg = when {
+                moved > 0 && failed == 0 -> ctx.string(R.string.batch_moved_out_of_private, moved)
+                moved > 0 && failed > 0 -> ctx.string(R.string.batch_moved_out_of_private_partial, moved, failed)
+                failed > 0 -> ctx.string(R.string.batch_moved_out_of_private_failed, failed)
+                else -> null
+            }
+            if (msg != null) emitSnackbar(msg)
         }
     }
 

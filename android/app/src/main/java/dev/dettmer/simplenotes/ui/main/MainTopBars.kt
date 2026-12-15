@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.4.0-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import androidx.compose.animation.ContentTransform
@@ -202,6 +202,7 @@ internal fun SelectionTopBar(
     onColorClick: () -> Unit,
     onLabelClick: () -> Unit = {}, // V2.0-HeyNote: 批量贴标签
     onMoveToPrivateClick: () -> Unit = {}, // V2.0-HeyNote: 批量移入私密空间
+    onMoveOutOfPrivateClick: () -> Unit = {}, // V2.4.0-heynote: 私密空间批量移出
     onMoveClick: () -> Unit = {},
     onRename: () -> Unit = {}, // 🆕 v2.7.0 (Folders)
     onToggleLocalOnly: () -> Unit = {}, // 🆕 v2.8.0 (Local-Only Folders)
@@ -239,6 +240,7 @@ internal fun SelectionTopBar(
                 onColorClick = onColorClick,
                 onLabelClick = onLabelClick,
                 onMoveToPrivateClick = onMoveToPrivateClick,
+                onMoveOutOfPrivateClick = onMoveOutOfPrivateClick,
                 onMoveClick = onMoveClick,
                 onRename = onRename,
                 onToggleLocalOnly = onToggleLocalOnly,
