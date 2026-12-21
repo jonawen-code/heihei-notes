@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: v2.6.0
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.foundation.BorderStroke
@@ -273,7 +273,8 @@ fun FilterChipRow(
     onSearchQueryChanged: (String) -> Unit,
     onSortClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showSearchField: Boolean = true
+    showSearchField: Boolean = true,
+    showLayoutActions: Boolean = true // v2.6.0: 双行顶部栏模式下隐藏已上移的 排序/单双列/视图
 ) {
     val focusManager = LocalFocusManager.current
     var showColorDropdown by remember { mutableStateOf(false) }
@@ -310,49 +311,52 @@ fun FilterChipRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 1. ⇅ 排序
-                QuickToolbarCapsule(
-                    icon = Icons.Default.SwapVert,
-                    label = stringResource(R.string.quickbar_sort),
-                    selected = false,
-                    selectedBg = selectedBg,
-                    selectedFg = selectedFg,
-                    unselectedFg = unselectedFg,
-                    onClick = {
-                        focusManager.clearFocus()
-                        onSortClick()
-                    }
-                )
+                // v2.6.0: 双行顶部栏模式下，排序/单双列/视图已上移至顶部第二行，此处仅在旧版/私密模式下保留
+                if (showLayoutActions) {
+                    // 1. ⇅ 排序
+                    QuickToolbarCapsule(
+                        icon = Icons.Default.SwapVert,
+                        label = stringResource(R.string.quickbar_sort),
+                        selected = false,
+                        selectedBg = selectedBg,
+                        selectedFg = selectedFg,
+                        unselectedFg = unselectedFg,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSortClick()
+                        }
+                    )
 
-                // 2. ⊞ 双列/单列
-                QuickToolbarCapsule(
-                    icon = if (isGrid) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
-                    label = stringResource(
-                        if (isGrid) R.string.quickbar_layout_grid else R.string.quickbar_layout_list
-                    ),
-                    selected = false,
-                    selectedBg = selectedBg,
-                    selectedFg = selectedFg,
-                    unselectedFg = unselectedFg,
-                    onClick = {
-                        focusManager.clearFocus()
-                        onToggleDisplayMode()
-                    }
-                )
+                    // 2. ⊞ 双列/单列
+                    QuickToolbarCapsule(
+                        icon = if (isGrid) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
+                        label = stringResource(
+                            if (isGrid) R.string.quickbar_layout_grid else R.string.quickbar_layout_list
+                        ),
+                        selected = false,
+                        selectedBg = selectedBg,
+                        selectedFg = selectedFg,
+                        unselectedFg = unselectedFg,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onToggleDisplayMode()
+                        }
+                    )
 
-                // 3. ≡ 摘要行数
-                QuickToolbarCapsule(
-                    icon = Icons.Outlined.ShortText,
-                    label = previewLabel,
-                    selected = notePreviewLength != NotePreviewLength.STANDARD,
-                    selectedBg = selectedBg,
-                    selectedFg = selectedFg,
-                    unselectedFg = unselectedFg,
-                    onClick = {
-                        focusManager.clearFocus()
-                        onCyclePreviewLength()
-                    }
-                )
+                    // 3. ≡ 摘要行数
+                    QuickToolbarCapsule(
+                        icon = Icons.Outlined.ShortText,
+                        label = previewLabel,
+                        selected = notePreviewLength != NotePreviewLength.STANDARD,
+                        selectedBg = selectedBg,
+                        selectedFg = selectedFg,
+                        unselectedFg = unselectedFg,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onCyclePreviewLength()
+                        }
+                    )
+                }
 
                 // 4. ☑ 待办
                 val todoSelected = currentFilter == NoteFilter.CHECKLIST_ONLY
@@ -777,4 +781,4 @@ private fun ColorFilterSwatch(
         )
     }
 }
-// Version: V2.0-HeyNote
+// Version: v2.6.0

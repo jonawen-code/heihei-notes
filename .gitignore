@@ -45,3 +45,8 @@ Thumbs.db
 test-apks/
 server-test/
 
+
+# Python
+__pycache__/
+*.py[cod]
+web-editor/.env

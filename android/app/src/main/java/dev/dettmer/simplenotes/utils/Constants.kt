@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.5.0-heynote
 package dev.dettmer.simplenotes.utils
 
 object Constants {
@@ -337,10 +337,14 @@ object Constants {
     // Enum-Name, nicht Ordinal: ein Ordinal bricht still, wenn die Reihenfolge sich ändert.
     const val KEY_NOTE_STATS_MODE = "note_stats_mode"
     const val DEFAULT_NOTE_STATS_MODE = "WORDS"
+
+    // V2.5.0-heynote: AI 问笔记（heynote-web-editor RAG 接口）服务地址与可选 Web 访问密码
+    const val KEY_AI_SERVER_URL = "ai_rag_server_url"
+    const val KEY_AI_WEB_PASSWORD = "ai_rag_web_password"
 }
 
 // ponytail: extension over a new class — single getInt call, no wrapper needed
 fun android.content.SharedPreferences.trashRetentionDays(): Int =
     getInt(Constants.KEY_TRASH_RETENTION_DAYS, Constants.DEFAULT_TRASH_RETENTION_DAYS)
         .coerceIn(Constants.MIN_TRASH_RETENTION_DAYS, Constants.MAX_TRASH_RETENTION_DAYS)
-// Version: 1.1.0-heynote
+// Version: V2.5.0-heynote

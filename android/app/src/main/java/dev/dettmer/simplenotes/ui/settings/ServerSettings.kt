@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: V2.5.0-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.content.Context
@@ -69,6 +69,26 @@ class ServerSettings(
 
     private val _password = MutableStateFlow(CredentialStore.getPassword(ctx.app).orEmpty())
     val password: StateFlow<String> = _password.asStateFlow()
+
+    // V2.5.0-heynote: AI 问笔记服务地址（heynote-web-editor）与可选 Web 访问密码
+    private val _aiServerUrl = MutableStateFlow(prefs.getString(Constants.KEY_AI_SERVER_URL, "").orEmpty())
+    val aiServerUrl: StateFlow<String> = _aiServerUrl.asStateFlow()
+
+    private val _aiWebPassword = MutableStateFlow(prefs.getString(Constants.KEY_AI_WEB_PASSWORD, "").orEmpty())
+    val aiWebPassword: StateFlow<String> = _aiWebPassword.asStateFlow()
+
+    fun updateAiServerUrl(url: String) {
+        val cleaned = url.trim()
+        _aiServerUrl.value = cleaned
+        prefs.edit { putString(Constants.KEY_AI_SERVER_URL, cleaned) }
+        dev.dettmer.simplenotes.rag.RagApiClient.clearSessionCookie()
+    }
+
+    fun updateAiWebPassword(password: String) {
+        _aiWebPassword.value = password
+        prefs.edit { putString(Constants.KEY_AI_WEB_PASSWORD, password) }
+        dev.dettmer.simplenotes.rag.RagApiClient.clearSessionCookie()
+    }
 
     /**
      * 🆕 v2.17.0: Der KeyStore konnte die Zugangsdaten nicht verschlüsseln, sie liegen im Klartext
@@ -391,6 +411,8 @@ class ServerSettings(
         confirmedSyncFolderName.value = readSyncFolderName()
         _syncFolderName.value = confirmedSyncFolderName.value
         _offlineMode.value = prefs.getBoolean(Constants.KEY_OFFLINE_MODE, Constants.DEFAULT_OFFLINE_MODE)
+        _aiServerUrl.value = prefs.getString(Constants.KEY_AI_SERVER_URL, "").orEmpty()
+        _aiWebPassword.value = prefs.getString(Constants.KEY_AI_WEB_PASSWORD, "").orEmpty()
     }
 
     /** Adresse aus dem aktuellen (noch unbestätigten) Protokoll und Host, ohne Umweg über [serverUrl]. */
@@ -429,3 +451,4 @@ class ServerSettings(
         }
     }
 }
+// Version: V2.5.0-heynote

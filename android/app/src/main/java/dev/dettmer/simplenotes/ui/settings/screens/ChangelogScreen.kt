@@ -1,3 +1,4 @@
+// Version: v2.6.0
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.compose.foundation.layout.Box
@@ -87,8 +88,8 @@ fun ChangelogScreen(onBack: () -> Unit) {
     LaunchedEffect(lang) {
         versions.clear()
         withContext(Dispatchers.IO) {
-            val file = if (lang == "de") "changelog.de.md" else "changelog.md"
-            val text = context.assets.open(file).bufferedReader().readText()
+            // v2.6.0: 统一读取黑笔记自有版本日志，避免展示上游 Simple Notes Sync 更新日志
+            val text = context.assets.open("changelog_heynote.md").bufferedReader().readText()
             val chunks = text.split(Regex("(?m)^## ")).drop(1).map { "## $it" }
             for (chunk in chunks) {
                 val blocks = MarkdownEngine.parse(chunk)
@@ -117,3 +118,4 @@ fun ChangelogScreen(onBack: () -> Unit) {
         }
     }
 }
+// Version: v2.6.0

@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: v2.6.1
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.activity.compose.BackHandler
@@ -105,6 +105,11 @@ fun ServerSettingsScreen(
     val credentialsUnencrypted by viewModel.server.credentialsUnencrypted.collectAsState() // 🆕 v2.17.0
     val isServerConfigured by viewModel.server.isServerConfigured.collectAsState()
     val certificatePrompt by viewModel.connection.certificatePrompt.collectAsState() // 🆕 v2.21.0
+    // v2.6.0: AI 问笔记服务配置状态（密码仅保留临时草稿，禁止明文回显已保存密码）
+    val aiServerUrl by viewModel.server.aiServerUrl.collectAsState()
+    val aiWebPassword by viewModel.server.aiWebPassword.collectAsState()
+    val hasSavedAiPassword = aiWebPassword.isNotEmpty()
+    var aiPasswordDraft by remember { mutableStateOf("") }
 
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -369,6 +374,102 @@ fun ServerSettingsScreen(
                     }
                 }
             )
+
+            // v2.6.0: AI 问笔记服务配置（通用化文案，纯云端模式）
+            SettingsGroup(
+                title = "AI 问笔记服务",
+                rows = listOf<GroupRow>(
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            OutlinedTextField(
+                                value = aiServerUrl,
+                                onValueChange = { viewModel.server.updateAiServerUrl(it) },
+                                label = { Text("AI 问笔记服务地址") },
+                                placeholder = { Text("https://your-server") },
+                                supportingText = { Text("填写 AI 问笔记服务地址（例如 https://your-server）") },
+                                leadingIcon = { Icon(Icons.Default.Language, null) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                            )
+                        }
+                    },
+                    { pos ->
+                        SettingsGroupCard(groupPosition = pos) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = aiPasswordDraft,
+                                    onValueChange = { aiPasswordDraft = it },
+                                    // v2.6.1: 未聚焦时也能常驻识别已配置状态，禁止明文回显
+                                    label = {
+                                        Text(
+                                            if (hasSavedAiPassword && aiPasswordDraft.isEmpty()) {
+                                                "Web 访问密码（已配置）"
+                                            } else {
+                                                "Web 访问密码（可选）"
+                                            }
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            if (hasSavedAiPassword) {
+                                                "已配置（••••••••），留空保持不变"
+                                            } else {
+                                                "请输入访问密码"
+                                            }
+                                        )
+                                    },
+                                    supportingText = {
+                                        Text(
+                                            if (hasSavedAiPassword) {
+                                                "已配置（••••••••），留空保持不变；如需修改请重新输入后点击保存"
+                                            } else {
+                                                "仅在服务端启用了访问密码时需要填写，输入后点击保存"
+                                            }
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Default.Lock, null) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                                ) {
+                                    if (hasSavedAiPassword) {
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = {
+                                                viewModel.server.updateAiWebPassword("")
+                                                aiPasswordDraft = ""
+                                            }
+                                        ) {
+                                            Text("清除密码")
+                                        }
+                                    }
+                                    androidx.compose.material3.Button(
+                                        onClick = {
+                                            viewModel.server.updateAiWebPassword(aiPasswordDraft)
+                                            aiPasswordDraft = ""
+                                        },
+                                        enabled = aiPasswordDraft.isNotEmpty(),
+                                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                            containerColor = androidx.compose.ui.graphics.Color(0xFF0062A1),
+                                            contentColor = androidx.compose.ui.graphics.Color.White
+                                        )
+                                    ) {
+                                        Text("保存密码")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+            )
         }
     }
 }
@@ -527,3 +628,4 @@ private const val DISABLED_AFFIX_ALPHA = 0.38f
 @Composable
 private fun affixColor(enabled: Boolean) =
     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED_AFFIX_ALPHA)
+// Version: v2.6.1

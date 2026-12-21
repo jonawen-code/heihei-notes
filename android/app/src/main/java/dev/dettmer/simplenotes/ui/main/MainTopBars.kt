@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: v2.6.0
 package dev.dettmer.simplenotes.ui.main
 
 import androidx.compose.animation.ContentTransform
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.NoteType
+import dev.dettmer.simplenotes.ui.main.components.TopBarAiAskButton
 import dev.dettmer.simplenotes.ui.main.components.TopBarCreateMenuButton
 import dev.dettmer.simplenotes.ui.main.components.TopBarLabelDropdownButton
 
@@ -72,6 +73,7 @@ internal fun MainTopBar(
     selectedLabelFilter: String? = null,
     onSelectLabelFilter: (String?) -> Unit = {},
     onPrivateSpaceClick: () -> Unit,
+    onAiAskClick: () -> Unit = {}, // V2.5.0-heynote: AI 问笔记入口
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
@@ -99,6 +101,7 @@ internal fun MainTopBar(
                 selectedLabelFilter = selectedLabelFilter,
                 onSelectLabelFilter = onSelectLabelFilter,
                 onPrivateSpaceClick = onPrivateSpaceClick,
+                onAiAskClick = onAiAskClick,
                 onSyncClick = onSyncClick,
                 onSettingsClick = onSettingsClick
             )
@@ -125,9 +128,11 @@ private fun TopBarActions(
     selectedLabelFilter: String?,
     onSelectLabelFilter: (String?) -> Unit,
     onPrivateSpaceClick: () -> Unit,
+    onAiAskClick: () -> Unit = {},
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
+    TopBarAiAskButton(onClick = onAiAskClick)
     TopBarLabelDropdownButton(
         summary = labelFilterSummary,
         selectedLabel = selectedLabelFilter,
@@ -138,12 +143,7 @@ private fun TopBarActions(
         onCreateNote = onCreateNote,
         onCreateFolder = onCreateFolder
     )
-    IconButton(onClick = onPrivateSpaceClick) {
-        Icon(
-            imageVector = Icons.Outlined.Lock,
-            contentDescription = stringResource(R.string.private_space_entry_cd)
-        )
-    }
+    // v2.6.0: 移除顶部栏私密图标，改为列表区域下拉触发打开私密空间
     IconButton(onClick = onFilterToggle) {
         Icon(
             imageVector = Icons.Outlined.Tune,
@@ -271,6 +271,7 @@ internal fun FolderTopBar(
     selectedLabelFilter: String? = null,
     onSelectLabelFilter: (String?) -> Unit = {},
     onPrivateSpaceClick: () -> Unit,
+    onAiAskClick: () -> Unit = {}, // V2.5.0-heynote: AI 问笔记入口
     onSyncClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
@@ -305,6 +306,7 @@ internal fun FolderTopBar(
                 selectedLabelFilter = selectedLabelFilter,
                 onSelectLabelFilter = onSelectLabelFilter,
                 onPrivateSpaceClick = onPrivateSpaceClick,
+                onAiAskClick = onAiAskClick,
                 onSyncClick = onSyncClick,
                 onSettingsClick = onSettingsClick
             )
@@ -446,4 +448,4 @@ internal fun folderNavTransition(forward: Boolean): ContentTransform {
         )
     }
 }
-// Version: V2.0-HeyNote
+// Version: v2.6.0

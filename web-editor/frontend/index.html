@@ -1049,6 +1049,475 @@
   .toast.show {
     opacity: 1;
   }
+
+  /* -----------------------------------------------------------------------
+   * AI Ask Notes Modal / Drawer (Purely Additive)
+   * ----------------------------------------------------------------------- */
+  .rag-entry-btn {
+    border: 1px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  .rag-entry-btn:hover {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  .rag-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: transparent;
+    pointer-events: none;
+    z-index: 950;
+    justify-content: flex-end;
+  }
+  .rag-backdrop.open {
+    display: flex;
+  }
+
+  .rag-drawer {
+    pointer-events: auto;
+    width: min(560px, 94vw);
+    height: 100vh;
+    background: var(--bg-app);
+    color: var(--text-primary);
+    border-left: 2px solid #0062A1;
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* v2.6.2: 对话流气泡与历史会话面板（工业蓝 #0062A1 高对比度） */
+  .rag-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rag-hdr-btn {
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    border-radius: 6px;
+    border: 1px solid #0062A1;
+    background: transparent;
+    color: #0062A1;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .rag-hdr-btn:hover,
+  .rag-hdr-btn.active {
+    background: #0062A1;
+    color: #ffffff;
+  }
+  .rag-history-panel {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-sidebar, #f4f7fb);
+  }
+  .rag-history-panel.open {
+    display: flex;
+  }
+  .rag-history-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 2px;
+  }
+  .rag-history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    cursor: pointer;
+    text-align: left;
+    font-size: 12.5px;
+  }
+  .rag-history-item:hover,
+  .rag-history-item.active {
+    border-color: #0062A1;
+    background: rgba(0, 98, 161, 0.08);
+  }
+  .rag-history-item-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .rag-history-item-meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .rag-history-del {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 0 3px;
+  }
+  .rag-history-del:hover {
+    color: #dc2626;
+  }
+  .rag-chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .rag-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rag-user-row {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .rag-user-bubble {
+    max-width: 88%;
+    background: #0062A1;
+    color: #ffffff;
+    padding: 9px 13px;
+    border-radius: 12px 12px 2px 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-weight: 500;
+  }
+  .rag-turn-card {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px;
+    background: var(--bg-sidebar, #f8fafc);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .rag-turn-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0062A1;
+  }
+  .rag-turn-time {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 400;
+    margin-left: 8px;
+  }
+  .rag-turn-engine {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(0, 98, 161, 0.12);
+    color: #0062A1;
+  }
+  .rag-turn-loading {
+    font-size: 13px;
+    color: var(--text-secondary);
+    padding: 4px 0;
+  }
+  .rag-turn-error {
+    font-size: 13px;
+    color: #b91c1c;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+
+  .rag-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--border-color);
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .rag-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rag-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 16px;
+    background: var(--bg-list);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+
+  .rag-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid var(--border-color);
+    background: var(--bg-badge);
+    color: var(--text-secondary);
+  }
+  .rag-status-badge.online {
+    background: var(--success-soft);
+    color: var(--success);
+    border-color: var(--success);
+  }
+  .rag-status-badge.cloud {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .rag-status-badge.offline {
+    background: #fef3c7;
+    color: #92400e;
+    border-color: #d97706;
+  }
+  [data-theme="dark"] .rag-status-badge.offline {
+    background: #451a03;
+    color: #fbbf24;
+    border-color: #b45309;
+  }
+
+  .rag-index-msg {
+    display: none;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  .rag-index-msg.visible {
+    display: block;
+  }
+  .rag-index-msg.error {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .rag-index-msg.ok {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+
+  .rag-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .rag-loading {
+    display: none;
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-list);
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .rag-loading.visible {
+    display: block;
+  }
+
+  .rag-error-box {
+    display: none;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1.5px solid #d97706;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  [data-theme="dark"] .rag-error-box {
+    background: #451a03;
+    color: #fbbf24;
+    border-color: #b45309;
+  }
+  .rag-error-box.visible {
+    display: block;
+  }
+
+  .rag-empty-tip {
+    padding: 24px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .rag-section-title {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .rag-answer-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
+  .rag-answer-box p {
+    margin: 0 0 8px 0;
+  }
+  .rag-answer-box p:last-child {
+    margin-bottom: 0;
+  }
+  .rag-answer-box code {
+    background: var(--bg-badge);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .rag-source-list,
+  .rag-enc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rag-source-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 7px;
+    padding: 8px 11px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .rag-source-item:hover {
+    border-color: var(--accent);
+    background: var(--bg-card-hover);
+  }
+
+  .rag-enc-box {
+    border: 1px solid #d97706;
+    border-left: 4px solid #d97706;
+    background: #fffbeb;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  [data-theme="dark"] .rag-enc-box {
+    background: #271b06;
+    border-color: #b45309;
+    border-left-color: #f59e0b;
+  }
+  .rag-enc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 7px 10px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .rag-enc-item:hover {
+    border-color: #d97706;
+  }
+  .rag-item-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rag-footer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-toolbar);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .rag-input {
+    flex: 1;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    padding: 8px 11px;
+    font-size: 15px;
+    outline: none;
+  }
+  .rag-input:focus {
+    border-color: var(--accent);
+  }
+  .rag-btn-disabled,
+  .rag-footer button:disabled,
+  .rag-status-bar button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 </style>
 </head>
 <body>
@@ -1124,6 +1593,7 @@
       <div class="list-header">
         <div class="list-title" id="listHeaderTitle">全部笔记</div>
         <div style="display:flex;gap:5px;">
+          <button class="rag-entry-btn" id="btnOpenRag" title="基于本地 Ollama 的 AI 问笔记">✨ AI 问笔记</button>
           <button class="icon-btn" id="btnRefresh" title="刷新列表">↻</button>
           <button class="btn-primary" id="btnNewNote">+ 新建</button>
         </div>
@@ -1267,6 +1737,40 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- AI ASK NOTES DRAWER (RAG) -->
+<div class="rag-backdrop" id="ragBackdrop" role="dialog" aria-modal="true" aria-label="AI 问笔记">
+  <div class="rag-drawer">
+    <div class="rag-header">
+      <div class="rag-title">✨ AI 问笔记 <span class="brand-ver">RAG</span></div>
+      <div class="rag-header-actions">
+        <button class="rag-hdr-btn" id="btnRagNewChat" title="开始新对话">+ 新建对话</button>
+        <button class="rag-hdr-btn" id="btnRagHistory" title="查看历史会话">历史记录</button>
+        <button class="icon-btn" id="btnCloseRag" title="关闭">✕ 关闭</button>
+      </div>
+    </div>
+
+    <div class="rag-status-bar">
+      <div class="rag-status-badge" id="ragStatusBadge">检测节点状态中...</div>
+      <button class="meta-btn" id="btnRagIndex" title="增量同步笔记向量索引">↻ 更新索引</button>
+    </div>
+    <div class="rag-index-msg" id="ragIndexMsg"></div>
+    <div class="rag-history-panel" id="ragHistoryPanel"></div>
+
+    <div class="rag-body" id="ragBody">
+      <div class="rag-empty-tip" id="ragEmptyTip">
+        输入自然语言问题，系统将在已索引的<strong>明文笔记</strong>中检索作答（命中标签时自动全量统计）。<br />
+        加密笔记仅使用明文标题做隐私提醒，绝不读取或发送正文。
+      </div>
+      <div class="rag-chat-list" id="ragChatList"></div>
+    </div>
+
+    <div class="rag-footer">
+      <input type="text" id="ragQueryInput" class="rag-input" placeholder="输入问题，按 Enter 发送..." autocomplete="off" />
+      <button class="btn-primary" id="btnRagAsk">提问</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -3042,6 +3546,531 @@
       await loadNotesList();
     }
   })();
+
+  // -------------------------------------------------------------------------
+  // AI Ask Notes (Local RAG Drawer) — Purely Additive
+  // -------------------------------------------------------------------------
+  const elRagBackdrop = $("ragBackdrop");
+  const elRagStatusBadge = $("ragStatusBadge");
+  const elBtnRagIndex = $("btnRagIndex");
+  const elRagIndexMsg = $("ragIndexMsg");
+  const elRagBody = $("ragBody");
+  const elRagEmptyTip = $("ragEmptyTip");
+  const elRagChatList = $("ragChatList");
+  const elRagHistoryPanel = $("ragHistoryPanel");
+  const elBtnRagNewChat = $("btnRagNewChat");
+  const elBtnRagHistory = $("btnRagHistory");
+  const elRagQueryInput = $("ragQueryInput");
+  const elBtnRagAsk = $("btnRagAsk");
+
+  const RAG_HISTORY_STORAGE_KEY = "heynote_rag_sessions_v1";
+  const RAG_MAX_SESSIONS = 30;
+  let ragBusy = false;
+  let ragSessions = loadRagSessions();
+  let activeRagSessionId = ragSessions.length > 0 ? ragSessions[0].id : null;
+
+  function loadRagSessions() {
+    try {
+      const raw = localStorage.getItem(RAG_HISTORY_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveRagSessions() {
+    try {
+      const trimmed = ragSessions.slice(0, RAG_MAX_SESSIONS);
+      localStorage.setItem(RAG_HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (_) {}
+  }
+
+  function getActiveRagSession() {
+    return ragSessions.find((s) => s.id === activeRagSessionId) || null;
+  }
+
+  function ensureActiveRagSession(firstQuestion) {
+    let sess = getActiveRagSession();
+    if (!sess) {
+      const title = (firstQuestion || "新对话").trim().slice(0, 28) || "新对话";
+      sess = {
+        id: `rag_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        title,
+        updatedAt: new Date().toISOString(),
+        messages: [],
+      };
+      ragSessions.unshift(sess);
+      activeRagSessionId = sess.id;
+    }
+    return sess;
+  }
+
+  function formatRagTime(iso) {
+    if (!iso) return "";
+    try {
+      const d = new Date(iso);
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      return `${mm}-${dd} ${hh}:${mi}`;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function renderRagHistoryPanel() {
+    elRagHistoryPanel.innerHTML = "";
+    const top = document.createElement("div");
+    top.className = "rag-history-top";
+    top.innerHTML = `<span>对话历史（${ragSessions.length}）</span>`;
+    if (ragSessions.length > 0) {
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "rag-history-del";
+      clearBtn.style.fontSize = "11px";
+      clearBtn.textContent = "清空全部";
+      clearBtn.addEventListener("click", () => {
+        if (!confirm("确定清空全部 AI 对话历史？")) return;
+        ragSessions = [];
+        activeRagSessionId = null;
+        saveRagSessions();
+        renderRagChatList();
+        renderRagHistoryPanel();
+      });
+      top.appendChild(clearBtn);
+    }
+    elRagHistoryPanel.appendChild(top);
+
+    if (ragSessions.length === 0) {
+      const empty = document.createElement("div");
+      empty.style.fontSize = "12px";
+      empty.style.color = "var(--text-secondary)";
+      empty.textContent = "暂无历史对话记录。";
+      elRagHistoryPanel.appendChild(empty);
+      return;
+    }
+
+    ragSessions.forEach((sess) => {
+      const row = document.createElement("div");
+      row.className = `rag-history-item${sess.id === activeRagSessionId ? " active" : ""}`;
+      row.addEventListener("click", () => {
+        activeRagSessionId = sess.id;
+        elRagHistoryPanel.classList.remove("open");
+        elBtnRagHistory.classList.remove("active");
+        renderRagChatList();
+      });
+
+      const titleEl = document.createElement("span");
+      titleEl.className = "rag-history-item-title";
+      titleEl.textContent = sess.title || "未命名对话";
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "rag-history-item-meta";
+      const cnt = Array.isArray(sess.messages) ? sess.messages.length : 0;
+      metaEl.textContent = `${cnt}轮 · ${formatRagTime(sess.updatedAt)}`;
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "rag-history-del";
+      delBtn.title = "删除该会话";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        ragSessions = ragSessions.filter((s) => s.id !== sess.id);
+        if (activeRagSessionId === sess.id) {
+          activeRagSessionId = ragSessions.length > 0 ? ragSessions[0].id : null;
+        }
+        saveRagSessions();
+        renderRagHistoryPanel();
+        renderRagChatList();
+      });
+
+      row.appendChild(titleEl);
+      row.appendChild(metaEl);
+      row.appendChild(delBtn);
+      elRagHistoryPanel.appendChild(row);
+    });
+  }
+
+  function renderRagChatList() {
+    elRagChatList.innerHTML = "";
+    const sess = getActiveRagSession();
+    const msgs = sess && Array.isArray(sess.messages) ? sess.messages : [];
+    elRagEmptyTip.style.display = msgs.length === 0 ? "block" : "none";
+
+    msgs.forEach((m) => {
+      const turn = document.createElement("div");
+      turn.className = "rag-turn";
+
+      // User question bubble
+      const userRow = document.createElement("div");
+      userRow.className = "rag-user-row";
+      const bubble = document.createElement("div");
+      bubble.className = "rag-user-bubble";
+      bubble.textContent = m.question || "";
+      userRow.appendChild(bubble);
+      turn.appendChild(userRow);
+
+      // Assistant card
+      const card = document.createElement("div");
+      card.className = "rag-turn-card";
+      const head = document.createElement("div");
+      head.className = "rag-turn-head";
+      const leftHead = document.createElement("span");
+      leftHead.textContent = "笔记回答";
+      if (m.timestamp) {
+        const tsSpan = document.createElement("span");
+        tsSpan.className = "rag-turn-time";
+        tsSpan.textContent = formatRagTime(m.timestamp);
+        leftHead.appendChild(tsSpan);
+      }
+      head.appendChild(leftHead);
+      if (m.engine) {
+        const eng = document.createElement("span");
+        eng.className = "rag-turn-engine";
+        eng.textContent = m.engine === "cloud" ? "云端" : "本地";
+        head.appendChild(eng);
+      }
+      card.appendChild(head);
+
+      if (m.loading) {
+        const ld = document.createElement("div");
+        ld.className = "rag-turn-loading";
+        ld.textContent = "正在检索笔记并生成回答...";
+        card.appendChild(ld);
+      } else if (m.error) {
+        const err = document.createElement("div");
+        err.className = "rag-turn-error";
+        err.textContent = m.error;
+        card.appendChild(err);
+      } else {
+        const ans = document.createElement("div");
+        ans.className = "rag-answer-box";
+        ans.innerHTML = renderRagAnswerHtml(m.answer || "");
+        card.appendChild(ans);
+
+        // Sources (deduplicated)
+        const seenSrc = new Set();
+        const uniqueSources = [];
+        for (const s of m.sources || []) {
+          if (!s || !s.rel_path || seenSrc.has(s.rel_path)) continue;
+          seenSrc.add(s.rel_path);
+          uniqueSources.push(s);
+        }
+        if (uniqueSources.length > 0) {
+          const srcTitle = document.createElement("div");
+          srcTitle.className = "rag-section-title";
+          srcTitle.textContent = "来源引用";
+          const srcList = document.createElement("div");
+          srcList.className = "rag-source-list";
+          uniqueSources.forEach((s) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "rag-source-item";
+            const folderTxt = s.folder ? `${s.folder} · ` : "";
+            btn.innerHTML = `<span>📄 ${escapeHtml(s.title)}</span><span class="rag-item-sub">${escapeHtml(folderTxt)}相关度 ${Number(s.score || 0).toFixed(2)}</span>`;
+            btn.addEventListener("click", () => openNoteByRagRef(s.rel_path, s.title));
+            srcList.appendChild(btn);
+          });
+          card.appendChild(srcTitle);
+          card.appendChild(srcList);
+        }
+
+        // Encrypted hints
+        const hints = m.encrypted_hints || [];
+        if (hints.length > 0) {
+          const encBox = document.createElement("div");
+          encBox.className = "rag-enc-box";
+          encBox.innerHTML = `<div class="rag-section-title" style="color:#b45309;">🔒 相关加密笔记提醒</div>`;
+          const encList = document.createElement("div");
+          encList.className = "rag-enc-list";
+          hints.forEach((h) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "rag-enc-item";
+            btn.innerHTML = `<span>🔒 ${escapeHtml(h.title)}</span><span class="rag-item-sub">未索引正文，点击直接查阅</span>`;
+            btn.addEventListener("click", () => openNoteByRagRef(h.rel_path, h.title));
+            encList.appendChild(btn);
+          });
+          encBox.appendChild(encList);
+          card.appendChild(encBox);
+        }
+      }
+
+      turn.appendChild(card);
+      elRagChatList.appendChild(turn);
+    });
+
+    elRagBody.scrollTop = elRagBody.scrollHeight;
+  }
+
+  function startNewRagChat() {
+    if (ragBusy) return;
+    activeRagSessionId = null;
+    elRagHistoryPanel.classList.remove("open");
+    elBtnRagHistory.classList.remove("active");
+    renderRagChatList();
+    elRagQueryInput.focus();
+  }
+
+  function toggleRagHistoryPanel() {
+    const willOpen = !elRagHistoryPanel.classList.contains("open");
+    if (willOpen) renderRagHistoryPanel();
+    elRagHistoryPanel.classList.toggle("open", willOpen);
+    elBtnRagHistory.classList.toggle("active", willOpen);
+  }
+
+  function openRagDrawer() {
+    elRagBackdrop.classList.add("open");
+    renderRagChatList();
+    fetchRagStatus();
+    setTimeout(() => elRagQueryInput.focus(), 50);
+  }
+
+  function closeRagDrawer() {
+    elRagBackdrop.classList.remove("open");
+  }
+
+  function setRagIndexMsg(text, kind) {
+    if (!text) {
+      elRagIndexMsg.className = "rag-index-msg";
+      elRagIndexMsg.textContent = "";
+      return;
+    }
+    elRagIndexMsg.textContent = text;
+    elRagIndexMsg.className = `rag-index-msg visible ${kind || ""}`.trim();
+  }
+
+  function renderRagAnswerHtml(rawText) {
+    const escaped = escapeHtml(rawText || "");
+    const paragraphs = escaped.split(/\n{2,}/);
+    return paragraphs
+      .map((p) => {
+        let html = p
+          .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\n/g, "<br />");
+        return `<p>${html}</p>`;
+      })
+      .join("");
+  }
+
+  async function fetchRagStatus() {
+    elRagStatusBadge.className = "rag-status-badge";
+    elRagStatusBadge.textContent = "检测节点状态中...";
+    try {
+      const resp = await fetch("/api/rag/status", { credentials: "same-origin" });
+      if (resp.status === 401) {
+        openLoginModal();
+        return;
+      }
+      if (!resp.ok) {
+        elRagStatusBadge.className = "rag-status-badge offline";
+        elRagStatusBadge.textContent = "本地算力节点未在线";
+        return;
+      }
+      const data = await resp.json();
+      if (data.online) {
+        elRagStatusBadge.className = "rag-status-badge online";
+        elRagStatusBadge.textContent = `本地 · 已索引 ${data.indexed_total} 篇`;
+      } else if (data.cloud_configured) {
+        elRagStatusBadge.className = "rag-status-badge cloud";
+        elRagStatusBadge.textContent = `云端模型 · 已索引 ${data.indexed_total} 篇`;
+      } else {
+        elRagStatusBadge.className = "rag-status-badge offline";
+        elRagStatusBadge.textContent = "本地算力节点未在线";
+      }
+    } catch (_) {
+      elRagStatusBadge.className = "rag-status-badge offline";
+      elRagStatusBadge.textContent = "本地算力节点未在线";
+    }
+  }
+
+  async function triggerRagIndex() {
+    if (ragBusy) return;
+    ragBusy = true;
+    elBtnRagIndex.disabled = true;
+    elBtnRagIndex.textContent = "⏳ 索引中...";
+    setRagIndexMsg("正在扫描并增量更新向量索引，请稍候...", "");
+
+    try {
+      const resp = await fetch("/api/rag/index", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      if (resp.status === 401) {
+        openLoginModal();
+        return;
+      }
+      if (resp.status === 503) {
+        setRagIndexMsg("本地算力节点未在线，请确认笔记本 Ollama 已开启", "error");
+        await fetchRagStatus();
+        return;
+      }
+      if (!resp.ok) {
+        let msg = `更新索引失败（HTTP ${resp.status}）`;
+        try {
+          const j = await resp.json();
+          if (j && j.detail) msg = j.detail;
+        } catch (_) {}
+        setRagIndexMsg(msg, "error");
+        return;
+      }
+      const stats = await resp.json();
+      const sec = ((stats.elapsed_ms || 0) / 1000).toFixed(2);
+      setRagIndexMsg(
+        `索引更新完成：新增/更新 ${stats.indexed || 0} 篇（含加密标题 ${stats.encrypted_indexed || 0}），跳过 ${stats.skipped || 0} 篇，清理 ${stats.deleted_removed || 0} 篇 · 耗时 ${sec}s`,
+        "ok"
+      );
+      await fetchRagStatus();
+    } catch (_) {
+      setRagIndexMsg("本地算力节点未在线，请确认笔记本 Ollama 已开启", "error");
+    } finally {
+      ragBusy = false;
+      elBtnRagIndex.disabled = false;
+      elBtnRagIndex.textContent = "↻ 更新索引";
+    }
+  }
+
+  async function openNoteByRagRef(relPath, title) {
+    let target = (state.notes || []).find((n) => n.rel_path === relPath);
+    if (!target) {
+      try {
+        const resp = await fetch("/api/notes?filter=all", { credentials: "same-origin" });
+        if (resp.ok) {
+          const data = await resp.json();
+          target = (data.notes || []).find((n) => n.rel_path === relPath) ||
+                   (data.notes || []).find((n) => n.title === title);
+        }
+      } catch (_) {}
+    }
+    if (!target) {
+      try {
+        const resp = await fetch("/api/notes?filter=archived", { credentials: "same-origin" });
+        if (resp.ok) {
+          const data = await resp.json();
+          target = (data.notes || []).find((n) => n.rel_path === relPath) ||
+                   (data.notes || []).find((n) => n.title === title);
+        }
+      } catch (_) {}
+    }
+    if (!target) {
+      showToast(`未在笔记列表中找到：《${title}》`);
+      return;
+    }
+    await selectNote(target.id);
+  }
+
+  async function submitRagAsk() {
+    if (ragBusy) return;
+    const query = (elRagQueryInput.value || "").trim();
+    if (!query) {
+      elRagQueryInput.focus();
+      return;
+    }
+
+    // v2.6.2: 提交后立即清空输入框，并将问题气泡追加到对话流
+    elRagQueryInput.value = "";
+    const sess = ensureActiveRagSession(query);
+    // v2.6.3: 组装当前会话最近 3 轮已完成问答作为多轮 history 透传给后端
+    const historyPayload = sess.messages
+      .filter((m) => !m.loading && !m.error && m.question && m.answer)
+      .slice(-3)
+      .map((m) => ({ question: m.question, answer: m.answer }));
+
+    const nowIso = new Date().toISOString();
+    const entry = {
+      question: query,
+      answer: "",
+      sources: [],
+      encrypted_hints: [],
+      engine: "",
+      error: "",
+      loading: true,
+      timestamp: nowIso,
+    };
+    sess.messages.push(entry);
+    sess.updatedAt = nowIso;
+    // Move active session to top of history
+    ragSessions = [sess, ...ragSessions.filter((s) => s.id !== sess.id)];
+    renderRagChatList();
+
+    ragBusy = true;
+    elBtnRagAsk.disabled = true;
+    elBtnRagIndex.disabled = true;
+
+    try {
+      const resp = await fetch("/api/rag/ask", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, history: historyPayload }),
+      });
+      if (resp.status === 401) {
+        entry.loading = false;
+        entry.error = "登录已过期，请重新登录";
+        openLoginModal();
+        return;
+      }
+      if (resp.status === 503) {
+        entry.loading = false;
+        entry.error = "算力节点暂未在线，请稍后重试";
+        await fetchRagStatus();
+        return;
+      }
+      if (!resp.ok) {
+        let msg = `提问失败（HTTP ${resp.status}）`;
+        try {
+          const j = await resp.json();
+          if (j && j.detail) msg = j.detail;
+        } catch (_) {}
+        entry.loading = false;
+        entry.error = msg;
+        return;
+      }
+
+      const data = await resp.json();
+      entry.loading = false;
+      entry.answer = data.answer || "";
+      entry.sources = Array.isArray(data.sources) ? data.sources : [];
+      entry.encrypted_hints = Array.isArray(data.encrypted_hints) ? data.encrypted_hints : [];
+      entry.engine = data.engine || "cloud";
+      sess.updatedAt = new Date().toISOString();
+      saveRagSessions();
+    } catch (_) {
+      entry.loading = false;
+      entry.error = "网络异常或服务暂不可用，请稍后重试";
+    } finally {
+      ragBusy = false;
+      elBtnRagAsk.disabled = false;
+      elBtnRagIndex.disabled = false;
+      renderRagChatList();
+      if (elRagHistoryPanel.classList.contains("open")) {
+        renderRagHistoryPanel();
+      }
+    }
+  }
+
+  $("btnOpenRag").addEventListener("click", openRagDrawer);
+  $("btnCloseRag").addEventListener("click", closeRagDrawer);
+  elBtnRagNewChat.addEventListener("click", startNewRagChat);
+  elBtnRagHistory.addEventListener("click", toggleRagHistoryPanel);
+  // v2.6.2: 移除点击面板外部自动关闭逻辑，仅保留「✕ 关闭」按钮与 Esc 键关闭，方便对照左侧笔记查看
+  elBtnRagIndex.addEventListener("click", triggerRagIndex);
+  elBtnRagAsk.addEventListener("click", submitRagAsk);
+  elRagQueryInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      submitRagAsk();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && elRagBackdrop.classList.contains("open")) {
+      closeRagDrawer();
+    }
+  });
 })();
 </script>
 </body>

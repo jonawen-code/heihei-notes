@@ -1,19 +1,23 @@
 # Version: V2.3.0-heynote
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
 import shutil
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger("heynote.web")
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -900,7 +904,7 @@ def get_note(note_id: str):
 
 
 @app.post("/api/notes", dependencies=[Depends(require_auth)])
-def create_note(payload: NoteCreateRequest):
+def create_note(payload: NoteCreateRequest, background_tasks: BackgroundTasks):
     if payload.body and contains_v1_payload(payload.body):
         raise HTTPException(status_code=403, detail="禁止在网页端创建包含旧版 ENC_V1 硬件加密块的笔记")
 
@@ -942,11 +946,12 @@ def create_note(payload: NoteCreateRequest):
         _raise_fs_error("新建笔记写入", target_path, exc)
 
     parsed = parse_markdown_file(target_path, folder)
+    background_tasks.add_task(_run_rag_index_background, "create")
     return to_detail(parsed)
 
 
 @app.put("/api/notes/{note_id}", dependencies=[Depends(require_auth)])
-def update_note(note_id: str, payload: NoteUpdateRequest):
+def update_note(note_id: str, payload: NoteUpdateRequest, background_tasks: BackgroundTasks):
     found = find_note_by_id(note_id)
     if not found:
         raise HTTPException(status_code=404, detail="笔记不存在")
@@ -1019,11 +1024,12 @@ def update_note(note_id: str, payload: NoteUpdateRequest):
             _raise_fs_error("重命名/移动后清理旧文件", old_path, exc)
 
     parsed = parse_markdown_file(target_path, new_folder)
+    background_tasks.add_task(_run_rag_index_background, "update")
     return to_detail(parsed)
 
 
 @app.delete("/api/notes/{note_id}", dependencies=[Depends(require_auth)])
-def delete_note(note_id: str):
+def delete_note(note_id: str, background_tasks: BackgroundTasks):
     found = find_note_by_id(note_id)
     if not found:
         raise HTTPException(status_code=404, detail="笔记不存在")
@@ -1063,6 +1069,7 @@ def delete_note(note_id: str):
             f.write(md_text)
     except (PermissionError, OSError) as exc:
         _raise_fs_error("软删除笔记写入", old_path, exc)
+    background_tasks.add_task(_run_rag_index_background, "delete")
     return {"ok": True, "id": note_id, "deleted": True, "deleted_at": now_iso}
 
 
@@ -1147,6 +1154,150 @@ def health():
         "notes_md_exists": NOTES_MD_DIR.exists(),
         "notes_assets_exists": NOTES_ASSETS_DIR.exists(),
     }
+
+
+# ---------------------------------------------------------------------------
+# Local RAG Endpoints
+# ---------------------------------------------------------------------------
+
+import sqlite3 as _sqlite3
+
+from backend.rag_service import (
+    OLLAMA_BASE_URL as RAG_OLLAMA_BASE_URL,
+    RAG_CHAT_MODEL,
+    RAG_DB_PATH,
+    RAG_EMBED_MODEL,
+    OllamaOfflineError,
+    ask_notes,
+    build_or_update_index,
+    check_ollama_health,
+    is_cloud_configured,
+)
+
+
+class RagAskRequest(BaseModel):
+    query: str
+    top_k: Optional[int] = None  # v2.6.4: 默认走后端 RAG_TOP_K (10)
+    history: Optional[List[Dict[str, Any]]] = None  # v2.6.3: Python 3.9 兼容的可选多轮历史
+
+
+def _get_rag_index_counts() -> Dict[str, int]:
+    counts = {"total": 0, "plain": 0, "encrypted": 0}
+    if not RAG_DB_PATH.exists():
+        return counts
+    try:
+        conn = _sqlite3.connect(str(RAG_DB_PATH), timeout=5.0)
+        try:
+            rows = conn.execute(
+                "SELECT is_encrypted, COUNT(*) FROM rag_notes GROUP BY is_encrypted"
+            ).fetchall()
+            for is_enc, cnt in rows:
+                c = int(cnt)
+                counts["total"] += c
+                if is_enc == 1:
+                    counts["encrypted"] += c
+                else:
+                    counts["plain"] += c
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return counts
+
+
+@app.get("/api/rag/status", dependencies=[Depends(require_auth)])
+def rag_status():
+    online = False
+    models: List[str] = []
+    error_msg: Optional[str] = None
+    try:
+        health_info = check_ollama_health()
+        online = bool(health_info.get("ok"))
+        models = list(health_info.get("models") or [])
+    except OllamaOfflineError as exc:
+        online = False
+        error_msg = str(exc)
+    except Exception as exc:
+        online = False
+        error_msg = str(exc)
+
+    counts = _get_rag_index_counts()
+    return {
+        "online": online,
+        "cloud_configured": is_cloud_configured(),
+        "ollama_base_url": RAG_OLLAMA_BASE_URL,
+        "embed_model": RAG_EMBED_MODEL,
+        "chat_model": RAG_CHAT_MODEL,
+        "models": models,
+        "error": error_msg,
+        "db_path": str(RAG_DB_PATH),
+        "indexed_total": counts["total"],
+        "indexed_plain": counts["plain"],
+        "indexed_encrypted": counts["encrypted"],
+    }
+
+
+def _run_rag_index_background(reason: str = "manual") -> None:
+    """Silently run incremental RAG indexing in the background."""
+    try:
+        stats = build_or_update_index()
+        logger.info(
+            "RAG 自动增量索引完成 [%s]: 新增/更新 %d (加密标题 %d), 跳过 %d, 清理 %d",
+            reason,
+            stats.get("indexed", 0),
+            stats.get("encrypted_indexed", 0),
+            stats.get("skipped", 0),
+            stats.get("deleted_removed", 0),
+        )
+    except OllamaOfflineError as exc:
+        logger.warning("RAG 自动增量索引跳过 [%s]: 本地算力节点未在线 (%s)", reason, exc)
+    except Exception as exc:
+        logger.warning("RAG 自动增量索引异常 [%s]: %s", reason, exc)
+
+
+RAG_SYNC_INTERVAL_SECONDS = max(10, int(os.environ.get("RAG_SYNC_INTERVAL_SECONDS", "60")))
+
+
+def _rag_periodic_sync_loop() -> None:
+    """Run incremental RAG sync once on startup, then every 60s (configurable)."""
+    _run_rag_index_background("startup")
+    while True:
+        time.sleep(RAG_SYNC_INTERVAL_SECONDS)
+        _run_rag_index_background("periodic_sync")
+
+
+@app.on_event("startup")
+def _startup_rag_sync() -> None:
+    """Kick off a non-blocking daemon thread on startup + periodic 60s sync."""
+    t = threading.Thread(
+        target=_rag_periodic_sync_loop,
+        daemon=True,
+        name="heynote-rag-periodic-sync",
+    )
+    t.start()
+
+
+@app.post("/api/rag/index", dependencies=[Depends(require_auth)])
+def rag_index():
+    start = time.perf_counter()
+    try:
+        stats = build_or_update_index()
+    except OllamaOfflineError as exc:
+        raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
+    elapsed_ms = int((time.perf_counter() - start) * 1000)
+    stats["elapsed_ms"] = elapsed_ms
+    return stats
+
+
+@app.post("/api/rag/ask", dependencies=[Depends(require_auth)])
+def rag_ask(req: RagAskRequest):
+    query = (req.query or "").strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="问题内容不能为空")
+    try:
+        return ask_notes(query, top_k=req.top_k, history=req.history)
+    except OllamaOfflineError as exc:
+        raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
 
 
 # ---------------------------------------------------------------------------

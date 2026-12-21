@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: v2.6.0
 package dev.dettmer.simplenotes.ui.main
 
 import android.content.Intent
@@ -70,6 +70,7 @@ import dev.dettmer.simplenotes.security.AppLock
 import dev.dettmer.simplenotes.security.PrivateSpaceLock
 import dev.dettmer.simplenotes.security.showPrivateSpacePrompt
 import dev.dettmer.simplenotes.sync.SyncStateManager
+import dev.dettmer.simplenotes.ui.main.components.AiAskNotesSheet
 import dev.dettmer.simplenotes.ui.main.components.BatchLabelDialog
 import dev.dettmer.simplenotes.ui.main.components.CreateFolderDialog
 import dev.dettmer.simplenotes.ui.main.components.DeleteSelectionDialog
@@ -84,6 +85,7 @@ import dev.dettmer.simplenotes.ui.main.components.SortDialog
 import dev.dettmer.simplenotes.ui.main.components.SyncCloudButton
 import dev.dettmer.simplenotes.ui.main.components.SyncProgressBanner
 import dev.dettmer.simplenotes.ui.main.components.SyncStatusDialog
+import dev.dettmer.simplenotes.ui.settings.SettingsRoute
 import dev.dettmer.simplenotes.ui.theme.LocalNewDesign
 import dev.dettmer.simplenotes.utils.ActivityLog
 import kotlinx.coroutines.launch
@@ -141,6 +143,7 @@ fun MainScreen(
     val context = LocalContext.current
     val activity = context as? FragmentActivity
     var showPrivateUnavailableDialog by remember { mutableStateOf(false) }
+    var showAiAskSheet by remember { mutableStateOf(false) } // V2.5.0-heynote: AI 问笔记轻量弹窗
     var canScrollToTop by remember { mutableStateOf(false) } // V2.4.0-heynote: 一键回顶按钮显隐状态
 
     // Step 4: 平板双栏右侧当前编辑目标；锁定或退出私密空间时立即清理右侧私密笔记状态
@@ -238,8 +241,8 @@ fun MainScreen(
 
     // 🔀 v1.8.0: Sort dialog state
     var showSortDialog by remember { mutableStateOf(false) }
-    // V2.0-HeyNote: 默认展开精简后的单行横向自适应快捷工具栏（仍可通过顶部图标一键折叠）
-    var showFilterRow by remember { mutableStateOf(true) }
+    // v2.6.0: 排序/单双列/视图已上移至顶部双行工具栏，筛选行默认收起（点击搜索框内筛选图标展开）
+    var showFilterRow by remember { mutableStateOf(false) }
     val sortOption by viewModel.query.sortOption.collectAsState()
     val sortDirection by viewModel.query.sortDirection.collectAsState()
     // 🆕 v1.9.0 (F06): Note filter state
@@ -428,7 +431,7 @@ fun MainScreen(
                             onLockAndExit = { viewModel.exitPrivateSpace() }
                         )
                     } else if (newDesign) {
-                        // UI-Beta (U5/U6): Suchfeld oben, App-Titel bzw. Ordnername als Ruhetext.
+                        // v2.6.0: 手机端双行高对比度工业蓝顶部栏
                         SearchTopBar(
                             placeholder = currentFolder ?: customAppTitle.ifBlank { stringResource(R.string.main_title) },
                             searchQuery = searchQuery,
@@ -446,17 +449,33 @@ fun MainScreen(
                                 viewModel.query.selectLabelFilter(it)
                             },
                             onPrivateSpaceClick = onOpenPrivateSpace,
+                            onAiAskClick = { showAiAskSheet = true },
+                            onSortClick = { showSortDialog = true },
+                            displayMode = displayMode,
+                            onToggleDisplayMode = { viewModel.display.toggleDisplayMode() },
+                            notePreviewLength = notePreviewLength,
+                            onCyclePreviewLength = { viewModel.display.cycleNotePreviewLength() },
+                            isSyncing = isSyncing || syncState == SyncStateManager.SyncState.SYNCING_SILENT,
+                            syncEnabled = isSyncAvailable,
+                            onSyncClick = {
+                                // v2.6.0: 点击「同步」直接按既定配置一键同步并给出状态反馈
+                                when {
+                                    !isSyncAvailable -> scope.launch {
+                                        snackbarHostState.showSnackbar("请先在设置中配置同步服务器")
+                                    }
+                                    isSyncing -> scope.launch {
+                                        snackbarHostState.showSnackbar("正在同步中，请稍候…")
+                                    }
+                                    else -> {
+                                        viewModel.sync.triggerManualSync(ActivityLog.Trigger.TOOLBAR)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("正在按当前配置一键同步…")
+                                        }
+                                    }
+                                }
+                            },
                             onSettingsClick = { onOpenSettings(null) },
-                            onSearchingChange = { searchFieldActive = it },
-                            syncAction = {
-                                SyncCloudButton(
-                                    state = syncStatusSummary.state,
-                                    // Auch der stille Sync beim Öffnen: der Ring zeigt, dass gerade abgeglichen wird.
-                                    isSyncing = isSyncing || syncState == SyncStateManager.SyncState.SYNCING_SILENT,
-                                    badgeCount = syncStatusSummary.badgeCount,
-                                    onClick = if (isSyncAvailable) ({ viewModel.sync.openSyncStatus() }) else null
-                                )
-                            }
+                            onSearchingChange = { searchFieldActive = it }
                         )
                     } else if (currentFolder != null) {
                         FolderTopBar(
@@ -475,6 +494,7 @@ fun MainScreen(
                                 viewModel.query.selectLabelFilter(it)
                             },
                             onPrivateSpaceClick = onOpenPrivateSpace,
+                            onAiAskClick = { showAiAskSheet = true },
                             onSyncClick = { viewModel.sync.triggerManualSync(ActivityLog.Trigger.TOOLBAR) },
                             onSettingsClick = { onOpenSettings(null) }
                         )
@@ -497,6 +517,7 @@ fun MainScreen(
                                 viewModel.query.selectLabelFilter(it)
                             },
                             onPrivateSpaceClick = onOpenPrivateSpace,
+                            onAiAskClick = { showAiAskSheet = true },
                             onSyncClick = { viewModel.sync.triggerManualSync(ActivityLog.Trigger.TOOLBAR) },
                             onSettingsClick = { onOpenSettings(null) }
                         )
@@ -519,10 +540,16 @@ fun MainScreen(
             },
             containerColor = MaterialTheme.colorScheme.surface
         ) { paddingValues ->
-            // 🌟 v1.6.0: PullToRefreshBox only enabled when sync available
+            // v2.6.0: 列表区域下拉触发打开私密空间（保留原有指纹/密码校验逻辑）
             PullToRefreshBox(
-                isRefreshing = isSyncing,
-                onRefresh = { if (isSyncAvailable) viewModel.sync.triggerManualSync(ActivityLog.Trigger.PULL_REFRESH) },
+                isRefreshing = if (inPrivateSpace) isSyncing else false,
+                onRefresh = {
+                    if (!inPrivateSpace) {
+                        onOpenPrivateSpace()
+                    } else if (isSyncAvailable) {
+                        viewModel.sync.triggerManualSync(ActivityLog.Trigger.PULL_REFRESH)
+                    }
+                },
                 // Nur oben: die Liste läuft unten hinter der Gestenleiste weiter,
                 // NotesList/NotesStaggeredGrid halten den Navbar-Abstand selbst im contentPadding.
                 modifier = Modifier
@@ -572,7 +599,8 @@ fun MainScreen(
                                 onSearchQueryChanged = { viewModel.query.setSearchQuery(it) },
                                 onSortClick = { showSortDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
-                                showSearchField = !newDesign || inPrivateSpace
+                                showSearchField = !newDesign || inPrivateSpace,
+                                showLayoutActions = !newDesign || inPrivateSpace
                             )
                         }
 
@@ -838,6 +866,37 @@ fun MainScreen(
             }
         }
 
+        // V2.5.0-heynote: AI 问笔记全宽轻量对话弹窗（纯云端模式，支持点击来源笔记直接跳转）
+        if (showAiAskSheet) {
+            AiAskNotesSheet(
+                onDismiss = { showAiAskSheet = false },
+                onOpenSourceNote = { src ->
+                    val targetTitle = src.title.trim()
+                    val targetFolder = src.folder?.trim().orEmpty()
+                    val stemFromPath = src.relPath.substringAfterLast('/').removeSuffix(".md").trim()
+                    val matched = notes.firstOrNull { n ->
+                        n.title.trim().equals(targetTitle, ignoreCase = true) &&
+                            n.folderName.orEmpty().trim().equals(targetFolder, ignoreCase = true)
+                    } ?: notes.firstOrNull { n ->
+                        n.title.trim().equals(targetTitle, ignoreCase = true)
+                    } ?: notes.firstOrNull { n ->
+                        stemFromPath.isNotEmpty() && n.title.trim().equals(stemFromPath, ignoreCase = true)
+                    }
+                    if (matched != null) {
+                        showAiAskSheet = false
+                        openNoteHandler(matched.id)
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("未在本地笔记中找到《$targetTitle》，请先同步或检查归档/私密空间")
+                        }
+                    }
+                },
+                onOpenServerSettings = {
+                    onOpenSettings(SettingsRoute.Server.route)
+                }
+            )
+        }
+
         if (showPrivateUnavailableDialog) {
             AlertDialog(
                 onDismissRequest = { showPrivateUnavailableDialog = false },
@@ -946,4 +1005,4 @@ fun MainScreen(
         } // end Row
     } // end BoxWithConstraints
 }
-// Version: V2.4.0-heynote
+// Version: v2.6.0

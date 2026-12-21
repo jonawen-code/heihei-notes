@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: v2.6.0
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.compose.foundation.Image
@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Policy
@@ -71,19 +70,13 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
             AppHeaderCard(viewModel)
 
             GroupHeader(stringResource(R.string.about_app_section))
+            // v2.6.0: 移除上游 Simple Notes Sync 贡献者入口，保留黑笔记更新日志
             SettingsCard(
                 icon = Icons.Default.History,
                 title = stringResource(R.string.about_changelog_title),
                 subtitle = stringResource(R.string.about_changelog_subtitle),
-                groupPosition = GroupPosition.FIRST,
+                groupPosition = GroupPosition.SINGLE,
                 onClick = { onNavigate(SettingsRoute.Changelog) }
-            )
-            SettingsCard(
-                icon = Icons.Default.Groups,
-                title = stringResource(R.string.contributors_title),
-                subtitle = stringResource(R.string.contributors_subtitle),
-                groupPosition = GroupPosition.LAST,
-                onClick = { onNavigate(SettingsRoute.Contributors) }
             )
 
             GroupHeader(stringResource(R.string.about_links_section))
@@ -222,4 +215,4 @@ private fun AppHeaderCard(viewModel: SettingsViewModel) {
         }
     }
 }
-// Version: 1.1.0-heynote
+// Version: v2.6.0
