@@ -1,4 +1,4 @@
-// Version: V2.6.0
+// Version: V2.6.2
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.foundation.BorderStroke
@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1120,7 +1119,7 @@ fun AiAskNotesSheet(
                                                     )
                                                 }
 
-                                                // V2.6.0: 并排流式来源引用卡片，去 null /，超过 4 条支持展开/收起
+                                                // V2.6.1: 与 Web 端完全一致的垂直单行来源引用列表（每行一条，左标题右文件夹·语义相关度，超过 4 条折叠）
                                                 if (entry.sources.isNotEmpty()) {
                                                     val isExpanded = expandedSourceIds.contains(entry.id)
                                                     val visibleSources = if (isExpanded || entry.sources.size <= 4) {
@@ -1130,14 +1129,13 @@ fun AiAskNotesSheet(
                                                     }
                                                     HorizontalDivider(color = palette.border)
                                                     Text(
-                                                        text = "来源引用笔记（点击跳转）",
+                                                        text = "来源引用",
                                                         color = palette.textSecondary,
                                                         fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Medium
+                                                        fontWeight = FontWeight.Bold
                                                     )
-                                                    FlowRow(
+                                                    Column(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
                                                         visibleSources.forEach { src ->
@@ -1148,39 +1146,54 @@ fun AiAskNotesSheet(
                                                                 Regex("^\\s*null\\s*/\\s*", RegexOption.IGNORE_CASE),
                                                                 ""
                                                             ).trim()
+                                                            val folderTxt = if (safeFolder != null) "$safeFolder · " else ""
+                                                            val scoreLabel = when {
+                                                                src.score >= 0.65 -> "高度相关"
+                                                                src.score >= 0.48 -> "中度相关"
+                                                                else -> "弱相关"
+                                                            }
                                                             Surface(
-                                                                shape = RoundedCornerShape(6.dp),
-                                                                color = palette.chipBg,
-                                                                border = BorderStroke(1.dp, palette.chipBorder),
-                                                                modifier = Modifier.clickable {
-                                                                    onOpenSourceNote(src)
-                                                                }
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .clickable { onOpenSourceNote(src) },
+                                                                shape = RoundedCornerShape(7.dp),
+                                                                color = palette.surface,
+                                                                border = BorderStroke(1.dp, palette.border)
                                                             ) {
                                                                 Row(
-                                                                    modifier = Modifier.padding(
-                                                                        horizontal = 8.dp,
-                                                                        vertical = 5.dp
-                                                                    ),
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
                                                                     verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                                    horizontalArrangement = Arrangement.SpaceBetween
                                                                 ) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Outlined.Description,
-                                                                        contentDescription = null,
-                                                                        tint = palette.chipText,
-                                                                        modifier = Modifier.size(13.dp)
-                                                                    )
+                                                                    Row(
+                                                                        modifier = Modifier.weight(1f),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Outlined.Description,
+                                                                            contentDescription = null,
+                                                                            tint = palette.textSecondary,
+                                                                            modifier = Modifier.size(14.dp)
+                                                                        )
+                                                                        Text(
+                                                                            text = safeTitle,
+                                                                            color = palette.textPrimary,
+                                                                            fontSize = 13.sp,
+                                                                            fontWeight = FontWeight.Medium,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    }
+                                                                    Spacer(modifier = Modifier.width(8.dp))
                                                                     Text(
-                                                                        text = if (safeFolder != null) {
-                                                                            "$safeFolder / $safeTitle"
-                                                                        } else {
-                                                                            safeTitle
-                                                                        },
-                                                                        color = palette.chipText,
+                                                                        text = "$folderTxt$scoreLabel",
+                                                                        color = palette.textSecondary,
                                                                         fontSize = 12.sp,
-                                                                        fontWeight = FontWeight.Medium,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        maxLines = 1
                                                                     )
                                                                 }
                                                             }
@@ -1305,4 +1318,4 @@ fun AiAskNotesSheet(
         }
     }
 }
-// Version: V2.6.0
+// Version: V2.6.2
