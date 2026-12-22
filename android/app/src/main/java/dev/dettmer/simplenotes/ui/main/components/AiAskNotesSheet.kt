@@ -1,4 +1,4 @@
-// Version: v2.6.1
+// Version: V2.6.0
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.foundation.BorderStroke
@@ -29,12 +29,24 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,8 +83,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.dettmer.simplenotes.rag.RagApiClient
 import dev.dettmer.simplenotes.rag.RagEncryptedHint
+import dev.dettmer.simplenotes.rag.RagMemoryItem
+import dev.dettmer.simplenotes.rag.RagSavedMessage
+import dev.dettmer.simplenotes.rag.RagSavedSession
 import dev.dettmer.simplenotes.rag.RagSourceNote
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 
 private data class AiChatEntry(
     val id: Long,
@@ -184,18 +203,55 @@ fun AiAskNotesSheet(
 
     var indexedTotal by remember { mutableStateOf<Int?>(null) }
     var cloudConfigured by remember { mutableStateOf<Boolean?>(null) }
+    // V2.6.0: 展示服务端返回的 web_version（如 Web v1.2.0）
+    var serverWebVersion by remember { mutableStateOf<String?>(null) }
     var statusLoading by remember { mutableStateOf(false) }
     var statusError by remember { mutableStateOf<String?>(null) }
 
+    // V2.6.0: 更新索引状态与提示
+    var isIndexing by remember { mutableStateOf(false) }
+    var indexMessage by remember { mutableStateOf<String?>(null) }
+    var indexMessageIsError by remember { mutableStateOf(false) }
+
+    // V2.6.0: 多轮会话、本地历史记录与跨对话长期记忆
+    val savedSessions = remember {
+        mutableStateListOf<RagSavedSession>().apply { addAll(RagApiClient.loadSessions(context)) }
+    }
+    var activeSessionId by remember { mutableStateOf(savedSessions.firstOrNull()?.id) }
+    var showHistoryPanel by remember { mutableStateOf(false) }
+    var showMemoryPanel by remember { mutableStateOf(false) }
+    var memoriesLoading by remember { mutableStateOf(false) }
+    var memoriesError by remember { mutableStateOf<String?>(null) }
+    val memories = remember { mutableStateListOf<RagMemoryItem>() }
+    val extractedCounts = remember { mutableMapOf<String, Int>() }
+
     var inputQuery by remember { mutableStateOf("") }
     var isAsking by remember { mutableStateOf(false) }
-    val messages = remember { mutableStateListOf<AiChatEntry>() }
+    val messages = remember {
+        mutableStateListOf<AiChatEntry>().apply {
+            savedSessions.firstOrNull()?.messages?.forEachIndexed { idx, m ->
+                add(
+                    AiChatEntry(
+                        id = System.nanoTime() + idx,
+                        question = m.question,
+                        answer = m.answer,
+                        sources = m.sources,
+                        encryptedHints = m.encryptedHints
+                    )
+                )
+            }
+        }
+    }
     val listState = rememberLazyListState()
+    val expandedSourceIds = remember { mutableStateListOf<Long>() }
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val inlineLinkColor = if (isDarkTheme) Color(0xFF03A9F4) else Color(0xFF0062A1)
 
     fun refreshStatus(url: String = serverUrl, pwd: String = webPassword) {
         if (url.isBlank()) {
             indexedTotal = null
             cloudConfigured = null
+            serverWebVersion = null
             statusError = "请先配置 AI 问笔记服务地址"
             return
         }
@@ -206,12 +262,14 @@ fun AiAskNotesSheet(
                 val res = RagApiClient.fetchStatus(url, pwd)
                 indexedTotal = res.indexedTotal
                 cloudConfigured = res.cloudConfigured
+                serverWebVersion = res.webVersion
                 if (!res.cloudConfigured) {
                     statusError = "服务端尚未配置云端模型参数"
                 }
             } catch (e: Exception) {
                 indexedTotal = null
                 cloudConfigured = null
+                serverWebVersion = null
                 statusError = e.message ?: "无法连接服务"
             } finally {
                 statusLoading = false
@@ -225,6 +283,129 @@ fun AiAskNotesSheet(
         }
     }
 
+    fun persistCurrentSession() {
+        val sid = activeSessionId ?: return
+        val completed = messages.filter { !it.isLoading && it.error.isNullOrBlank() && !it.answer.isNullOrBlank() }
+            .map {
+                RagSavedMessage(
+                    question = it.question,
+                    answer = it.answer.orEmpty(),
+                    sources = it.sources,
+                    encryptedHints = it.encryptedHints
+                )
+            }
+        if (completed.isEmpty()) return
+        val title = completed.first().question.trim().take(24).ifEmpty { "新对话" }
+        val updated = RagSavedSession(
+            id = sid,
+            title = title,
+            updatedAtMs = System.currentTimeMillis(),
+            messages = completed
+        )
+        val existingIdx = savedSessions.indexOfFirst { it.id == sid }
+        if (existingIdx >= 0) savedSessions.removeAt(existingIdx)
+        savedSessions.add(0, updated)
+        RagApiClient.saveSessions(context, savedSessions.toList())
+    }
+
+    fun triggerMemoryExtractSilently(sid: String?, turns: List<Pair<String, String>>) {
+        if (sid.isNullOrBlank() || turns.isEmpty() || serverUrl.isBlank()) return
+        val prevCount = extractedCounts[sid] ?: 0
+        if (prevCount >= turns.size) return
+        extractedCounts[sid] = turns.size
+        scope.launch {
+            runCatching {
+                RagApiClient.extractMemories(serverUrl, webPassword, turns)
+            }.onFailure {
+                if (extractedCounts[sid] == turns.size) extractedCounts[sid] = prevCount
+            }
+        }
+    }
+
+    fun loadMemories() {
+        if (serverUrl.isBlank()) {
+            memoriesError = "请先配置 AI 问笔记服务地址"
+            return
+        }
+        scope.launch {
+            memoriesLoading = true
+            memoriesError = null
+            try {
+                val list = RagApiClient.fetchMemories(serverUrl, webPassword)
+                memories.clear()
+                memories.addAll(list)
+            } catch (e: Exception) {
+                memoriesError = e.message ?: "加载记忆失败"
+            } finally {
+                memoriesLoading = false
+            }
+        }
+    }
+
+    fun startNewChat() {
+        if (isAsking) return
+        val turns = messages.filter { !it.isLoading && it.error.isNullOrBlank() && !it.answer.isNullOrBlank() }
+            .map { it.question to it.answer.orEmpty() }
+        triggerMemoryExtractSilently(activeSessionId, turns)
+        activeSessionId = null
+        messages.clear()
+        expandedSourceIds.clear()
+        showHistoryPanel = false
+        showMemoryPanel = false
+    }
+
+    fun switchToSession(session: RagSavedSession) {
+        if (isAsking) return
+        activeSessionId = session.id
+        messages.clear()
+        expandedSourceIds.clear()
+        session.messages.forEachIndexed { idx, m ->
+            messages.add(
+                AiChatEntry(
+                    id = System.nanoTime() + idx,
+                    question = m.question,
+                    answer = m.answer,
+                    sources = m.sources,
+                    encryptedHints = m.encryptedHints
+                )
+            )
+        }
+        showHistoryPanel = false
+    }
+
+    fun triggerIndexUpdate() {
+        if (isIndexing) return
+        if (serverUrl.isBlank()) {
+            showQuickConfig = true
+            statusError = "请先配置 AI 问笔记服务地址"
+            return
+        }
+        scope.launch {
+            isIndexing = true
+            indexMessageIsError = false
+            indexMessage = "正在增量更新索引，请稍候…"
+            try {
+                val stats = RagApiClient.triggerIndex(serverUrl, webPassword)
+                val sec = String.format(Locale.US, "%.2f", stats.elapsedMs / 1000.0)
+                indexMessage = "索引更新完成：新增/更新 ${stats.indexed} 篇，跳过 ${stats.skipped} 篇，清理 ${stats.deletedRemoved} 篇 · ${sec}s"
+                indexMessageIsError = false
+                refreshStatus()
+            } catch (e: Exception) {
+                indexMessage = e.message ?: "更新索引失败"
+                indexMessageIsError = true
+            } finally {
+                isIndexing = false
+            }
+        }
+    }
+
+    fun handleDismiss() {
+        val turns = messages.filter { !it.isLoading && it.error.isNullOrBlank() && !it.answer.isNullOrBlank() }
+            .map { it.question to it.answer.orEmpty() }
+        triggerMemoryExtractSilently(activeSessionId, turns)
+        onDismiss()
+    }
+
     fun submitQuestion() {
         val q = inputQuery.trim()
         if (q.isEmpty() || isAsking) return
@@ -233,6 +414,13 @@ fun AiAskNotesSheet(
             statusError = "请先配置 AI 问笔记服务地址"
             return
         }
+        if (activeSessionId == null) {
+            activeSessionId = "rag_${UUID.randomUUID().toString().take(8)}"
+        }
+        val historyPayload = messages
+            .filter { !it.isLoading && it.error.isNullOrBlank() && !it.answer.isNullOrBlank() }
+            .takeLast(RagApiClient.MAX_HISTORY_TURNS)
+            .map { it.question to it.answer.orEmpty() }
         inputQuery = ""
         val entryId = System.nanoTime()
         messages.add(AiChatEntry(id = entryId, question = q, isLoading = true))
@@ -243,7 +431,8 @@ fun AiAskNotesSheet(
                 val res = RagApiClient.askNotes(
                     baseUrl = serverUrl,
                     webPassword = webPassword,
-                    query = q
+                    query = q,
+                    history = historyPayload
                 )
                 val idx = messages.indexOfFirst { it.id == entryId }
                 if (idx >= 0) {
@@ -254,6 +443,7 @@ fun AiAskNotesSheet(
                         isLoading = false
                     )
                 }
+                persistCurrentSession()
             } catch (e: Exception) {
                 val idx = messages.indexOfFirst { it.id == entryId }
                 if (idx >= 0) {
@@ -271,15 +461,16 @@ fun AiAskNotesSheet(
         }
     }
 
+    val versionSuffix = serverWebVersion?.let { " · Web v$it" }.orEmpty()
     val statusText = when {
         statusLoading -> "云端模型 · 连接中…"
-        indexedTotal != null -> "云端模型 · 已索引 $indexedTotal 篇"
+        indexedTotal != null -> "云端模型 · 已索引 $indexedTotal 篇$versionSuffix"
         serverUrl.isBlank() -> "云端模型 · 未配置地址"
         else -> "云端模型 · 已索引 -- 篇"
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { handleDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -349,13 +540,265 @@ fun AiAskNotesSheet(
                                 tint = Color.White
                             )
                         }
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = { handleDismiss() }) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "关闭",
                                 tint = Color.White
                             )
                         }
+                    }
+
+                    // V2.6.0: 紧凑功能工具栏（新对话 / 历史 / 记忆 / 更新索引）
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(palette.cardBg)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            TextButton(
+                                onClick = { startNewChat() },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.primary)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("新对话", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.primary)
+                            }
+                            TextButton(
+                                onClick = {
+                                    val next = !showHistoryPanel
+                                    showHistoryPanel = next
+                                    if (next) showMemoryPanel = false
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (showHistoryPanel) palette.primary else palette.textSecondary)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("历史", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (showHistoryPanel) palette.primary else palette.textSecondary)
+                            }
+                            TextButton(
+                                onClick = {
+                                    val next = !showMemoryPanel
+                                    showMemoryPanel = next
+                                    if (next) {
+                                        showHistoryPanel = false
+                                        loadMemories()
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Filled.Psychology, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (showMemoryPanel) palette.primary else palette.textSecondary)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("记忆", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (showMemoryPanel) palette.primary else palette.textSecondary)
+                            }
+                        }
+                        TextButton(
+                            onClick = { triggerIndexUpdate() },
+                            enabled = !isIndexing,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            if (isIndexing) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = palette.primary)
+                            } else {
+                                Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.primary)
+                            }
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = if (isIndexing) "索引中…" else "更新索引",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = palette.border)
+
+                    // 索引结果提示条
+                    if (!indexMessage.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (indexMessageIsError) palette.errorBg else palette.chipBg)
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = indexMessage!!,
+                                color = if (indexMessageIsError) palette.errorText else palette.chipText,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { indexMessage = null }, modifier = Modifier.size(22.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "关闭提示", modifier = Modifier.size(14.dp), tint = if (indexMessageIsError) palette.errorText else palette.chipText)
+                            }
+                        }
+                    }
+
+                    // 历史会话面板
+                    if (showHistoryPanel) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.cardBg)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("历史对话（${savedSessions.size}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textSecondary)
+                                if (savedSessions.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = {
+                                            savedSessions.clear()
+                                            RagApiClient.saveSessions(context, emptyList())
+                                            activeSessionId = null
+                                            messages.clear()
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("清空全部", fontSize = 11.sp, color = palette.errorText)
+                                    }
+                                }
+                            }
+                            if (savedSessions.isEmpty()) {
+                                Text("暂无历史对话记录", fontSize = 12.sp, color = palette.textSecondary, modifier = Modifier.padding(vertical = 4.dp))
+                            } else {
+                                val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+                                savedSessions.take(8).forEach { sess ->
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { switchToSession(sess) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (sess.id == activeSessionId) palette.chipBg else palette.surface,
+                                        border = BorderStroke(1.dp, if (sess.id == activeSessionId) palette.primary else palette.border)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(sess.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("${sess.messages.size} 轮 · ${fmt.format(Date(sess.updatedAtMs))}", fontSize = 11.sp, color = palette.textSecondary)
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    savedSessions.removeAll { it.id == sess.id }
+                                                    RagApiClient.saveSessions(context, savedSessions.toList())
+                                                    if (activeSessionId == sess.id) {
+                                                        activeSessionId = null
+                                                        messages.clear()
+                                                    }
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除会话", modifier = Modifier.size(16.dp), tint = palette.textSecondary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = palette.border)
+                    }
+
+                    // 长期记忆面板（与 Web 端 /api/memory 同步）
+                    if (showMemoryPanel) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.cardBg)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("长期记忆（${memories.size}）", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.textSecondary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (messages.any { !it.isLoading && !it.answer.isNullOrBlank() }) {
+                                        TextButton(
+                                            onClick = {
+                                                val turns = messages.filter { !it.isLoading && it.error.isNullOrBlank() && !it.answer.isNullOrBlank() }
+                                                    .map { it.question to it.answer.orEmpty() }
+                                                scope.launch {
+                                                    memoriesLoading = true
+                                                    runCatching { RagApiClient.extractMemories(serverUrl, webPassword, turns) }
+                                                        .onSuccess { loadMemories() }
+                                                        .onFailure {
+                                                            memoriesError = it.message ?: "提取记忆失败"
+                                                            memoriesLoading = false
+                                                        }
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("提炼当前对话", fontSize = 11.sp, color = palette.primary)
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = { loadMemories() },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("刷新", fontSize = 11.sp, color = palette.primary)
+                                    }
+                                }
+                            }
+                            if (memoriesLoading) {
+                                Text("记忆加载中…", fontSize = 12.sp, color = palette.textSecondary)
+                            } else if (!memoriesError.isNullOrBlank()) {
+                                Text(memoriesError!!, fontSize = 12.sp, color = palette.errorText)
+                            } else if (memories.isEmpty()) {
+                                Text("暂无长期记忆。新对话或关闭弹窗后会自动从对话中提炼。", fontSize = 12.sp, color = palette.textSecondary)
+                            } else {
+                                memories.take(10).forEach { mem ->
+                                    val catLabel = when (mem.category) {
+                                        "preference" -> "偏好"
+                                        "correction" -> "纠错"
+                                        else -> "事实"
+                                    }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = palette.surface,
+                                        border = BorderStroke(1.dp, palette.border)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(catLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.primary)
+                                                Text(mem.content, fontSize = 12.5.sp, color = palette.textPrimary)
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        runCatching { RagApiClient.deleteMemory(serverUrl, webPassword, mem.id) }
+                                                            .onSuccess { loadMemories() }
+                                                    }
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(Icons.Filled.DeleteOutline, contentDescription = "删除记忆", modifier = Modifier.size(16.dp), tint = palette.textSecondary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = palette.border)
                     }
 
                     // 状态错误提示条（若有）
@@ -619,17 +1062,72 @@ fun AiAskNotesSheet(
                                             }
 
                                             else -> {
+                                                // V2.6.0: 解析回答正文中的《笔记标题》并渲染为可点击高亮链接
+                                                val answerAnnotated = remember(entry.answer, entry.sources, inlineLinkColor) {
+                                                    val raw = entry.answer.orEmpty()
+                                                    val refMap = LinkedHashMap<String, RagSourceNote>()
+                                                    entry.sources.forEach { s ->
+                                                        val cleanT = s.title.replace(Regex("^\\s*null\\s*/\\s*", RegexOption.IGNORE_CASE), "").trim()
+                                                        if (cleanT.isNotEmpty()) refMap[cleanT] = s
+                                                        val rawT = s.title.trim()
+                                                        if (rawT.isNotEmpty() && !refMap.containsKey(rawT)) refMap[rawT] = s
+                                                    }
+                                                    buildAnnotatedString {
+                                                        val regex = Regex("《([^》]+)》")
+                                                        var lastIdx = 0
+                                                        for (m in regex.findAll(raw)) {
+                                                            if (m.range.first > lastIdx) {
+                                                                append(raw.substring(lastIdx, m.range.first))
+                                                            }
+                                                            val inner = m.groupValues[1]
+                                                                .replace(Regex("^\\s*null\\s*/\\s*", RegexOption.IGNORE_CASE), "")
+                                                                .trim()
+                                                            val matched = refMap[inner] ?: refMap[m.groupValues[1].trim()]
+                                                            if (matched != null) {
+                                                                withLink(
+                                                                    LinkAnnotation.Clickable(
+                                                                        tag = "note_ref",
+                                                                        styles = TextLinkStyles(
+                                                                            style = SpanStyle(
+                                                                                color = inlineLinkColor,
+                                                                                fontWeight = FontWeight.SemiBold,
+                                                                                textDecoration = TextDecoration.Underline
+                                                                            )
+                                                                        ),
+                                                                        linkInteractionListener = {
+                                                                            onOpenSourceNote(matched)
+                                                                        }
+                                                                    )
+                                                                ) {
+                                                                    append(m.value)
+                                                                }
+                                                            } else {
+                                                                append(m.value)
+                                                            }
+                                                            lastIdx = m.range.last + 1
+                                                        }
+                                                        if (lastIdx < raw.length) {
+                                                            append(raw.substring(lastIdx))
+                                                        }
+                                                    }
+                                                }
                                                 SelectionContainer {
                                                     Text(
-                                                        text = entry.answer.orEmpty(),
+                                                        text = answerAnnotated,
                                                         color = palette.textPrimary,
                                                         fontSize = 16.sp,
                                                         lineHeight = 24.sp
                                                     )
                                                 }
 
-                                                // v2.6.1: 调小「来源引用」标题与标签字号并收紧内边距，突出上方回答正文
+                                                // V2.6.0: 并排流式来源引用卡片，去 null /，超过 4 条支持展开/收起
                                                 if (entry.sources.isNotEmpty()) {
+                                                    val isExpanded = expandedSourceIds.contains(entry.id)
+                                                    val visibleSources = if (isExpanded || entry.sources.size <= 4) {
+                                                        entry.sources
+                                                    } else {
+                                                        entry.sources.take(4)
+                                                    }
                                                     HorizontalDivider(color = palette.border)
                                                     Text(
                                                         text = "来源引用笔记（点击跳转）",
@@ -642,7 +1140,14 @@ fun AiAskNotesSheet(
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
-                                                        entry.sources.forEach { src ->
+                                                        visibleSources.forEach { src ->
+                                                            val safeFolder = src.folder?.trim()?.takeIf {
+                                                                it.isNotEmpty() && it.lowercase() !in setOf("null", "none", "~")
+                                                            }
+                                                            val safeTitle = src.title.replace(
+                                                                Regex("^\\s*null\\s*/\\s*", RegexOption.IGNORE_CASE),
+                                                                ""
+                                                            ).trim()
                                                             Surface(
                                                                 shape = RoundedCornerShape(6.dp),
                                                                 color = palette.chipBg,
@@ -666,10 +1171,10 @@ fun AiAskNotesSheet(
                                                                         modifier = Modifier.size(13.dp)
                                                                     )
                                                                     Text(
-                                                                        text = if (!src.folder.isNullOrBlank()) {
-                                                                            "${src.folder} / ${src.title}"
+                                                                        text = if (safeFolder != null) {
+                                                                            "$safeFolder / $safeTitle"
                                                                         } else {
-                                                                            src.title
+                                                                            safeTitle
                                                                         },
                                                                         color = palette.chipText,
                                                                         fontSize = 12.sp,
@@ -679,6 +1184,22 @@ fun AiAskNotesSheet(
                                                                     )
                                                                 }
                                                             }
+                                                        }
+                                                    }
+                                                    if (entry.sources.size > 4) {
+                                                        TextButton(
+                                                            onClick = {
+                                                                if (isExpanded) expandedSourceIds.remove(entry.id)
+                                                                else expandedSourceIds.add(entry.id)
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isExpanded) "收起" else "展开全部 (${entry.sources.size})",
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = inlineLinkColor
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -784,4 +1305,4 @@ fun AiAskNotesSheet(
         }
     }
 }
-// Version: v2.6.1
+// Version: V2.6.0

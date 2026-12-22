@@ -1,4 +1,4 @@
-// Version: v2.6.0
+// Version: V2.6.0
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.compose.foundation.Image
@@ -26,15 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toBitmap
 import dev.dettmer.simplenotes.BuildConfig
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.settings.SettingsRoute
@@ -134,7 +130,6 @@ fun AboutScreen(viewModel: SettingsViewModel, onNavigate: (SettingsRoute) -> Uni
  */
 @Composable
 private fun AppHeaderCard(viewModel: SettingsViewModel) {
-    val context = LocalContext.current
     val developerOptionsUnlocked by viewModel.debug.developerOptionsUnlocked.collectAsState()
 
     var tapCount by remember { mutableIntStateOf(0) }
@@ -158,22 +153,19 @@ private fun AppHeaderCard(viewModel: SettingsViewModel) {
             }
         }
     }
-    // Ganzes Launcher-Icon (Hintergrund + Vordergrund in Gerätemaske); painterResource kann kein adaptive-icon
-    // in echter Pixelgröße, sonst verzerren dp-Insets (Debug-Badge) und es wird unscharf
-    val iconPx = with(LocalDensity.current) { APP_ICON_SIZE.roundToPx() }
-    val appIcon = remember(iconPx) {
-        ContextCompat.getDrawable(context, R.mipmap.ic_launcher_round)?.toBitmap(iconPx, iconPx)?.asImageBitmap()
-    }
+    // V2.6.0: 直接使用透明底 PNG 资源 ic_heynote_logo，避免 AdaptiveIconDrawable 转 Bitmap 时出现黑色正方形底色
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     SettingsGroupCard(groupPosition = GroupPosition.SINGLE, onClick = onHeaderTap) {
         Column(
             modifier = Modifier.weight(1f).padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            appIcon?.let {
-                Image(bitmap = it, contentDescription = null, modifier = Modifier.size(APP_ICON_SIZE))
-                Spacer(modifier = Modifier.height(12.dp))
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_heynote_logo),
+                contentDescription = null,
+                modifier = Modifier.size(APP_ICON_SIZE)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.about_app_name),
                 style = MaterialTheme.typography.headlineSmall,
@@ -215,4 +207,4 @@ private fun AppHeaderCard(viewModel: SettingsViewModel) {
         }
     }
 }
-// Version: v2.6.0
+// Version: V2.6.0

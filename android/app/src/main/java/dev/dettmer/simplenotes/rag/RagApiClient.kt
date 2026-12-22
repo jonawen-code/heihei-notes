@@ -1,4 +1,4 @@
-// Version: v2.6.0
+// Version: V2.6.0
 package dev.dettmer.simplenotes.rag
 
 import android.content.Context
@@ -18,7 +18,9 @@ import java.util.concurrent.TimeUnit
 
 data class RagStatusResult(
     val cloudConfigured: Boolean,
-    val indexedTotal: Int
+    val indexedTotal: Int,
+    // V2.6.0: 兼容 Web 端 web-v1.2.0 新增的 web_version 字段
+    val webVersion: String? = null
 )
 
 data class RagSourceNote(
@@ -41,6 +43,35 @@ data class RagAskResult(
     val encryptedHints: List<RagEncryptedHint>
 )
 
+data class RagIndexResult(
+    val indexed: Int,
+    val encryptedIndexed: Int,
+    val skipped: Int,
+    val deletedRemoved: Int,
+    val elapsedMs: Long
+)
+
+data class RagMemoryItem(
+    val id: Int,
+    val category: String,
+    val content: String,
+    val updatedAt: String
+)
+
+data class RagSavedMessage(
+    val question: String,
+    val answer: String,
+    val sources: List<RagSourceNote> = emptyList(),
+    val encryptedHints: List<RagEncryptedHint> = emptyList()
+)
+
+data class RagSavedSession(
+    val id: String,
+    val title: String,
+    val updatedAtMs: Long,
+    val messages: List<RagSavedMessage>
+)
+
 class RagApiException(message: String, val httpCode: Int? = null) : IOException(message)
 
 /**
@@ -51,6 +82,9 @@ class RagApiException(message: String, val httpCode: Int? = null) : IOException(
 object RagApiClient {
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private const val SESSION_COOKIE_PREFIX = "heynote_session="
+    private const val KEY_RAG_SESSIONS = "heynote_rag_sessions_v1"
+    private const val MAX_RAG_SESSIONS = 30
+    const val MAX_HISTORY_TURNS = 8
 
     private val statusClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -64,6 +98,14 @@ object RagApiClient {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val indexClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .build()
     }
@@ -136,9 +178,11 @@ object RagApiClient {
                 webPassword = webPassword
             )
             val json = parseJsonObject(bodyStr)
+            val webVer = json.optString("web_version", "").trim().ifEmpty { null }
             RagStatusResult(
                 cloudConfigured = json.optBoolean("cloud_configured", false),
-                indexedTotal = json.optInt("indexed_total", 0)
+                indexedTotal = json.optInt("indexed_total", 0),
+                webVersion = webVer
             )
         }
 
@@ -146,7 +190,8 @@ object RagApiClient {
         baseUrl: String,
         webPassword: String,
         query: String,
-        topK: Int = 5
+        topK: Int = 10,
+        history: List<Pair<String, String>> = emptyList()
     ): RagAskResult = withContext(Dispatchers.IO) {
         val normalized = normalizeBaseUrl(baseUrl)
         if (normalized.isEmpty()) {
@@ -156,9 +201,21 @@ object RagApiClient {
         if (cleanQuery.isEmpty()) {
             throw RagApiException("请输入问题内容")
         }
+        val historyArr = JSONArray()
+        history.takeLast(MAX_HISTORY_TURNS).forEach { (q, a) ->
+            if (q.isNotBlank() && a.isNotBlank()) {
+                historyArr.put(
+                    JSONObject().apply {
+                        put("question", q)
+                        put("answer", a)
+                    }
+                )
+            }
+        }
         val payload = JSONObject().apply {
             put("query", cleanQuery)
             put("top_k", topK)
+            if (historyArr.length() > 0) put("history", historyArr)
         }.toString()
 
         val bodyStr = executeWithAuthRetry(
@@ -177,6 +234,189 @@ object RagApiClient {
             sources = sources,
             encryptedHints = encryptedHints
         )
+    }
+
+    suspend fun triggerIndex(baseUrl: String, webPassword: String): RagIndexResult =
+        withContext(Dispatchers.IO) {
+            val normalized = normalizeBaseUrl(baseUrl)
+            if (normalized.isEmpty()) {
+                throw RagApiException("请先配置 AI 问笔记服务地址")
+            }
+            val bodyStr = executeWithAuthRetry(
+                client = indexClient,
+                baseUrl = normalized,
+                path = "/api/rag/index",
+                jsonPayload = "{}",
+                webPassword = webPassword
+            )
+            val json = parseJsonObject(bodyStr)
+            RagIndexResult(
+                indexed = json.optInt("indexed", 0),
+                encryptedIndexed = json.optInt("encrypted_indexed", 0),
+                skipped = json.optInt("skipped", 0),
+                deletedRemoved = json.optInt("deleted_removed", 0),
+                elapsedMs = json.optLong("elapsed_ms", 0L)
+            )
+        }
+
+    suspend fun fetchMemories(baseUrl: String, webPassword: String): List<RagMemoryItem> =
+        withContext(Dispatchers.IO) {
+            val normalized = normalizeBaseUrl(baseUrl)
+            if (normalized.isEmpty()) {
+                throw RagApiException("请先配置 AI 问笔记服务地址")
+            }
+            val bodyStr = executeWithAuthRetry(
+                client = statusClient,
+                baseUrl = normalized,
+                path = "/api/memory",
+                jsonPayload = null,
+                webPassword = webPassword
+            )
+            val json = parseJsonObject(bodyStr)
+            val arr = json.optJSONArray("memories") ?: return@withContext emptyList()
+            val list = ArrayList<RagMemoryItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                list.add(
+                    RagMemoryItem(
+                        id = obj.optInt("id", 0),
+                        category = obj.optString("category", "fact").ifBlank { "fact" },
+                        content = obj.optString("content", ""),
+                        updatedAt = obj.optString("updated_at", "")
+                    )
+                )
+            }
+            list
+        }
+
+    suspend fun deleteMemory(baseUrl: String, webPassword: String, memoryId: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            val normalized = normalizeBaseUrl(baseUrl)
+            if (normalized.isEmpty()) return@withContext false
+            executeDeleteWithAuthRetry(
+                client = statusClient,
+                baseUrl = normalized,
+                path = "/api/memory/$memoryId",
+                webPassword = webPassword
+            )
+            true
+        }
+
+    suspend fun extractMemories(
+        baseUrl: String,
+        webPassword: String,
+        history: List<Pair<String, String>>
+    ): Int = withContext(Dispatchers.IO) {
+        val normalized = normalizeBaseUrl(baseUrl)
+        if (normalized.isEmpty() || history.isEmpty()) return@withContext 0
+        val arr = JSONArray()
+        history.takeLast(MAX_HISTORY_TURNS).forEach { (q, a) ->
+            if (q.isNotBlank() && a.isNotBlank()) {
+                arr.put(
+                    JSONObject().apply {
+                        put("question", q)
+                        put("answer", a)
+                    }
+                )
+            }
+        }
+        if (arr.length() == 0) return@withContext 0
+        val payload = JSONObject().put("history", arr).toString()
+        val bodyStr = executeWithAuthRetry(
+            client = askClient,
+            baseUrl = normalized,
+            path = "/api/memory/extract",
+            jsonPayload = payload,
+            webPassword = webPassword
+        )
+        val json = parseJsonObject(bodyStr)
+        val added = json.optJSONArray("added")?.length() ?: 0
+        val updated = json.optJSONArray("updated")?.length() ?: 0
+        added + updated
+    }
+
+    fun loadSessions(context: Context): List<RagSavedSession> {
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_RAG_SESSIONS, null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = ArrayList<RagSavedSession>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").ifBlank { continue }
+                val title = obj.optString("title", "新对话")
+                val updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                val msgsArr = obj.optJSONArray("messages") ?: JSONArray()
+                val msgs = ArrayList<RagSavedMessage>(msgsArr.length())
+                for (j in 0 until msgsArr.length()) {
+                    val m = msgsArr.optJSONObject(j) ?: continue
+                    val q = m.optString("q", "")
+                    val a = m.optString("a", "")
+                    if (q.isBlank() || a.isBlank()) continue
+                    msgs.add(
+                        RagSavedMessage(
+                            question = q,
+                            answer = a,
+                            sources = parseSources(m.optJSONArray("sources")),
+                            encryptedHints = parseEncryptedHints(m.optJSONArray("encrypted_hints"))
+                        )
+                    )
+                }
+                list.add(RagSavedSession(id, title, updatedAtMs, msgs))
+            }
+            list.sortedByDescending { it.updatedAtMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveSessions(context: Context, sessions: List<RagSavedSession>) {
+        val trimmed = sessions.sortedByDescending { it.updatedAtMs }.take(MAX_RAG_SESSIONS)
+        val arr = JSONArray()
+        trimmed.forEach { s ->
+            val msgsArr = JSONArray()
+            s.messages.forEach { m ->
+                val srcArr = JSONArray()
+                m.sources.forEach { src ->
+                    srcArr.put(
+                        JSONObject().apply {
+                            put("title", src.title)
+                            put("rel_path", src.relPath)
+                            if (src.folder != null) put("folder", src.folder)
+                            put("score", src.score)
+                        }
+                    )
+                }
+                val encArr = JSONArray()
+                m.encryptedHints.forEach { h ->
+                    encArr.put(
+                        JSONObject().apply {
+                            put("title", h.title)
+                            put("rel_path", h.relPath)
+                            if (h.folder != null) put("folder", h.folder)
+                            put("score", h.score)
+                        }
+                    )
+                }
+                msgsArr.put(
+                    JSONObject().apply {
+                        put("q", m.question)
+                        put("a", m.answer)
+                        put("sources", srcArr)
+                        put("encrypted_hints", encArr)
+                    }
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("title", s.title)
+                    put("updatedAtMs", s.updatedAtMs)
+                    put("messages", msgsArr)
+                }
+            )
+        }
+        val prefs = context.getSharedPreferences(Constants.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit { putString(KEY_RAG_SESSIONS, arr.toString()) }
     }
 
     private fun executeWithAuthRetry(
@@ -204,20 +444,45 @@ object RagApiClient {
         return firstResponse.second
     }
 
+    private fun executeDeleteWithAuthRetry(
+        client: OkHttpClient,
+        baseUrl: String,
+        path: String,
+        webPassword: String
+    ): String {
+        val first = executeRaw(client, baseUrl, path, jsonPayload = null, method = "DELETE")
+        if (first.first == 401) {
+            if (webPassword.isBlank()) {
+                throw RagApiException("服务端已开启密码保护，请填写 Web 访问密码", 401)
+            }
+            loginAndCacheCookie(baseUrl, webPassword)
+            val retry = executeRaw(client, baseUrl, path, jsonPayload = null, method = "DELETE")
+            if (retry.first !in 200..299) {
+                throw buildHttpError(retry.first, retry.second)
+            }
+            return retry.second
+        }
+        if (first.first !in 200..299) {
+            throw buildHttpError(first.first, first.second)
+        }
+        return first.second
+    }
+
     private fun executeRaw(
         client: OkHttpClient,
         baseUrl: String,
         path: String,
-        jsonPayload: String?
+        jsonPayload: String?,
+        method: String? = null
     ): Pair<Int, String> {
         val builder = Request.Builder().url(baseUrl + path)
         if (cachedCookieBaseUrl == baseUrl && !cachedSessionCookie.isNullOrBlank()) {
             builder.header("Cookie", cachedSessionCookie!!)
         }
-        if (jsonPayload != null) {
-            builder.post(jsonPayload.toRequestBody(JSON_MEDIA_TYPE))
-        } else {
-            builder.get()
+        when {
+            method == "DELETE" -> builder.delete()
+            jsonPayload != null -> builder.post(jsonPayload.toRequestBody(JSON_MEDIA_TYPE))
+            else -> builder.get()
         }
         try {
             client.newCall(builder.build()).execute().use { response ->
@@ -275,9 +540,10 @@ object RagApiClient {
     }
 
     private fun sanitizeErrorMessage(raw: String): String {
+        // V2.6.0: 直接透传后端返回的可读 JSON detail（含 503 硅基流动/配置提示），仅在纯 Ollama 离线时附带友好引导
         val lower = raw.lowercase()
-        return if (lower.contains("ollama") || raw.contains("本地算力")) {
-            "云端模型服务暂不可用，请检查服务端配置"
+        return if (lower.contains("ollama") && !raw.contains("硅基流动") && !raw.contains("SILICONFLOW")) {
+            "云端模型服务暂不可用，请检查服务端配置（$raw）"
         } else {
             raw
         }
@@ -291,6 +557,11 @@ object RagApiClient {
         }
     }
 
+    private fun cleanFolder(raw: String): String? {
+        val trimmed = raw.trim()
+        return if (trimmed.isEmpty() || trimmed.lowercase() in setOf("null", "none", "~")) null else trimmed
+    }
+
     private fun parseSources(array: JSONArray?): List<RagSourceNote> {
         if (array == null) return emptyList()
         val seenKeys = LinkedHashSet<String>()
@@ -300,7 +571,7 @@ object RagApiClient {
             val title = obj.optString("title", "").trim()
             val relPath = obj.optString("rel_path", "").trim()
             if (title.isEmpty() && relPath.isEmpty()) continue
-            val folder = obj.optString("folder", "").trim().ifEmpty { null }
+            val folder = cleanFolder(obj.optString("folder", ""))
             val dedupKey = "${folder.orEmpty()}|${title.ifEmpty { relPath }}"
             if (!seenKeys.add(dedupKey)) continue
             result.add(
@@ -324,7 +595,7 @@ object RagApiClient {
             val title = obj.optString("title", "").trim()
             val relPath = obj.optString("rel_path", "").trim()
             if (title.isEmpty() && relPath.isEmpty()) continue
-            val folder = obj.optString("folder", "").trim().ifEmpty { null }
+            val folder = cleanFolder(obj.optString("folder", ""))
             val dedupKey = "${folder.orEmpty()}|${title.ifEmpty { relPath }}"
             if (!seenKeys.add(dedupKey)) continue
             result.add(
@@ -339,4 +610,4 @@ object RagApiClient {
         return result
     }
 }
-// Version: v2.6.0
+// Version: V2.6.0
