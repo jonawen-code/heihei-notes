@@ -76,11 +76,19 @@ def _is_local_ollama_available() -> bool:
     _clear_local_ollama_offline()
     return True
 
-# SiliconFlow (OpenAI-compatible) cloud fallback configuration
+# SiliconFlow (OpenAI-compatible) cloud configuration
+# Default Embedding provider is "siliconflow" (BAAI/bge-m3).
+# Set RAG_EMBED_PROVIDER=ollama explicitly to use local Ollama embeddings.
+RAG_EMBED_PROVIDER = (os.environ.get("RAG_EMBED_PROVIDER", "siliconflow").strip().lower() or "siliconflow")
 SILICONFLOW_API_BASE = os.environ.get("SILICONFLOW_API_BASE", "https://api.siliconflow.cn/v1").rstrip("/")
 SILICONFLOW_API_KEY = os.environ.get("SILICONFLOW_API_KEY", "").strip()
 SILICONFLOW_CHAT_MODEL = os.environ.get("SILICONFLOW_CHAT_MODEL", "Qwen/Qwen2.5-7B-Instruct")
 SILICONFLOW_EMBED_MODEL = os.environ.get("SILICONFLOW_EMBED_MODEL", "BAAI/bge-m3")
+
+
+def _use_ollama_embedding() -> bool:
+    """Return True only when local Ollama embeddings are explicitly enabled via RAG_EMBED_PROVIDER=ollama."""
+    return RAG_EMBED_PROVIDER == "ollama"
 
 # v2.6.3: Generic OpenAI-compatible cloud LLM configuration (e.g. DeepSeek deepseek-flash)
 # Takes precedence over SILICONFLOW_* for chat completions when set. Keys are NEVER logged or echoed.
@@ -109,10 +117,19 @@ CHUNK_MAX_SIZE = 500
 CHUNK_MIN_SIZE = 400
 CHUNK_OVERLAP = 50
 
+RAG_PLAIN_MIN_SCORE = float(os.environ.get("RAG_PLAIN_MIN_SCORE", "0.42"))
+RAG_PLAIN_REL_MARGIN = float(os.environ.get("RAG_PLAIN_REL_MARGIN", "0.12"))
+RAG_FTS_MIN_SCORE = float(os.environ.get("RAG_FTS_MIN_SCORE", "0.34"))
+RAG_WEAK_TOP_SCORE_THRESHOLD = float(os.environ.get("RAG_WEAK_TOP_SCORE_THRESHOLD", "0.48"))
+RAG_WEAK_MAX_RESULTS = int(os.environ.get("RAG_WEAK_MAX_RESULTS", "3"))
 RAG_ENCRYPTED_MIN_SCORE = float(os.environ.get("RAG_ENCRYPTED_MIN_SCORE", "0.55"))
 RAG_ENCRYPTED_REL_MARGIN = float(os.environ.get("RAG_ENCRYPTED_REL_MARGIN", "0.15"))
+RAG_RRF_K = int(os.environ.get("RAG_RRF_K", "60"))
 
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
+SEMANTIC_HEADING_RE = re.compile(r"^\s*(#{1,3})\s+(.+?)\s*$")
+_FTS_ALNUM_RE = re.compile(r"[a-z0-9][a-z0-9._\-+]*")
+_FTS_CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
 
 
 # ---------------------------------------------------------------------------
@@ -185,6 +202,239 @@ def cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
     return dot / (math.sqrt(norm_a) * math.sqrt(norm_b))
 
 
+def _vector_norm(vec: List[float]) -> float:
+    if not vec:
+        return 0.0
+    return math.sqrt(sum(x * x for x in vec))
+
+
+def _cosine_with_norms(vec_a: List[float], norm_a: float, vec_b: List[float], norm_b: float) -> float:
+    if norm_a <= 0.0 or norm_b <= 0.0 or len(vec_a) != len(vec_b):
+        return 0.0
+    dot = 0.0
+    for a, b in zip(vec_a, vec_b):
+        dot += a * b
+    return dot / (norm_a * norm_b)
+
+
+def _tokenize_for_fts(text: str) -> str:
+    """
+    Zero-dependency tokenizer for SQLite FTS5 unicode61:
+    - Keeps ASCII words/models/numbers intact (e.g. nas, bge-m3, iphone15).
+    - Emits CJK bigrams + individual characters so Chinese recipe/proper-noun
+      queries match accurately without jieba or external extensions.
+    """
+    cleaned = (text or "").lower()
+    if not cleaned.strip():
+        return ""
+    tokens: List[str] = []
+    tokens.extend(_FTS_ALNUM_RE.findall(cleaned))
+    for seg in _FTS_CJK_RE.findall(cleaned):
+        n = len(seg)
+        if n == 1:
+            tokens.append(seg)
+        else:
+            for i in range(n - 1):
+                tokens.append(seg[i : i + 2])
+            if n <= 16:
+                for ch in seg:
+                    tokens.append(ch)
+    return " ".join(tokens)
+
+
+# Lightweight Chinese stop/colloquial phrases (longest first) stripped before FTS5 bigram generation
+_FTS_STOP_PHRASES: Tuple[str, ...] = (
+    "我想问一下", "请问一下", "帮我查一下", "帮我找一下", "能不能", "可以吗", "有没有",
+    "怎么样", "是什么", "为什么", "告诉我", "挺喜欢", "最喜欢", "比较喜欢",
+    "我是", "我在", "我有", "我的", "我们", "你是", "你的", "他是", "他的",
+    "还是", "或者", "非常", "特别", "比较", "喜欢", "讨厌", "平时", "经常",
+    "一直", "一般", "大概", "可能", "应该", "觉得", "感觉", "其实", "然后",
+    "因为", "所以", "但是", "不过", "虽然", "如果", "以及", "还有", "关于",
+    "相关", "方面", "一下", "一些", "一个", "一种", "这个", "那个", "这些",
+    "那些", "这里", "那里", "什么", "哪些", "怎么", "如何", "请问", "麻烦",
+    "帮我", "想要", "想找", "想看", "查找", "搜索", "查询", "总结", "归纳",
+    "概括", "列出", "清单", "全部", "多少", "几个", "几篇", "总数", "数量",
+    "笔记", "记录", "内容", "事情", "东西", "问题", "意思", "时候", "现在",
+    "最近", "以前", "今天", "昨天", "明天", "可以", "需要", "应该", "知道",
+    "看看", "说说", "聊聊", "推荐", "介绍", "整理",
+)
+
+# Broad identity/regional words demoted/dropped when concrete topic terms are present
+_FTS_BROAD_TERMS: Tuple[str, ...] = (
+    "广东人", "北京人", "上海人", "四川人", "湖南人", "湖北人", "浙江人", "江苏人",
+    "山东人", "福建人", "河南人", "河北人", "东北人", "重庆人", "台湾人", "香港人",
+    "中国人", "男生", "女生", "男人", "女人", "年轻人", "老年人", "老人", "小孩",
+    "广东", "北京", "上海", "深圳", "广州", "四川", "杭州", "成都", "中国",
+)
+
+# Targeted domain expansions for high-value concrete terms
+_FTS_QUERY_EXPANSIONS: Dict[str, Tuple[str, ...]] = {
+    "煲汤": ("炖汤", "老火汤", "汤谱", "汤"),
+    "炖汤": ("煲汤", "老火汤", "汤谱", "汤"),
+    "老火汤": ("煲汤", "炖汤", "汤"),
+    "喝汤": ("煲汤", "炖汤", "汤"),
+    "做菜": ("菜谱", "食谱"),
+    "做饭": ("菜谱", "食谱"),
+    "菜谱": ("食谱", "做法"),
+    "食谱": ("菜谱", "做法"),
+}
+
+
+def _strip_fts_noise_phrases(text: str) -> str:
+    """Remove colloquial filler/stop phrases while preserving segment boundaries."""
+    s = (text or "").lower()
+    for phrase in _FTS_STOP_PHRASES:
+        if phrase in s:
+            s = s.replace(phrase, " ")
+    return s
+
+
+def _build_fts_match_query(query: str) -> str:
+    """
+    Build a high-precision FTS5 OR query from user input:
+    - Strips colloquial/stop phrases (e.g. 我是 / 还是 / 喜欢 / 请问 / 一下).
+    - Drops broad regional/identity terms (e.g. 广东人 / 广东) when concrete topic terms exist.
+    - Expands unambiguous cooking/soup terms (e.g. 煲汤 -> 炖汤 / 汤).
+    """
+    raw_cleaned = (query or "").lower()
+    stripped = _strip_fts_noise_phrases(raw_cleaned)
+
+    # Track broad terms separately so we only fall back to them if nothing else remains
+    without_broad = stripped
+    broad_hits: List[str] = []
+    for bt in _FTS_BROAD_TERMS:
+        if bt in without_broad:
+            broad_hits.append(bt)
+            without_broad = without_broad.replace(bt, " ")
+
+    core_text = without_broad if re.search(r"[\u4e00-\u9fffa-z0-9]", without_broad) else stripped
+
+    terms: List[str] = []
+    seen: Set[str] = set()
+
+    def _add_term(t: str) -> None:
+        tok = (t or "").strip()
+        if tok and tok not in seen:
+            seen.add(tok)
+            terms.append(tok)
+
+    # Keep ASCII words/model numbers intact (high precision)
+    for t in _FTS_ALNUM_RE.findall(core_text):
+        _add_term(t)
+
+    # Extract CJK terms from cleaned segments (no cross-phrase boundary bigrams)
+    for seg in _FTS_CJK_RE.findall(core_text):
+        if len(seg) == 1:
+            _add_term(seg)
+        else:
+            for i in range(len(seg) - 1):
+                bg = seg[i : i + 2]
+                _add_term(bg)
+                if bg in _FTS_QUERY_EXPANSIONS:
+                    for exp in _FTS_QUERY_EXPANSIONS[bg]:
+                        _add_term(exp)
+            if seg in _FTS_QUERY_EXPANSIONS:
+                for exp in _FTS_QUERY_EXPANSIONS[seg]:
+                    _add_term(exp)
+
+    # Fall back to broad terms only if the query contained nothing else
+    if not terms and broad_hits:
+        for bh in broad_hits:
+            if len(bh) >= 2:
+                _add_term(bh[:2])
+
+    if not terms:
+        return ""
+    # Quote each term so hyphens/dots never trigger FTS5 operator syntax errors
+    return " OR ".join(f'"{t}"' for t in terms[:24])
+
+
+# ---------------------------------------------------------------------------
+# In-memory Vector Cache (1000-5000 note scale acceleration)
+# ---------------------------------------------------------------------------
+
+_CACHE_LOCK = threading.Lock()
+_VECTOR_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def _invalidate_vector_cache(db_path: Optional[Path] = None) -> None:
+    with _CACHE_LOCK:
+        if db_path is None:
+            _VECTOR_CACHE.clear()
+        else:
+            key = str(Path(db_path).resolve())
+            _VECTOR_CACHE.pop(key, None)
+
+
+def _get_cached_vectors(target_db: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Return cached (plain_entries, enc_entries) with pre-unpacked float vectors
+    and precomputed L2 norms. Automatically refreshes if the DB file mtime changes.
+    """
+    key = str(target_db.resolve())
+    try:
+        st = target_db.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = (0, 0)
+
+    with _CACHE_LOCK:
+        entry = _VECTOR_CACHE.get(key)
+        if entry is not None and entry.get("stamp") == stamp:
+            return entry["plain"], entry["enc"]
+
+    plain_entries: List[Dict[str, Any]] = []
+    enc_entries: List[Dict[str, Any]] = []
+    conn = _connect(target_db)
+    try:
+        cursor = conn.execute(
+            """
+            SELECT c.id, c.rel_path, c.chunk_index, c.title, c.is_encrypted,
+                   c.content, c.embedding, n.folder
+            FROM rag_chunks c
+            LEFT JOIN rag_notes n ON c.rel_path = n.rel_path
+            """
+        )
+        for row in cursor:
+            emb = unpack_embedding(row["embedding"])
+            if not emb:
+                continue
+            norm = _vector_norm(emb)
+            if row["is_encrypted"] == 1:
+                enc_entries.append(
+                    {
+                        "rel_path": row["rel_path"],
+                        "title": row["title"],
+                        "folder": _clean_folder(row["folder"]),
+                        "embedding": emb,
+                        "norm": norm,
+                    }
+                )
+            else:
+                plain_entries.append(
+                    {
+                        "id": row["id"],
+                        "rel_path": row["rel_path"],
+                        "chunk_index": row["chunk_index"],
+                        "title": row["title"],
+                        "folder": _clean_folder(row["folder"]),
+                        "content": row["content"],
+                        "embedding": emb,
+                        "norm": norm,
+                    }
+                )
+    finally:
+        conn.close()
+
+    with _CACHE_LOCK:
+        _VECTOR_CACHE[key] = {
+            "stamp": stamp,
+            "plain": plain_entries,
+            "enc": enc_entries,
+        }
+    return plain_entries, enc_entries
+
+
 # ---------------------------------------------------------------------------
 # SQLite Database Layer
 # ---------------------------------------------------------------------------
@@ -243,6 +493,21 @@ def init_db(db_path: Optional[Path] = None) -> Path:
             );
             """
         )
+        # SQLite FTS5 virtual table for hybrid keyword + vector (RRF) search
+        try:
+            conn.execute(
+                """
+                CREATE VIRTUAL TABLE IF NOT EXISTS rag_fts USING fts5(
+                    rel_path UNINDEXED,
+                    title,
+                    labels,
+                    body_tokens,
+                    tokenize = 'unicode61'
+                );
+                """
+            )
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
     finally:
         conn.close()
@@ -308,7 +573,14 @@ def check_ollama_health() -> Dict[str, Any]:
 
 
 def get_embedding(text: str, model: Optional[str] = None) -> List[float]:
-    """Fetch embedding vector from Ollama /api/embeddings."""
+    """
+    Fetch embedding vector.
+    - Default (RAG_EMBED_PROVIDER != 'ollama'): directly call SiliconFlow API (BAAI/bge-m3)
+      to avoid waiting 30s on an offline local Ollama node.
+    - When RAG_EMBED_PROVIDER=ollama is explicitly set: call local Ollama /api/embeddings.
+    """
+    if not _use_ollama_embedding():
+        return get_cloud_embedding(text, model=model)
     use_model = model or RAG_EMBED_MODEL
     resp = _ollama_request(
         "/api/embeddings",
@@ -352,8 +624,8 @@ def _siliconflow_request(
     payload: Dict[str, Any],
     timeout: float = OLLAMA_CHAT_TIMEOUT,
 ) -> Dict[str, Any]:
-    if not is_cloud_configured():
-        raise OllamaOfflineError("未配置 SILICONFLOW_API_KEY，无法启用云端兜底")
+    if not SILICONFLOW_API_KEY:
+        raise RuntimeError("未配置 SILICONFLOW_API_KEY，无法调用硅基流动 BAAI/bge-m3 Embedding 接口")
     url = f"{SILICONFLOW_API_BASE}{endpoint}"
     headers = {
         "Accept": "application/json",
@@ -556,6 +828,70 @@ def chunk_markdown_body(
     return chunks
 
 
+def chunk_markdown_with_headings(
+    body: str,
+    target_size: int = CHUNK_TARGET_SIZE,
+    max_size: int = CHUNK_MAX_SIZE,
+    overlap: int = CHUNK_OVERLAP,
+) -> List[Tuple[Optional[str], str]]:
+    """
+    Heading-aware semantic chunker:
+    - Short notes (<= CHUNK_MAX_SIZE, e.g. ~100 chars) stay intact as a single chunk.
+    - Long notes / multi-topic lists split primarily along Markdown # / ## / ### headings,
+      attaching the owning heading to each chunk for ``标题：{title} > {heading}`` metadata.
+    - Any section exceeding CHUNK_MAX_SIZE falls back to ``chunk_markdown_body()``.
+    """
+    cleaned = (body or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        return []
+
+    # Fast path: short note stays as a single unsplit chunk
+    if len(cleaned) <= max_size:
+        first_line = cleaned.split("\n", 1)[0]
+        m = SEMANTIC_HEADING_RE.match(first_line)
+        heading = m.group(2).strip() if m else None
+        return [(heading, cleaned)]
+
+    sections: List[Tuple[Optional[str], List[str]]] = []
+    current_heading: Optional[str] = None
+    buf: List[str] = []
+
+    for line in cleaned.split("\n"):
+        m = SEMANTIC_HEADING_RE.match(line)
+        if m:
+            if buf:
+                sec_text = "\n".join(buf).strip()
+                if sec_text:
+                    sections.append((current_heading, buf))
+            current_heading = m.group(2).strip() or None
+            buf = [line]
+        else:
+            buf.append(line)
+
+    if buf:
+        sec_text = "\n".join(buf).strip()
+        if sec_text:
+            sections.append((current_heading, buf))
+
+    result: List[Tuple[Optional[str], str]] = []
+    for heading, lines in sections:
+        sec_text = "\n".join(lines).strip()
+        if not sec_text:
+            continue
+        if len(sec_text) <= max_size:
+            result.append((heading, sec_text))
+        else:
+            sub_chunks = chunk_markdown_body(
+                sec_text,
+                target_size=target_size,
+                max_size=max_size,
+                overlap=overlap,
+            )
+            for sc in sub_chunks:
+                result.append((heading, sc))
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Incremental Indexing
 # ---------------------------------------------------------------------------
@@ -602,8 +938,8 @@ def _build_or_update_index_locked(db_path: Optional[Path] = None) -> Dict[str, A
 
         for file_path, rel_folder in iter_md_files():
             try:
-                # v2.6.2: 带元数据前缀的索引版本盐，确保旧索引会自动重算并注入 标题/标签/时间
-                content_hash = f"meta_v2:{_compute_file_sha256(file_path)}"
+                # v3: 带标题级语义切块 + FTS5 全文索引版本盐
+                content_hash = f"meta_v3:{_compute_file_sha256(file_path)}"
                 note = parse_markdown_file(file_path, rel_folder)
             except Exception as exc:
                 errors.append(f"{file_path.name}: {exc}")
@@ -645,22 +981,34 @@ def _build_or_update_index_locked(db_path: Optional[Path] = None) -> Dict[str, A
                 rows_to_insert.append(
                     (rel_path, 0, title, 1, "", pack_embedding(vec))
                 )
+                fts_body_tokens = ""
             else:
                 body = note.get("body") or ""
-                chunks = chunk_markdown_body(body)
-                if not chunks:
+                heading_chunks = chunk_markdown_with_headings(body)
+                if not heading_chunks:
                     embed_text = f"{meta_header}\n正文："
                     vec = get_embedding(embed_text)
                     rows_to_insert.append(
                         (rel_path, 0, title, 0, embed_text, pack_embedding(vec))
                     )
                 else:
-                    for idx, chunk_text in enumerate(chunks):
-                        embed_text = f"{meta_header}\n正文：{chunk_text}"
+                    for idx, (sub_heading, chunk_text) in enumerate(heading_chunks):
+                        if sub_heading and sub_heading != title:
+                            chunk_header = (
+                                f"标题：{title} > {sub_heading}\n"
+                                f"标签：{tags_str}\n"
+                                f"时间：{updated_at}"
+                            )
+                            if folder:
+                                chunk_header += f"\n文件夹：{folder}"
+                        else:
+                            chunk_header = meta_header
+                        embed_text = f"{chunk_header}\n正文：{chunk_text}"
                         vec = get_embedding(embed_text)
                         rows_to_insert.append(
                             (rel_path, idx, title, 0, embed_text, pack_embedding(vec))
                         )
+                fts_body_tokens = _tokenize_for_fts(body)
 
             now_iso = _utc_now_iso()
             conn.execute("DELETE FROM rag_chunks WHERE rel_path = ?", (rel_path,))
@@ -684,6 +1032,19 @@ def _build_or_update_index_locked(db_path: Optional[Path] = None) -> Dict[str, A
                 """,
                 rows_to_insert,
             )
+            try:
+                conn.execute("DELETE FROM rag_fts WHERE rel_path = ?", (rel_path,))
+                conn.execute(
+                    "INSERT INTO rag_fts (rel_path, title, labels, body_tokens) VALUES (?, ?, ?, ?)",
+                    (
+                        rel_path,
+                        _tokenize_for_fts(title),
+                        _tokenize_for_fts(tags_str),
+                        fts_body_tokens,
+                    ),
+                )
+            except sqlite3.OperationalError:
+                pass
             conn.commit()
 
             indexed += 1
@@ -695,8 +1056,15 @@ def _build_or_update_index_locked(db_path: Optional[Path] = None) -> Dict[str, A
         if stale_paths:
             conn.executemany("DELETE FROM rag_chunks WHERE rel_path = ?", [(p,) for p in stale_paths])
             conn.executemany("DELETE FROM rag_notes WHERE rel_path = ?", [(p,) for p in stale_paths])
+            try:
+                conn.executemany("DELETE FROM rag_fts WHERE rel_path = ?", [(p,) for p in stale_paths])
+            except sqlite3.OperationalError:
+                pass
             conn.commit()
             deleted_removed = len(stale_paths)
+
+        if indexed > 0 or deleted_removed > 0:
+            _invalidate_vector_cache(target_db)
 
         return {
             "db_path": str(target_db),
@@ -735,7 +1103,10 @@ def search_notes(
         return {"query": "", "results": [], "encrypted_hints": [], "engine": "local"}
 
     target_db = init_db(db_path)
-    if prefer_cloud and is_cloud_configured():
+    if not _use_ollama_embedding():
+        query_vec = get_cloud_embedding(q)
+        embed_engine = "cloud"
+    elif prefer_cloud and is_cloud_configured():
         query_vec = get_cloud_embedding(q)
         embed_engine = "cloud"
     else:
@@ -750,52 +1121,122 @@ def search_notes(
             else:
                 raise
 
+    plain_entries, enc_entries = _get_cached_vectors(target_db)
+    query_norm = _vector_norm(query_vec)
+
     plain_matches: List[Dict[str, Any]] = []
     enc_matches: List[Dict[str, Any]] = []
 
-    conn = _connect(target_db)
-    try:
-        cursor = conn.execute(
-            """
-            SELECT c.id, c.rel_path, c.chunk_index, c.title, c.is_encrypted,
-                   c.content, c.embedding, n.folder
-            FROM rag_chunks c
-            LEFT JOIN rag_notes n ON c.rel_path = n.rel_path
-            """
+    for row in plain_entries:
+        score = _cosine_with_norms(query_vec, query_norm, row["embedding"], row["norm"])
+        plain_matches.append(
+            {
+                "id": row["id"],
+                "rel_path": row["rel_path"],
+                "chunk_index": row["chunk_index"],
+                "title": row["title"],
+                "folder": row["folder"],
+                "content": row["content"],
+                "score": round(score, 4),
+            }
         )
-        for row in cursor:
-            emb = unpack_embedding(row["embedding"])
-            score = cosine_similarity(query_vec, emb)
-            if row["is_encrypted"] == 1:
-                enc_matches.append(
-                    {
-                        "rel_path": row["rel_path"],
-                        "title": row["title"],
-                        "folder": _clean_folder(row["folder"]),
-                        "score": round(score, 4),
-                    }
-                )
-            else:
-                plain_matches.append(
-                    {
-                        "id": row["id"],
-                        "rel_path": row["rel_path"],
-                        "chunk_index": row["chunk_index"],
-                        "title": row["title"],
-                        "folder": _clean_folder(row["folder"]),
-                        "content": row["content"],
-                        "score": round(score, 4),
-                    }
-                )
-    finally:
-        conn.close()
+
+    for row in enc_entries:
+        score = _cosine_with_norms(query_vec, query_norm, row["embedding"], row["norm"])
+        enc_matches.append(
+            {
+                "rel_path": row["rel_path"],
+                "title": row["title"],
+                "folder": row["folder"],
+                "score": round(score, 4),
+            }
+        )
 
     plain_matches.sort(key=lambda x: x["score"], reverse=True)
 
+    # Best chunk per note for vector ranking
+    vec_best_by_path: Dict[str, Dict[str, Any]] = {}
+    vec_rank_by_path: Dict[str, int] = {}
+    for m in plain_matches:
+        rp = m["rel_path"]
+        if rp not in vec_best_by_path:
+            vec_best_by_path[rp] = m
+            vec_rank_by_path[rp] = len(vec_rank_by_path) + 1
+
+    # FTS5 keyword recall (BM25 weighted: title=4.0, labels=2.5, body=1.0)
+    fts_rank_by_path: Dict[str, int] = {}
+    fts_query = _build_fts_match_query(q)
+    if fts_query:
+        conn = _connect(target_db)
+        try:
+            rows = conn.execute(
+                """
+                SELECT rel_path, bm25(rag_fts, 4.0, 2.5, 1.0) AS rank_score
+                FROM rag_fts
+                WHERE rag_fts MATCH ?
+                ORDER BY rank_score ASC
+                LIMIT ?
+                """,
+                (fts_query, max(20, top_k * 3)),
+            ).fetchall()
+            for idx, r in enumerate(rows, start=1):
+                rp = r["rel_path"]
+                if rp in vec_best_by_path and rp not in fts_rank_by_path:
+                    fts_rank_by_path[rp] = idx
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            conn.close()
+
+    # Tightened noise filtering:
+    # - Vector-only hits must meet max(RAG_PLAIN_MIN_SCORE, max_plain_score - RAG_PLAIN_REL_MARGIN).
+    # - FTS5 hits no longer blindly bypass relevance checks: they must either pass RAG_FTS_MIN_SCORE
+    #   or be a top-3 exact keyword hit.
+    max_plain_score = plain_matches[0]["score"] if plain_matches else None
+    effective_plain_threshold = (
+        max(RAG_PLAIN_MIN_SCORE, max_plain_score - RAG_PLAIN_REL_MARGIN)
+        if max_plain_score is not None
+        else RAG_PLAIN_MIN_SCORE
+    )
+
+    candidate_paths: Set[str] = set()
+    for rp, f_rank in fts_rank_by_path.items():
+        vec_score = vec_best_by_path[rp]["score"]
+        if vec_score >= RAG_FTS_MIN_SCORE or f_rank <= 3:
+            candidate_paths.add(rp)
+    for m in plain_matches:
+        if m["score"] >= effective_plain_threshold:
+            candidate_paths.add(m["rel_path"])
+
+    # RRF (Reciprocal Rank Fusion) ranking
+    fused_results: List[Dict[str, Any]] = []
+    for rp in candidate_paths:
+        base_item = dict(vec_best_by_path[rp])
+        rrf = 0.0
+        v_rank = vec_rank_by_path.get(rp)
+        f_rank = fts_rank_by_path.get(rp)
+        if v_rank is not None:
+            rrf += 1.0 / (RAG_RRF_K + v_rank)
+        if f_rank is not None:
+            rrf += 1.0 / (RAG_RRF_K + f_rank)
+        base_item["rrf_score"] = round(rrf, 6)
+        if f_rank is not None:
+            base_item["fts_hit"] = True
+        fused_results.append(base_item)
+
+    fused_results.sort(key=lambda x: (x["rrf_score"], x["score"]), reverse=True)
+
+    # When all results are weak (no strong vector match and no FTS5 hit), cap at RAG_WEAK_MAX_RESULTS
+    # so the prompt and UI aren't flooded with 10 unrelated weak-relevance notes.
+    effective_limit = max(0, top_k)
+    if max_plain_score is not None and max_plain_score < RAG_WEAK_TOP_SCORE_THRESHOLD:
+        has_strong_fts = any(bool(item.get("fts_hit")) for item in fused_results[:effective_limit])
+        if not has_strong_fts:
+            effective_limit = min(effective_limit, RAG_WEAK_MAX_RESULTS)
+
     base_threshold = RAG_ENCRYPTED_MIN_SCORE if enc_threshold is None else enc_threshold
     effective_enc_threshold = base_threshold
-    if plain_matches:
-        max_plain_score = plain_matches[0]["score"]
+    if max_plain_score is not None:
         effective_enc_threshold = max(base_threshold, max_plain_score - RAG_ENCRYPTED_REL_MARGIN)
 
     enc_matches = [m for m in enc_matches if m["score"] >= effective_enc_threshold]
@@ -803,7 +1244,7 @@ def search_notes(
 
     return {
         "query": q,
-        "results": plain_matches[: max(0, top_k)],
+        "results": fused_results[:effective_limit],
         "encrypted_hints": enc_matches[: max(0, enc_top_k)],
         "engine": embed_engine,
     }
@@ -823,6 +1264,7 @@ _SEMANTIC_SUMMARY_KEYWORDS = (
     "总结", "归纳", "摘要", "概括", "分析", "对比", "提取", "抽取",
     "人名", "姓名", "名单", "是谁", "人员", "重点", "建议", "结论",
     "详情", "内容", "主要", "怎么", "为什么",
+    "特别", "尤其", "其中", "分别", "菜谱", "食谱",
 )
 RAG_HISTORY_MAX_TURNS = 8
 RAG_HISTORY_ITEM_CHAR_LIMIT = 400
@@ -904,11 +1346,87 @@ def _query_contains_label(query_lower: str, label_raw: str) -> bool:
     return lbl in query_lower
 
 
-def _match_and_collect_tag_notes(query: str) -> Optional[Dict[str, Any]]:
+_TAG_SYNONYM_GROUPS: Tuple[Tuple[str, ...], ...] = (
+    ("美食", "食物", "食品", "饮食", "菜谱", "食谱", "做饭", "做菜", "烹饪", "料理", "下厨", "好吃", "餐厅", "探店", "吃货", "小吃", "甜点", "饮品", "烘焙", "recipe", "food"),
+    ("工作", "办公", "职场", "上班", "项目", "业务", "会议", "周报", "复盘", "work"),
+    ("学习", "读书", "阅读", "书单", "课程", "教程", "知识", "复盘", "study", "reading"),
+    ("健康", "医疗", "医院", "健身", "运动", "体检", "养生", "疾病", "药品", "锻炼", "health"),
+    ("旅行", "旅游", "出行", "攻略", "景点", "酒店", "机票", "自驾", "游记", "travel"),
+    ("理财", "财务", "记账", "消费", "预算", "投资", "省钱", "赚钱", "开销", "finance"),
+    ("技术", "编程", "代码", "开发", "程序", "运维", "软件", "硬件", "服务器", "nas", "docker", "ai", "tech"),
+    ("家庭", "家人", "生活", "日常", "家务", "装修", "亲子", "育儿", "family"),
+    ("购物", "清单", "买", "订单", "快递", "好物", "shopping"),
+)
+
+
+def _match_label_keys_by_synonyms(query_lower: str, label_display_map: Dict[str, str]) -> List[str]:
+    """Match existing vault labels whose synonym group overlaps terms in ``query_lower``."""
+    matched: List[str] = []
+    seen: Set[str] = set()
+    for group in _TAG_SYNONYM_GROUPS:
+        query_hits = any(_query_contains_label(query_lower, term) for term in group)
+        if not query_hits:
+            continue
+        group_lower = {term.lower() for term in group}
+        for key, disp in label_display_map.items():
+            if key in seen:
+                continue
+            disp_lower = disp.strip().lower()
+            if disp_lower in group_lower or any(term in disp_lower for term in group_lower if len(term) >= 2):
+                matched.append(key)
+                seen.add(key)
+    return matched
+
+
+def _match_labels_with_llm(
+    query: str,
+    available_labels: List[str],
+    prefer_cloud: bool = False,
+) -> List[str]:
+    """Fallback semantic matcher for count/list queries when exact & synonym matching miss."""
+    if not query or not available_labels:
+        return []
+    label_set_lower = {lbl.strip().lower(): lbl.strip().lower() for lbl in available_labels if lbl.strip()}
+    if not label_set_lower:
+        return []
+    labels_preview = "、".join(available_labels[:120])
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是标签匹配器。请从用户提供的【现有标签列表】中选出与【用户问题】语义最相关的标签（最多 3 个）。"
+                "严格只输出合法 JSON：{\"labels\": [\"标签1\"]}；如果没有明显相关的标签，返回 {\"labels\": []}。"
+                "严禁编造不在列表中的标签。"
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"【现有标签列表】\n{labels_preview}\n\n【用户问题】\n{query}",
+        },
+    ]
+    try:
+        raw, _ = _call_llm_with_fallback(messages, prefer_cloud=prefer_cloud)
+        parsed = _parse_json_object(raw)
+        raw_labels = parsed.get("labels")
+        if not isinstance(raw_labels, list):
+            return []
+        result: List[str] = []
+        for item in raw_labels:
+            k = str(item or "").strip().lower()
+            if k in label_set_lower and k not in result:
+                result.append(k)
+        return result[:3]
+    except Exception:
+        return []
+
+
+def _match_and_collect_tag_notes(query: str, prefer_cloud: bool = False, allow_llm: bool = False) -> Optional[Dict[str, Any]]:
     """
-    v2.6.2: Scan all active notes for labels mentioned in ``query`` (case-insensitive).
+    v2.6.2+: Scan all active notes for labels mentioned in ``query`` (case-insensitive),
+    falling back to synonym groups (e.g. 食物/菜谱 -> 美食) and optional LLM label matching
+    for count/list queries.
     When matched, return exact total counts, full title list, and truncated plaintext
-    snippets so the LLM never misses notes/names due to Top-5 vector truncation.
+    snippets so the LLM never misses notes/names due to vector truncation.
     Encrypted notes ONLY expose plaintext metadata (title/labels/updated_at).
     """
     q_lower = (query or "").strip().lower()
@@ -943,6 +1461,14 @@ def _match_and_collect_tag_notes(query: str) -> Optional[Dict[str, Any]]:
         k for k, disp in label_display_map.items()
         if _query_contains_label(q_lower, disp)
     ]
+    if not matched_keys:
+        matched_keys = _match_label_keys_by_synonyms(q_lower, label_display_map)
+    if not matched_keys and allow_llm and _is_count_or_list_intent(query):
+        matched_keys = _match_labels_with_llm(
+            query,
+            list(label_display_map.values()),
+            prefer_cloud=prefer_cloud,
+        )
     if not matched_keys:
         return None
 
@@ -1430,8 +1956,16 @@ def ask_notes(
 
     norm_history = _normalize_history(history)
 
-    # v2.6.4: Exact label/metadata lookup before vector Top-K truncation
-    tag_direct = _match_and_collect_tag_notes(q)
+    # Default siliconflow mode: route directly to cloud without probing offline local Ollama.
+    # Only probe local Ollama when RAG_EMBED_PROVIDER=ollama is explicitly set.
+    prefer_cloud = False
+    if not _use_ollama_embedding():
+        prefer_cloud = is_cloud_configured()
+    elif is_cloud_configured() and not _is_local_ollama_available():
+        prefer_cloud = True
+
+    # v2.6.4+: Exact label/metadata lookup (with synonym + optional LLM fallback for count/list queries)
+    tag_direct = _match_and_collect_tag_notes(q, prefer_cloud=prefer_cloud, allow_llm=True)
     is_count_or_list = bool(tag_direct) and _is_count_or_list_intent(q)
     needs_summary = _needs_semantic_summary(q)
 
@@ -1445,16 +1979,10 @@ def ask_notes(
             "deterministic": True,
         }
 
-    # Fast single-probe decision: if cloud is configured and local Ollama fails
-    # a 0.8s probe (or is in 60s cooldown), route BOTH embedding & chat directly to cloud.
-    prefer_cloud = False
-    if is_cloud_configured() and not _is_local_ollama_available():
-        prefer_cloud = True
-
     # Lightweight Query Rewrite when multi-turn history is present (falls back to original query)
     search_query = _rewrite_query_with_history(q, norm_history, prefer_cloud=prefer_cloud) if norm_history else q
     if not tag_direct and search_query != q:
-        tag_direct = _match_and_collect_tag_notes(search_query)
+        tag_direct = _match_and_collect_tag_notes(search_query, prefer_cloud=prefer_cloud, allow_llm=False)
 
     search_res = search_notes(
         query=search_query,

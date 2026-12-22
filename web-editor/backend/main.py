@@ -24,6 +24,7 @@ logger = logging.getLogger("heynote.web")
 # ---------------------------------------------------------------------------
 
 APP_VERSION = "2.3.0-heynote"
+WEB_VERSION = "1.2.0"
 NOTES_DATA_DIR = Path(os.environ.get("NOTES_DATA_DIR", "/data")).resolve()
 NOTES_MD_DIR = NOTES_DATA_DIR / "notes-md"
 NOTES_ASSETS_DIR = NOTES_DATA_DIR / "notes-assets"
@@ -783,12 +784,12 @@ def auth_login(payload: LoginRequest, response: Response):
     if not hmac.compare_digest(payload.password, WEB_PASSWORD):
         raise HTTPException(status_code=401, detail="密码错误")
     token = _make_session_token()
+    # Session cookie (no max_age): cleared when the browser session ends
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
         samesite="lax",
-        max_age=30 * 24 * 3600,
     )
     return {"ok": True}
 
@@ -1153,6 +1154,7 @@ def health():
     return {
         "status": "ok",
         "version": APP_VERSION,
+        "web_version": WEB_VERSION,
         "data_dir": str(NOTES_DATA_DIR),
         "notes_md_exists": NOTES_MD_DIR.exists(),
         "notes_assets_exists": NOTES_ASSETS_DIR.exists(),
@@ -1233,6 +1235,7 @@ def rag_status():
 
     counts = _get_rag_index_counts()
     return {
+        "web_version": WEB_VERSION,
         "online": online,
         "cloud_configured": is_cloud_configured(),
         "ollama_base_url": RAG_OLLAMA_BASE_URL,
@@ -1294,6 +1297,11 @@ def rag_index():
         stats = build_or_update_index()
     except OllamaOfflineError as exc:
         raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=f"向量索引更新失败：{exc}")
+    except Exception as exc:
+        logger.exception("RAG 索引更新未预期异常")
+        raise HTTPException(status_code=500, detail=f"索引更新异常（{type(exc).__name__}）：{exc}")
     elapsed_ms = int((time.perf_counter() - start) * 1000)
     stats["elapsed_ms"] = elapsed_ms
     return stats
@@ -1308,6 +1316,11 @@ def rag_ask(req: RagAskRequest):
         return ask_notes(query, top_k=req.top_k, history=req.history)
     except OllamaOfflineError as exc:
         raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=f"AI 问答服务调用失败：{exc}")
+    except Exception as exc:
+        logger.exception("RAG 问答未预期异常")
+        raise HTTPException(status_code=500, detail=f"AI 问答异常（{type(exc).__name__}）：{exc}")
 
 
 # ---------------------------------------------------------------------------
