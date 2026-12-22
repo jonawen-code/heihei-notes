@@ -1182,6 +1182,46 @@
   .rag-history-del:hover {
     color: #dc2626;
   }
+  .rag-memory-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .rag-memory-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rag-memory-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .rag-memory-cat {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+  .rag-memory-content {
+    word-break: break-word;
+    color: var(--text-primary);
+  }
   .rag-chat-list {
     display: flex;
     flex-direction: column;
@@ -1745,6 +1785,7 @@
       <div class="rag-title">✨ AI 问笔记 <span class="brand-ver">RAG</span></div>
       <div class="rag-header-actions">
         <button class="rag-hdr-btn" id="btnRagNewChat" title="开始新对话">+ 新建对话</button>
+        <button class="rag-hdr-btn" id="btnRagMemory" title="查看与管理跨对话长期记忆">记忆</button>
         <button class="rag-hdr-btn" id="btnRagHistory" title="查看历史会话">历史记录</button>
         <button class="icon-btn" id="btnCloseRag" title="关闭">✕ 关闭</button>
       </div>
@@ -1755,6 +1796,7 @@
       <button class="meta-btn" id="btnRagIndex" title="增量同步笔记向量索引">↻ 更新索引</button>
     </div>
     <div class="rag-index-msg" id="ragIndexMsg"></div>
+    <div class="rag-history-panel" id="ragMemoryPanel"></div>
     <div class="rag-history-panel" id="ragHistoryPanel"></div>
 
     <div class="rag-body" id="ragBody">
@@ -3558,16 +3600,27 @@
   const elRagEmptyTip = $("ragEmptyTip");
   const elRagChatList = $("ragChatList");
   const elRagHistoryPanel = $("ragHistoryPanel");
+  const elRagMemoryPanel = $("ragMemoryPanel");
   const elBtnRagNewChat = $("btnRagNewChat");
+  const elBtnRagMemory = $("btnRagMemory");
   const elBtnRagHistory = $("btnRagHistory");
   const elRagQueryInput = $("ragQueryInput");
   const elBtnRagAsk = $("btnRagAsk");
 
   const RAG_HISTORY_STORAGE_KEY = "heynote_rag_sessions_v1";
+  const RAG_HISTORY_MAX_TURNS = 8;
   const RAG_MAX_SESSIONS = 30;
   let ragBusy = false;
   let ragSessions = loadRagSessions();
   let activeRagSessionId = ragSessions.length > 0 ? ragSessions[0].id : null;
+  const ragExtractedCountMap = new Map(); // sessionId -> extracted completed message count
+
+  function cleanRagFolder(folder) {
+    if (folder === null || folder === undefined) return "";
+    const s = String(folder).trim();
+    if (!s || ["null", "none", "~"].includes(s.toLowerCase())) return "";
+    return s;
+  }
 
   function loadRagSessions() {
     try {
@@ -3769,8 +3822,10 @@
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "rag-source-item";
-            const folderTxt = s.folder ? `${s.folder} · ` : "";
-            btn.innerHTML = `<span>📄 ${escapeHtml(s.title)}</span><span class="rag-item-sub">${escapeHtml(folderTxt)}相关度 ${Number(s.score || 0).toFixed(2)}</span>`;
+            const cleanFolder = cleanRagFolder(s.folder);
+            const folderTxt = cleanFolder ? `${cleanFolder} · ` : "";
+            const cleanTitle = String(s.title || "").replace(/^\s*null\s*\/\s*/i, "");
+            btn.innerHTML = `<span>📄 ${escapeHtml(cleanTitle)}</span><span class="rag-item-sub">${escapeHtml(folderTxt)}相关度 ${Number(s.score || 0).toFixed(2)}</span>`;
             btn.addEventListener("click", () => openNoteByRagRef(s.rel_path, s.title));
             srcList.appendChild(btn);
           });
@@ -3806,18 +3861,183 @@
     elRagBody.scrollTop = elRagBody.scrollHeight;
   }
 
+  const RAG_MEMORY_CAT_LABELS = {
+    fact: "事实",
+    preference: "偏好",
+    correction: "纠错",
+  };
+
+  function getCompletedRagTurns(sess) {
+    if (!sess || !Array.isArray(sess.messages)) return [];
+    return sess.messages
+      .filter((m) => !m.loading && !m.error && m.question && m.answer)
+      .map((m) => ({ question: m.question, answer: m.answer }));
+  }
+
+  function triggerMemoryExtractSilently(sess) {
+    if (!sess || !sess.id) return;
+    const completed = getCompletedRagTurns(sess);
+    if (completed.length === 0) return;
+    const prevCount = ragExtractedCountMap.get(sess.id) || 0;
+    if (prevCount >= completed.length) return;
+    ragExtractedCountMap.set(sess.id, completed.length);
+    const payloadHistory = completed.slice(-RAG_HISTORY_MAX_TURNS);
+    fetch("/api/memory/extract", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ history: payloadHistory }),
+      keepalive: true,
+    })
+      .then((resp) => {
+        if (!resp.ok) {
+          if (ragExtractedCountMap.get(sess.id) === completed.length) {
+            ragExtractedCountMap.set(sess.id, prevCount);
+          }
+          return null;
+        }
+        return resp.json().catch(() => null);
+      })
+      .then(() => {
+        if (elRagMemoryPanel.classList.contains("open")) {
+          loadAndRenderRagMemories();
+        }
+      })
+      .catch(() => {
+        if (ragExtractedCountMap.get(sess.id) === completed.length) {
+          ragExtractedCountMap.set(sess.id, prevCount);
+        }
+      });
+  }
+
+  async function loadAndRenderRagMemories() {
+    elRagMemoryPanel.innerHTML = `<div class="rag-history-top"><span>长期记忆加载中...</span></div>`;
+    try {
+      const resp = await fetch("/api/memory", { credentials: "same-origin" });
+      if (resp.status === 401) {
+        openLoginModal();
+        return;
+      }
+      if (!resp.ok) {
+        elRagMemoryPanel.innerHTML = `<div class="rag-history-top"><span>长期记忆</span></div><div style="font-size:12px;color:#dc2626;">加载失败（HTTP ${resp.status}）</div>`;
+        return;
+      }
+      const data = await resp.json();
+      const memories = Array.isArray(data.memories) ? data.memories : [];
+      elRagMemoryPanel.innerHTML = "";
+
+      const top = document.createElement("div");
+      top.className = "rag-history-top";
+      top.innerHTML = `<span>长期记忆（${memories.length}）</span>`;
+      const refreshBtn = document.createElement("button");
+      refreshBtn.type = "button";
+      refreshBtn.className = "rag-history-del";
+      refreshBtn.style.fontSize = "11px";
+      refreshBtn.textContent = "↻ 刷新";
+      refreshBtn.addEventListener("click", loadAndRenderRagMemories);
+      top.appendChild(refreshBtn);
+      elRagMemoryPanel.appendChild(top);
+
+      if (memories.length === 0) {
+        const empty = document.createElement("div");
+        empty.style.fontSize = "12px";
+        empty.style.color = "var(--text-secondary)";
+        empty.textContent = "暂无长期记忆。关闭弹窗或新建对话后，系统会自动从对话中提炼值得长期记住的偏好与事实。";
+        elRagMemoryPanel.appendChild(empty);
+        return;
+      }
+
+      memories.forEach((mem) => {
+        const row = document.createElement("div");
+        row.className = "rag-memory-item";
+
+        const body = document.createElement("div");
+        body.className = "rag-memory-body";
+
+        const meta = document.createElement("div");
+        meta.className = "rag-memory-meta";
+        const cat = document.createElement("span");
+        cat.className = "rag-memory-cat";
+        cat.textContent = RAG_MEMORY_CAT_LABELS[mem.category] || mem.category || "事实";
+        const timeEl = document.createElement("span");
+        timeEl.textContent = formatRagTime(mem.updated_at);
+        meta.appendChild(cat);
+        meta.appendChild(timeEl);
+
+        const contentEl = document.createElement("div");
+        contentEl.className = "rag-memory-content";
+        contentEl.textContent = mem.content || "";
+
+        body.appendChild(meta);
+        body.appendChild(contentEl);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "rag-history-del";
+        delBtn.title = "删除该条记忆";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", async () => {
+          delBtn.disabled = true;
+          try {
+            const dResp = await fetch(`/api/memory/${encodeURIComponent(mem.id)}`, {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            if (dResp.status === 401) {
+              openLoginModal();
+              return;
+            }
+            if (dResp.ok) {
+              await loadAndRenderRagMemories();
+            } else {
+              delBtn.disabled = false;
+              showToast(`删除记忆失败（HTTP ${dResp.status}）`);
+            }
+          } catch (_) {
+            delBtn.disabled = false;
+            showToast("删除记忆失败，请稍后重试");
+          }
+        });
+
+        row.appendChild(body);
+        row.appendChild(delBtn);
+        elRagMemoryPanel.appendChild(row);
+      });
+    } catch (_) {
+      elRagMemoryPanel.innerHTML = `<div class="rag-history-top"><span>长期记忆</span></div><div style="font-size:12px;color:#dc2626;">网络异常，无法加载记忆列表</div>`;
+    }
+  }
+
+  function toggleRagMemoryPanel() {
+    const willOpen = !elRagMemoryPanel.classList.contains("open");
+    if (willOpen) {
+      elRagHistoryPanel.classList.remove("open");
+      elBtnRagHistory.classList.remove("active");
+      loadAndRenderRagMemories();
+    }
+    elRagMemoryPanel.classList.toggle("open", willOpen);
+    elBtnRagMemory.classList.toggle("active", willOpen);
+  }
+
   function startNewRagChat() {
     if (ragBusy) return;
+    triggerMemoryExtractSilently(getActiveRagSession());
     activeRagSessionId = null;
     elRagHistoryPanel.classList.remove("open");
     elBtnRagHistory.classList.remove("active");
+    elRagMemoryPanel.classList.remove("open");
+    elBtnRagMemory.classList.remove("active");
     renderRagChatList();
     elRagQueryInput.focus();
   }
 
   function toggleRagHistoryPanel() {
     const willOpen = !elRagHistoryPanel.classList.contains("open");
-    if (willOpen) renderRagHistoryPanel();
+    if (willOpen) {
+      elRagMemoryPanel.classList.remove("open");
+      elBtnRagMemory.classList.remove("active");
+      renderRagHistoryPanel();
+    }
     elRagHistoryPanel.classList.toggle("open", willOpen);
     elBtnRagHistory.classList.toggle("active", willOpen);
   }
@@ -3830,6 +4050,7 @@
   }
 
   function closeRagDrawer() {
+    triggerMemoryExtractSilently(getActiveRagSession());
     elRagBackdrop.classList.remove("open");
   }
 
@@ -3974,11 +4195,8 @@
     // v2.6.2: 提交后立即清空输入框，并将问题气泡追加到对话流
     elRagQueryInput.value = "";
     const sess = ensureActiveRagSession(query);
-    // v2.6.3: 组装当前会话最近 3 轮已完成问答作为多轮 history 透传给后端
-    const historyPayload = sess.messages
-      .filter((m) => !m.loading && !m.error && m.question && m.answer)
-      .slice(-3)
-      .map((m) => ({ question: m.question, answer: m.answer }));
+    // 组装当前会话最近 8 轮已完成问答作为多轮 history 透传给后端
+    const historyPayload = getCompletedRagTurns(sess).slice(-RAG_HISTORY_MAX_TURNS);
 
     const nowIso = new Date().toISOString();
     const entry = {
@@ -4056,6 +4274,7 @@
   $("btnOpenRag").addEventListener("click", openRagDrawer);
   $("btnCloseRag").addEventListener("click", closeRagDrawer);
   elBtnRagNewChat.addEventListener("click", startNewRagChat);
+  elBtnRagMemory.addEventListener("click", toggleRagMemoryPanel);
   elBtnRagHistory.addEventListener("click", toggleRagHistoryPanel);
   // v2.6.2: 移除点击面板外部自动关闭逻辑，仅保留「✕ 关闭」按钮与 Esc 键关闭，方便对照左侧笔记查看
   elBtnRagIndex.addEventListener("click", triggerRagIndex);

@@ -411,7 +411,10 @@ def parse_markdown_file(file_path: Path, rel_folder: Optional[str]) -> Dict[str,
 
     color = unquote_yaml(scalars.get("color", "")) or None
     pinned = parse_yaml_bool(scalars.get("pinned"))
-    folder = rel_folder if rel_folder else (unquote_yaml(scalars.get("folder", "")) or None)
+    raw_yaml_folder = unquote_yaml(scalars.get("folder", "")).strip()
+    if raw_yaml_folder.lower() in ("", "null", "none", "~"):
+        raw_yaml_folder = ""
+    folder = rel_folder if rel_folder else (raw_yaml_folder or None)
     archived = parse_yaml_int(scalars.get("archived"))
 
     fav_raw = scalars.get("favorite") if "favorite" in scalars else scalars.get("isFavorite")
@@ -1171,7 +1174,10 @@ from backend.rag_service import (
     ask_notes,
     build_or_update_index,
     check_ollama_health,
+    delete_memory,
+    extract_memories_from_history,
     is_cloud_configured,
+    list_memories,
 )
 
 
@@ -1179,6 +1185,10 @@ class RagAskRequest(BaseModel):
     query: str
     top_k: Optional[int] = None  # v2.6.4: 默认走后端 RAG_TOP_K (10)
     history: Optional[List[Dict[str, Any]]] = None  # v2.6.3: Python 3.9 兼容的可选多轮历史
+
+
+class MemoryExtractRequest(BaseModel):
+    history: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 def _get_rag_index_counts() -> Dict[str, int]:
@@ -1298,6 +1308,35 @@ def rag_ask(req: RagAskRequest):
         return ask_notes(query, top_k=req.top_k, history=req.history)
     except OllamaOfflineError as exc:
         raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
+
+
+# ---------------------------------------------------------------------------
+# Cross-Conversation Long-Term Memory Endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/memory", dependencies=[Depends(require_auth)])
+def memory_list():
+    memories = list_memories()
+    return {"memories": memories, "total": len(memories)}
+
+
+@app.delete("/api/memory/{memory_id}", dependencies=[Depends(require_auth)])
+def memory_delete(memory_id: int):
+    deleted = delete_memory(memory_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="记忆条目不存在")
+    return {"ok": True, "id": memory_id}
+
+
+@app.post("/api/memory/extract", dependencies=[Depends(require_auth)])
+def memory_extract(req: MemoryExtractRequest):
+    try:
+        return extract_memories_from_history(req.history)
+    except OllamaOfflineError as exc:
+        raise HTTPException(status_code=503, detail=f"本地算力节点未在线：{exc}")
+    except Exception as exc:
+        logger.warning("长期记忆提取异常: %s", exc)
+        return {"added": [], "updated": [], "skipped": True, "error": str(exc)}
 
 
 # ---------------------------------------------------------------------------

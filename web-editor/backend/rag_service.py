@@ -127,6 +127,16 @@ class OllamaOfflineError(RuntimeError):
 # Helpers: Time, Hashing, Vectors
 # ---------------------------------------------------------------------------
 
+def _clean_folder(folder: Optional[str]) -> Optional[str]:
+    """Normalize folder value so empty strings or literal 'null'/'none'/'~' become None."""
+    if folder is None:
+        return None
+    s = str(folder).strip()
+    if not s or s.lower() in ("null", "none", "~"):
+        return None
+    return s
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -224,6 +234,13 @@ def init_db(db_path: Optional[Path] = None) -> Path:
                 ON rag_chunks(rel_path);
             CREATE INDEX IF NOT EXISTS idx_rag_chunks_encrypted
                 ON rag_chunks(is_encrypted);
+
+            CREATE TABLE IF NOT EXISTS rag_memories (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                category   TEXT NOT NULL DEFAULT 'fact',
+                content    TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         conn.commit()
@@ -604,7 +621,7 @@ def _build_or_update_index_locked(db_path: Optional[Path] = None) -> Dict[str, A
                 continue
 
             title = (note.get("title") or file_path.stem or "Untitled").strip()
-            folder = note.get("folder")
+            folder = _clean_folder(note.get("folder"))
             raw_labels = note.get("labels") or []
             tags_str = "、".join(str(t).strip() for t in raw_labels if str(t).strip()) or "无"
             updated_at = str(note.get("updated") or note.get("modified") or "").strip() or "未知"
@@ -754,7 +771,7 @@ def search_notes(
                     {
                         "rel_path": row["rel_path"],
                         "title": row["title"],
-                        "folder": row["folder"],
+                        "folder": _clean_folder(row["folder"]),
                         "score": round(score, 4),
                     }
                 )
@@ -765,7 +782,7 @@ def search_notes(
                         "rel_path": row["rel_path"],
                         "chunk_index": row["chunk_index"],
                         "title": row["title"],
-                        "folder": row["folder"],
+                        "folder": _clean_folder(row["folder"]),
                         "content": row["content"],
                         "score": round(score, 4),
                     }
@@ -807,8 +824,9 @@ _SEMANTIC_SUMMARY_KEYWORDS = (
     "人名", "姓名", "名单", "是谁", "人员", "重点", "建议", "结论",
     "详情", "内容", "主要", "怎么", "为什么",
 )
-RAG_HISTORY_MAX_TURNS = 3
+RAG_HISTORY_MAX_TURNS = 8
 RAG_HISTORY_ITEM_CHAR_LIMIT = 400
+RAG_MEMORY_CATEGORIES = ("fact", "preference", "correction")
 
 
 def _is_count_or_list_intent(query: str) -> bool:
@@ -827,7 +845,7 @@ def _needs_semantic_summary(query: str) -> bool:
 
 
 def _normalize_history(history: Optional[List[Dict[str, Any]]]) -> List[Dict[str, str]]:
-    """Keep the most recent 2-3 Q&A turns, truncated safely for prompt budget."""
+    """Keep the most recent RAG_HISTORY_MAX_TURNS Q&A turns, truncated safely for prompt budget."""
     if not history or not isinstance(history, list):
         return []
     cleaned: List[Dict[str, str]] = []
@@ -957,7 +975,7 @@ def _match_and_collect_tag_notes(query: str) -> Optional[Dict[str, Any]]:
 
     for idx, n in enumerate(matched_notes, start=1):
         title = n["_title_clean"]
-        folder = n.get("folder")
+        folder = _clean_folder(n.get("folder"))
         rel_path = n.get("rel_path") or ""
         tags_str = "、".join(n["_clean_labels"]) or "无"
         updated_at = str(n.get("updated") or n.get("modified") or "").strip() or "未知"
@@ -1042,18 +1060,279 @@ def _match_and_collect_tag_notes(query: str) -> Optional[Dict[str, Any]]:
     }
 
 
+def _call_llm_with_fallback(
+    messages: List[Dict[str, str]],
+    prefer_cloud: bool = False,
+) -> Tuple[str, str]:
+    """Call local Ollama chat or cloud OpenAI-compatible API with fallback."""
+    if prefer_cloud:
+        return _cloud_chat_completion(messages), "cloud"
+    try:
+        return _chat_completion(messages), "local"
+    except OllamaOfflineError:
+        _mark_local_ollama_offline()
+        if is_cloud_configured():
+            return _cloud_chat_completion(messages), "cloud"
+        raise
+
+
+def _rewrite_query_with_history(
+    query: str,
+    history: List[Dict[str, str]],
+    prefer_cloud: bool = False,
+) -> str:
+    """
+    Lightweight Query Rewrite for multi-turn RAG:
+    Resolve pronouns/ellipses in ``query`` using recent conversation turns so
+    vector search finds the right notes. Falls back to original ``query`` on any error.
+    """
+    q = (query or "").strip()
+    if not q or not history:
+        return q
+
+    recent = history[-4:]
+    lines: List[str] = []
+    for idx, turn in enumerate(recent, start=1):
+        if turn.get("question"):
+            lines.append(f"用户{idx}: {turn['question']}")
+        if turn.get("answer"):
+            lines.append(f"助手{idx}: {turn['answer'][:200]}")
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是检索词改写助手。请结合对话历史，将用户的【最新问题】改写为一个语义完整、"
+                "独立可检索的中文查询句（补全指代词如“它/这个/上面/那篇”等）。"
+                "如果最新问题已经独立完整，则原样输出。"
+                "严禁回答问题，严禁添加引号或任何解释，只输出改写后的查询词。"
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "【对话历史】\n"
+                + "\n".join(lines)
+                + f"\n\n【最新问题】\n{q}\n\n改写后的独立查询："
+            ),
+        },
+    ]
+    try:
+        rewritten, _ = _call_llm_with_fallback(messages, prefer_cloud=prefer_cloud)
+        candidate = (rewritten or "").strip().strip('"').strip("'").strip("“”")
+        candidate = re.sub(r"^(改写后的独立查询|独立查询|查询)[:：]\s*", "", candidate).strip()
+        if not candidate or len(candidate) > 300:
+            return q
+        return candidate
+    except Exception:
+        return q
+
+
+# ---------------------------------------------------------------------------
+# Cross-Conversation Long-Term Memory (SQLite rag_memories)
+# ---------------------------------------------------------------------------
+
+def list_memories(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Return all long-term memories ordered by most recently updated."""
+    target_db = init_db(db_path)
+    conn = _connect(target_db)
+    try:
+        rows = conn.execute(
+            "SELECT id, category, content, updated_at FROM rag_memories ORDER BY updated_at DESC, id DESC"
+        ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "category": str(row["category"] or "fact"),
+                "content": str(row["content"] or ""),
+                "updated_at": str(row["updated_at"] or ""),
+            }
+            for row in rows
+        ]
+    finally:
+        conn.close()
+
+
+def delete_memory(memory_id: int, db_path: Optional[Path] = None) -> bool:
+    """Delete a long-term memory by ID. Returns True if a row was deleted."""
+    target_db = init_db(db_path)
+    conn = _connect(target_db)
+    try:
+        cur = conn.execute("DELETE FROM rag_memories WHERE id = ?", (int(memory_id),))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _parse_json_object(raw_text: str) -> Dict[str, Any]:
+    """Extract and parse a JSON object from LLM output, stripping optional code fences."""
+    cleaned = (raw_text or "").strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if not match:
+            return {}
+        try:
+            parsed = json.loads(match.group(0))
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+
+
+def extract_memories_from_history(
+    history: Optional[List[Dict[str, Any]]],
+    db_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """
+    Analyze a conversation transcript with the LLM and persist only durable
+    new facts, user preferences, or corrections into SQLite ``rag_memories``.
+    Ordinary one-off queries are ignored.
+    """
+    norm_history = _normalize_history(history)
+    if not norm_history:
+        return {"added": [], "updated": [], "skipped": True, "reason": "no_history"}
+
+    existing = list_memories(db_path=db_path)
+    existing_by_id: Dict[int, Dict[str, Any]] = {m["id"]: m for m in existing}
+    existing_contents_lower: Set[str] = {m["content"].strip().lower() for m in existing}
+
+    existing_lines = (
+        [f"- [id={m['id']}] ({m['category']}) {m['content']}" for m in existing]
+        if existing
+        else ["（当前暂无长期记忆）"]
+    )
+    convo_lines: List[str] = []
+    for idx, turn in enumerate(norm_history, start=1):
+        if turn.get("question"):
+            convo_lines.append(f"用户{idx}: {turn['question']}")
+        if turn.get("answer"):
+            convo_lines.append(f"助手{idx}: {turn['answer']}")
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是长期记忆提取器。请分析【对话记录】，并对比【现有记忆】，"
+                "仅提取值得在未来跨对话长期记住的信息：\n"
+                "- fact：用户的长期个人事实、项目背景、常用实体/别名\n"
+                "- preference：用户的回答风格偏好、格式偏好、关注重点\n"
+                "- correction：用户明确纠错或纠正助手理解的内容\n\n"
+                "严格规则：\n"
+                "1. 普通的单次笔记查询、临时问答或助手从笔记里查出的普通结果，绝对不要写入记忆！\n"
+                "2. 如果某条信息是对【现有记忆】中某条的修正、补充或更新，请使用 action=\"update\" 并填入对应 id。\n"
+                "3. 如果没有值得长期记住的新内容，请返回 {\"actions\": []}。\n"
+                "4. 仅输出合法 JSON，不要包含任何其他文字或解释。\n"
+                "输出格式：{\"actions\": [{\"action\": \"add\"|\"update\", \"id\": null|数字, "
+                "\"category\": \"fact\"|\"preference\"|\"correction\", \"content\": \"精炼的一句话描述\"}]}"
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "【现有记忆】\n"
+                + "\n".join(existing_lines)
+                + "\n\n【对话记录】\n"
+                + "\n".join(convo_lines)
+            ),
+        },
+    ]
+
+    prefer_cloud = False
+    if is_cloud_configured() and not _is_local_ollama_available():
+        prefer_cloud = True
+
+    raw_resp, engine = _call_llm_with_fallback(messages, prefer_cloud=prefer_cloud)
+    payload = _parse_json_object(raw_resp)
+    raw_actions = payload.get("actions")
+    if not isinstance(raw_actions, list):
+        return {"added": [], "updated": [], "total": len(existing), "engine": engine}
+
+    added: List[Dict[str, Any]] = []
+    updated: List[Dict[str, Any]] = []
+    now_iso = _utc_now_iso()
+
+    target_db = init_db(db_path)
+    conn = _connect(target_db)
+    try:
+        for item in raw_actions:
+            if not isinstance(item, dict):
+                continue
+            action = str(item.get("action") or "").strip().lower()
+            content = str(item.get("content") or "").strip()
+            if not content or len(content) > 500:
+                continue
+            category = str(item.get("category") or "fact").strip().lower()
+            if category not in RAG_MEMORY_CATEGORIES:
+                category = "fact"
+
+            if action == "update":
+                raw_id = item.get("id")
+                try:
+                    mem_id = int(raw_id) if raw_id is not None else -1
+                except (TypeError, ValueError):
+                    mem_id = -1
+                if mem_id in existing_by_id:
+                    conn.execute(
+                        "UPDATE rag_memories SET category = ?, content = ?, updated_at = ? WHERE id = ?",
+                        (category, content, now_iso, mem_id),
+                    )
+                    updated.append(
+                        {"id": mem_id, "category": category, "content": content, "updated_at": now_iso}
+                    )
+                    existing_contents_lower.add(content.lower())
+                    continue
+
+            if action in ("add", "update"):
+                if content.lower() in existing_contents_lower:
+                    continue
+                cur = conn.execute(
+                    "INSERT INTO rag_memories (category, content, updated_at) VALUES (?, ?, ?)",
+                    (category, content, now_iso),
+                )
+                new_id = int(cur.lastrowid) if cur.lastrowid is not None else 0
+                added.append(
+                    {"id": new_id, "category": category, "content": content, "updated_at": now_iso}
+                )
+                existing_contents_lower.add(content.lower())
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "added": added,
+        "updated": updated,
+        "total": len(list_memories(db_path=db_path)),
+        "engine": engine,
+    }
+
+
 def _build_rag_prompts(
     query: str,
     sources: List[Dict[str, Any]],
     encrypted_hints: List[Dict[str, Any]],
     tag_direct: Optional[Dict[str, Any]] = None,
     history: Optional[List[Dict[str, str]]] = None,
+    memories: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, str]]:
     system_rules = [
         "你是 HeyNote 笔记助手，请严格依据提供的【明文笔记片段】与【标签全量直查统计】回答用户问题。",
         "回答时必须注明所引用的来源笔记标题（例如《笔记标题》）。",
         "如果提供的资料中没有足够信息回答问题，请坦诚说明未在已索引的明文笔记中找到相关内容，禁止编造。",
     ]
+
+    if memories:
+        mem_lines = [f"- [{m.get('category', 'fact')}] {m.get('content', '')}" for m in memories if m.get("content")]
+        if mem_lines:
+            system_rules.append(
+                "以下是跨对话自动记录的【用户长期记忆】（仅在相关时用于理解用户偏好、背景或纠错，"
+                "引用具体笔记事实时仍以提供的笔记原文为准）：\n" + "\n".join(mem_lines)
+            )
 
     if tag_direct:
         system_rules.append(
@@ -1087,7 +1366,8 @@ def _build_rag_prompts(
     context_blocks: List[str] = []
     if sources:
         for i, src in enumerate(sources, start=1):
-            folder_label = f"（文件夹：{src['folder']}）" if src.get("folder") else ""
+            clean_folder = _clean_folder(src.get("folder"))
+            folder_label = f"（文件夹：{clean_folder}）" if clean_folder else ""
             snippet = src["content"] or "（此笔记仅有标题，无正文内容）"
             context_blocks.append(
                 f"[{i}] 笔记标题：《{src['title']}》{folder_label}\n{snippet}"
@@ -1171,8 +1451,13 @@ def ask_notes(
     if is_cloud_configured() and not _is_local_ollama_available():
         prefer_cloud = True
 
+    # Lightweight Query Rewrite when multi-turn history is present (falls back to original query)
+    search_query = _rewrite_query_with_history(q, norm_history, prefer_cloud=prefer_cloud) if norm_history else q
+    if not tag_direct and search_query != q:
+        tag_direct = _match_and_collect_tag_notes(search_query)
+
     search_res = search_notes(
-        query=q,
+        query=search_query,
         top_k=effective_top_k,
         enc_top_k=enc_top_k,
         enc_threshold=enc_threshold,
@@ -1191,6 +1476,9 @@ def ask_notes(
         sources = vector_sources
         encrypted_hints = vector_enc_hints
 
+    # Inject cross-conversation long-term memories into System Prompt
+    memories = list_memories(db_path=db_path)
+
     # Pass vector_sources as 【明文笔记片段】 while full tag listing goes into 【标签全量直查统计】
     messages = _build_rag_prompts(
         q,
@@ -1198,33 +1486,27 @@ def ask_notes(
         encrypted_hints,
         tag_direct=tag_direct,
         history=norm_history,
+        memories=memories,
     )
-    if prefer_cloud or embed_engine == "cloud":
-        llm_answer = _cloud_chat_completion(messages)
-        engine = "cloud"
-    else:
-        try:
-            llm_answer = _chat_completion(messages)
-            engine = "local"
-        except OllamaOfflineError:
-            _mark_local_ollama_offline()
-            if is_cloud_configured():
-                llm_answer = _cloud_chat_completion(messages)
-                engine = "cloud"
-            else:
-                raise
+    llm_answer, engine = _call_llm_with_fallback(
+        messages,
+        prefer_cloud=(prefer_cloud or embed_engine == "cloud"),
+    )
 
     if tag_direct and is_count_or_list:
         answer = _build_deterministic_tag_answer(tag_direct, query=q) + "\n\n---\n\n" + llm_answer
     else:
         answer = llm_answer
 
-    return {
+    result: Dict[str, Any] = {
         "answer": answer,
         "sources": sources,
         "encrypted_hints": encrypted_hints,
         "engine": engine,
     }
+    if search_query != q:
+        result["rewritten_query"] = search_query
+    return result
 
 
 # Version: v2.6.4 - HeyNote RAG Service (Split Count vs List + Default Top-K 10)
