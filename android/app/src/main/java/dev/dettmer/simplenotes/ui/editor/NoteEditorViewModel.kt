@@ -278,6 +278,11 @@ class NoteEditorViewModel(application: Application, private val savedStateHandle
         .map { it?.editedAt }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // V2.6.6-heynote: 笔记创建时间，用于在详情页副标题同行展示
+    val createdAt: StateFlow<Long?> = _existingNote
+        .map { it?.createdAt?.takeIf { ts -> ts > 0L } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     // 🆕 v1.9.0: Autosave indicator — briefly visible after a successful autosave
     private val _autosaveIndicatorVisible = MutableStateFlow(false)
     val autosaveIndicatorVisible: StateFlow<Boolean> = _autosaveIndicatorVisible.asStateFlow()

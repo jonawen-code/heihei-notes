@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote
 package dev.dettmer.simplenotes.markdown
 
 import android.content.ClipData
@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +101,7 @@ import dev.dettmer.simplenotes.images.orientationSwapsAxes
 import dev.dettmer.simplenotes.images.readExifOrientation
 import dev.dettmer.simplenotes.markdown.MarkdownEngine.MarkdownBlock
 import dev.dettmer.simplenotes.storage.AssetStore
+import dev.dettmer.simplenotes.sync.SyncStateManager
 import dev.dettmer.simplenotes.ui.main.components.PREVIEW_INDENT
 import dev.dettmer.simplenotes.ui.theme.Dimensions
 import dev.dettmer.simplenotes.utils.ExternalUriHandler
@@ -223,7 +226,7 @@ fun MarkdownPreview(
                             onImageTap = { viewerAsset = it },
                             onImageLongPress = onImageTokensChange?.let { { image -> menuTarget = image } }
                         )
-                        Spacer(modifier = Modifier.height(Dimensions.SpacingMediumLarge).then(blockEnd))
+                        Spacer(modifier = Modifier.height(Dimensions.SpacingMedium).then(blockEnd))
                     }
 
                     is MarkdownBlock.TaskList -> {
@@ -585,12 +588,19 @@ private fun ImageBlock(
     onLongPress: (() -> Unit)?
 ) {
     val context = LocalContext.current
+    val syncStatus by SyncStateManager.syncStatus.collectAsState()
+    val syncState = syncStatus.state
+    val isSyncingNow = syncState == SyncStateManager.SyncState.SYNCING ||
+        syncState == SyncStateManager.SyncState.SYNCING_SILENT
     val assetFile = remember(context, image.assetName) { AssetStore(context).getAssetFile(image.assetName) }
-    var loadFailed by remember(image.assetName) { mutableStateOf(false) }
-    val aspect = remember(assetFile) { decodeAspectRatio(assetFile) }
+    var loadFailed by remember(image.assetName, syncState) { mutableStateOf(false) }
+    val fileExists = remember(assetFile, syncState) { assetFile.exists() }
+    val aspect = remember(assetFile, fileExists, syncState) {
+        if (fileExists) decodeAspectRatio(assetFile) else null
+    }
 
-    if (!assetFile.exists() || loadFailed || aspect == null) {
-        ImagePlaceholder(image.altText, modifier)
+    if (!fileExists || loadFailed || aspect == null) {
+        ImagePlaceholder(image.altText, modifier, isLoading = !fileExists && isSyncingNow)
         return
     }
 
@@ -622,7 +632,11 @@ private fun ImageBlock(
 }
 
 @Composable
-private fun ImagePlaceholder(altText: String, modifier: Modifier = Modifier) {
+private fun ImagePlaceholder(
+    altText: String,
+    modifier: Modifier = Modifier,
+    isLoading: Boolean = false
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -630,14 +644,22 @@ private fun ImagePlaceholder(altText: String, modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
             .padding(Dimensions.SpacingMediumLarge)
     ) {
-        Icon(
-            imageVector = Icons.Outlined.BrokenImage,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.BrokenImage,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(modifier = Modifier.width(Dimensions.SpacingMedium))
         Text(
-            text = altText.ifBlank { stringResource(R.string.markdown_image_missing) },
+            text = if (isLoading) "图片同步中…" else altText.ifBlank { stringResource(R.string.markdown_image_missing) },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -705,7 +727,8 @@ internal fun findLinkAtOffset(text: String, sourceOffset: Int): String? {
                 match.groups[INLINE_GROUP_ITALIC_UNDERSCORE] == null &&
                 match.groups[INLINE_GROUP_INLINE_CODE] == null &&
                 match.groups[INLINE_GROUP_IMAGE_ASSET] == null &&
-                match.groups[INLINE_GROUP_HIGHLIGHT] == null -> {
+                match.groups[INLINE_GROUP_HIGHLIGHT] == null &&
+                match.groups[INLINE_GROUP_HTML_UNDERLINE] == null -> {
                 val trimmed = match.value.trimEnd('!', '?', ',', '.', ';', ':')
                 if (trimmed.isNotEmpty() && sourceOffset in start..(start + trimmed.length)) {
                     return normalizeWebUrl(trimmed).takeIf { it.isNotEmpty() }
@@ -923,15 +946,16 @@ internal fun parseInlineFormattingWithColors(
     highlightBackground: Color = HighlightBackgroundLight,
     highlightColor: Color = HighlightContentLight
 ): AnnotatedString = buildAnnotatedString {
+    val normalized = normalizeInlineHtml(text)
     var pos = 0
-    for (match in INLINE_COMBINED_REGEX.findAll(text)) {
+    for (match in INLINE_COMBINED_REGEX.findAll(normalized)) {
         if (match.range.first > pos) {
-            append(text.substring(pos, match.range.first))
+            append(normalized.substring(pos, match.range.first))
         }
         appendFormattedMatch(match, linkColor, codeBackground, codeColor, highlightBackground, highlightColor)
         pos = match.range.last + 1
     }
-    if (pos < text.length) append(text.substring(pos))
+    if (pos < normalized.length) append(normalized.substring(pos))
 }.withLayoutBreaks()
 
 /**
@@ -1044,7 +1068,7 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
                     color = highlightColor
                 )
             ) {
-                if (inner.contains("**") || inner.contains("__") || inner.contains("*")) {
+                if (inner.contains("**") || inner.contains("__") || inner.contains("*") || inner.contains("<")) {
                     append(
                         parseInlineFormattingWithColors(
                             inner,
@@ -1058,6 +1082,22 @@ private fun AnnotatedString.Builder.appendFormattedMatch(
                 } else {
                     append(inner)
                 }
+            }
+        }
+
+        match.groups[INLINE_GROUP_HTML_UNDERLINE] != null -> {
+            val inner = match.groupValues[INLINE_GROUP_HTML_UNDERLINE]
+            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                append(
+                    parseInlineFormattingWithColors(
+                        inner,
+                        linkColor,
+                        codeBackground,
+                        codeColor,
+                        highlightBackground,
+                        highlightColor
+                    )
+                )
             }
         }
 
@@ -1195,10 +1235,11 @@ private fun buildParagraphInlineContent(
     var imageIndex = 0
     var imageOrdinalOffset = 0
     val annotated = buildAnnotatedString {
+        val normalized = normalizeInlineHtml(text)
         var pos = 0
-        for (match in INLINE_COMBINED_REGEX.findAll(text)) {
+        for (match in INLINE_COMBINED_REGEX.findAll(normalized)) {
             if (match.range.first > pos) {
-                append(text.substring(pos, match.range.first))
+                append(normalized.substring(pos, match.range.first))
             }
             if (match.groups[INLINE_GROUP_IMAGE_ASSET] != null) {
                 val assetName = match.groupValues[INLINE_GROUP_IMAGE_ASSET]
@@ -1260,7 +1301,7 @@ private fun buildParagraphInlineContent(
             }
             pos = match.range.last + 1
         }
-        if (pos < text.length) append(text.substring(pos))
+        if (pos < normalized.length) append(normalized.substring(pos))
     }
     return annotated to inlineContent
 }
@@ -1458,12 +1499,13 @@ internal fun noteCardMarkdownPreview(content: String): AnnotatedString {
  * verhindert, dass ein späterer findAll-Versuch das innere `[alt](url)` fälschlich als Link matcht.
  */
 internal val INLINE_COMBINED_REGEX = Regex(
-    """\*\*\*(.+?)\*\*\*|___(.+?)___|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|""" +
+    """\*\*\*(.+?)\*\*\*|___(.+?)___|\*\*((?:.|\n)+?)\*\*|__(.+?)__|~~(.+?)~~|""" +
         """\*(.+?)\*|(?<![A-Za-z0-9])_(.+?)_(?![A-Za-z0-9])|""" +
         """`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|""" +
         """(?:https?://|(?<![A-Za-z0-9@._/])www\.)[^\s<>"')\]!\u3000-\u303F\uFF00-\uFFEF\u2018-\u201F]+|""" +
         """!\[([^\]]*)]\(\.assets/([A-Za-z0-9][A-Za-z0-9._-]*)\)|""" +
-        """(?<!=)==(?!=)((?:[^\n=]|=(?!=))+?)=="""
+        """(?<!=)==(?!=)((?:[^=]|=(?!=))+?)==|""" +
+        """(?i:<u\b[^>]*>)((?:.|\n)*?)(?i:</u>)"""
 )
 
 internal const val INLINE_GROUP_BOLD_ITALIC_ASTERISK = 1
@@ -1479,6 +1521,44 @@ internal const val INLINE_GROUP_LINK_URL = 10
 internal const val INLINE_GROUP_IMAGE_ALT = 11
 internal const val INLINE_GROUP_IMAGE_ASSET = 12
 internal const val INLINE_GROUP_HIGHLIGHT = 13
+internal const val INLINE_GROUP_HTML_UNDERLINE = 14
+
+private val HTML_BR_REGEX = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+private val HTML_MARK_REGEX = Regex("""<mark\b[^>]*>([\s\S]*?)</mark>""", RegexOption.IGNORE_CASE)
+private val HTML_BOLD_REGEX = Regex("""<(?:strong|b)\b[^>]*>([\s\S]*?)</(?:strong|b)>""", RegexOption.IGNORE_CASE)
+private val HTML_ITALIC_REGEX = Regex("""<(?:em|i)\b[^>]*>([\s\S]*?)</(?:em|i)>""", RegexOption.IGNORE_CASE)
+private val HTML_STRIKE_REGEX = Regex("""<(?:s|del)\b[^>]*>([\s\S]*?)</(?:s|del)>""", RegexOption.IGNORE_CASE)
+private val HTML_SPAN_BOLD_REGEX = Regex(
+    """<span\b[^>]*style\s*=\s*["'][^"']*font-weight\s*:\s*(?:bold|[7-9]00)[^"']*["'][^>]*>([\s\S]*?)</span>""",
+    RegexOption.IGNORE_CASE
+)
+private val HTML_SPAN_ITALIC_REGEX = Regex(
+    """<span\b[^>]*style\s*=\s*["'][^"']*font-style\s*:\s*italic[^"']*["'][^>]*>([\s\S]*?)</span>""",
+    RegexOption.IGNORE_CASE
+)
+private val HTML_SPAN_STRIKE_REGEX = Regex(
+    """<span\b[^>]*style\s*=\s*["'][^"']*line-through[^"']*["'][^>]*>([\s\S]*?)</span>""",
+    RegexOption.IGNORE_CASE
+)
+private val HTML_SPAN_TAG_REGEX = Regex("""</?span\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+/**
+ * Normalizes legacy inline HTML tags (e.g. from older Web editor saves) into pure Markdown
+ * so users never see raw `<span>`, `<mark>`, `<strong>`, `<br>`, etc. in read/preview mode.
+ */
+internal fun normalizeInlineHtml(text: String): String {
+    if ('<' !in text) return text
+    var s = HTML_BR_REGEX.replace(text, "\n")
+    s = HTML_SPAN_BOLD_REGEX.replace(s, "**$1**")
+    s = HTML_SPAN_ITALIC_REGEX.replace(s, "*$1*")
+    s = HTML_SPAN_STRIKE_REGEX.replace(s, "~~$1~~")
+    s = HTML_SPAN_TAG_REGEX.replace(s, "")
+    s = HTML_MARK_REGEX.replace(s, "==$1==")
+    s = HTML_BOLD_REGEX.replace(s, "**$1**")
+    s = HTML_ITALIC_REGEX.replace(s, "*$1*")
+    s = HTML_STRIKE_REGEX.replace(s, "~~$1~~")
+    return s
+}
 
 /**
  * Strips inline Markdown delimiters from [text], returning plain readable text.
@@ -1487,7 +1567,7 @@ internal const val INLINE_GROUP_HIGHLIGHT = 13
  * `**bold**` → `bold`, `_italic_` → `italic`, `[text](url)` → `text`, bare URLs kept as-is.
  */
 internal fun stripInlineFormatting(text: String): String =
-    INLINE_COMBINED_REGEX.replace(text) { match ->
+    INLINE_COMBINED_REGEX.replace(normalizeInlineHtml(text)) { match ->
         when {
             match.groups[INLINE_GROUP_BOLD_ITALIC_ASTERISK] != null -> match.groupValues[INLINE_GROUP_BOLD_ITALIC_ASTERISK]
             match.groups[INLINE_GROUP_BOLD_ITALIC_UNDERSCORE] != null -> match.groupValues[INLINE_GROUP_BOLD_ITALIC_UNDERSCORE]
@@ -1501,6 +1581,7 @@ internal fun stripInlineFormatting(text: String): String =
             match.groups[INLINE_GROUP_IMAGE_ASSET] != null ->
                 parseImageAlt(match.groupValues[INLINE_GROUP_IMAGE_ALT]).cleanAlt
             match.groups[INLINE_GROUP_HIGHLIGHT] != null -> match.groupValues[INLINE_GROUP_HIGHLIGHT]
+            match.groups[INLINE_GROUP_HTML_UNDERLINE] != null -> match.groupValues[INLINE_GROUP_HTML_UNDERLINE]
             else -> match.value // bare URL — keep as-is
         }
     }
@@ -1518,10 +1599,11 @@ private fun String.escapeHtml(): String =
 // Abbau: TECH_DEBT_ROADMAP.md §4 (Bestand, keinem Refactoring-Slice zugeordnet)
 @Suppress("CyclomaticComplexMethod")
 internal fun markdownInlineToHtml(text: String): String = buildString {
+    val normalized = normalizeInlineHtml(text)
     var pos = 0
-    for (match in INLINE_COMBINED_REGEX.findAll(text)) {
+    for (match in INLINE_COMBINED_REGEX.findAll(normalized)) {
         if (match.range.first > pos) {
-            append(text.substring(pos, match.range.first).escapeHtml())
+            append(normalized.substring(pos, match.range.first).escapeHtml())
         }
         when {
             match.groups[INLINE_GROUP_BOLD_ITALIC_ASTERISK] != null ->
@@ -1559,11 +1641,14 @@ internal fun markdownInlineToHtml(text: String): String = buildString {
             match.groups[INLINE_GROUP_HIGHLIGHT] != null ->
                 append("<mark>${match.groupValues[INLINE_GROUP_HIGHLIGHT].escapeHtml()}</mark>")
 
+            match.groups[INLINE_GROUP_HTML_UNDERLINE] != null ->
+                append("<u>${match.groupValues[INLINE_GROUP_HTML_UNDERLINE].escapeHtml()}</u>")
+
             else -> append(match.value.escapeHtml()) // bare URL — keep as plain text
         }
         pos = match.range.last + 1
     }
-    if (pos < text.length) append(text.substring(pos).escapeHtml())
+    if (pos < normalized.length) append(normalized.substring(pos).escapeHtml())
 }
 
 /**
@@ -1598,4 +1683,4 @@ data class TapAnchor(
         }
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote

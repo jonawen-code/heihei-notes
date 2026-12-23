@@ -1,10 +1,10 @@
-<!-- Version: web-v1.2.0 -->
+<!-- Version: web-v2.6.7 (2026-12-23) -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>HeyNote Web 编辑器 · Web v1.2.0</title>
+<title>HeyNote Web 编辑器 · Web v2.6.7</title>
 <style>
   :root {
     --bg-app: #ffffff;
@@ -711,6 +711,52 @@
     border-color: var(--accent);
     border-style: solid;
   }
+  .label-suggest-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .label-suggest-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 150px;
+    max-width: 240px;
+    max-height: 210px;
+    overflow-y: auto;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    padding: 4px;
+    z-index: 200;
+    display: none;
+  }
+  .label-suggest-menu.open {
+    display: block;
+  }
+  .label-suggest-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 13px;
+    padding: 6px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .label-suggest-item:hover {
+    background: var(--accent-soft);
+  }
+  .label-suggest-empty {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 6px 8px;
+  }
 
   .meta-btn {
     border: 1px solid var(--border-color);
@@ -851,7 +897,7 @@
     line-height: 1.4;
   }
   .wysiwyg-editor p, .wysiwyg-editor div {
-    margin: 0.28em 0;
+    margin: 0.5em 0;
   }
   .wysiwyg-editor mark {
     background: var(--highlight-bg);
@@ -1656,7 +1702,7 @@
     <!-- LEFT SIDEBAR -->
     <aside class="sidebar" id="sidebarPane">
       <div class="sidebar-brand">
-        <div class="brand-title">📝 HeyNote <span class="brand-ver">v1.2.0</span></div>
+        <div class="brand-title">📝 HeyNote <span class="brand-ver">v2.6.7</span></div>
         <div class="brand-actions">
           <button class="icon-btn" id="btnTheme" title="切换深浅高对比度主题">🌓</button>
           <button class="icon-btn" id="btnLogout" title="退出登录" style="display:none">退出</button>
@@ -1685,23 +1731,23 @@
           <span class="nav-label">🔒 私密笔记</span>
           <span class="nav-count" id="cnt-private">0</span>
         </div>
-        <div class="nav-item" data-filter="archived">
+        <div class="nav-item" data-filter="archived" style="display:none;" aria-hidden="true">
           <span class="nav-label">📦 已归档</span>
           <span class="nav-count" id="cnt-archived">0</span>
         </div>
 
-        <div class="nav-section-header">
+        <div class="nav-section-header" id="folderSectionHeader" style="display:none;" aria-hidden="true">
           <span>📁 文件夹</span>
           <button class="icon-btn" id="btnNewFolder" title="新建文件夹" style="padding:1px 6px;font-size:12px;">+</button>
         </div>
-        <div id="folderTree"></div>
+        <div id="folderTree" style="display:none;" aria-hidden="true"></div>
 
         <div class="nav-section-header">
           <span>🏷️ 标签</span>
         </div>
         <div id="labelTree"></div>
       </div>
-      <div class="sidebar-version" id="webVersionLabel">Web v1.2.0</div>
+      <div class="sidebar-version" id="webVersionLabel">Web v2.6.7 (2026-12-23)</div>
     </aside>
 
     <!-- RESIZER 1: LEFT <-> MIDDLE -->
@@ -1756,13 +1802,15 @@
             <span class="save-status" id="saveStatus">已同步</span>
             <button class="btn-primary" id="btnSave" title="保存 (Ctrl+S)">保存</button>
           </div>
+          <div id="noteMetaDates" style="font-size:12px;color:var(--text-muted);margin:2px 0 4px;"></div>
           <div class="meta-row">
-            <select id="noteFolder" class="meta-select" title="所属文件夹"></select>
+            <select id="noteFolder" class="meta-select" title="所属文件夹" style="display:none;" aria-hidden="true"></select>
             <div class="labels-wrap" id="labelsWrap"></div>
             <button class="meta-btn" id="btnPin" title="置顶">📌 置顶</button>
             <button class="meta-btn" id="btnFav" title="收藏">⭐ 收藏</button>
-            <button class="meta-btn" id="btnArchive" title="归档">📦 归档</button>
-            <button class="meta-btn" id="btnMode" title="切换所见即所得 / Markdown 源码">源码</button>
+            <button class="meta-btn" id="btnArchive" title="归档" style="display:none;" aria-hidden="true">📦 归档</button>
+            <button class="meta-btn" id="btnTogglePrivate" title="设为私密 / 取消私密">🔒 设为私密</button>
+            <button class="meta-btn" id="btnMode" title="切换所见即所得 / Markdown 源码" style="display:none;" aria-hidden="true">源码</button>
             <button class="meta-btn danger" id="btnDelete" title="删除笔记（自动备份）">🗑️ 删除</button>
           </div>
         </div>
@@ -1982,7 +2030,15 @@
     if (!ms) return "";
     const d = new Date(ms);
     const pad = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function updateNoteMetaDates(note) {
+    const el = $("noteMetaDates");
+    if (!el || !note) return;
+    const modMs = note.modified_ms || note.created_ms || Date.now();
+    const crtMs = note.created_ms || modMs;
+    el.textContent = `最近一次修改于 ${formatDate(modMs)} · 创建于 ${formatDate(crtMs)}`;
   }
 
   function escapeHtml(str) {
@@ -2039,12 +2095,241 @@
   const V2_IV_LEN = 12;
   const V2_ITERATIONS = 100000;
 
+  function hasWebCryptoSubtle() {
+    return !!(window.crypto && window.crypto.subtle);
+  }
+
   function ensureWebCryptoAvailable() {
-    if (!window.crypto || !window.crypto.subtle) {
-      throw new Error(
-        "当前页面非安全上下文，浏览器已禁用 Web Crypto API。请通过 HTTPS（群晖反向代理）或 localhost 访问以使用 ENC_V2 私密加解密。"
-      );
+    // V2.6.7-heynote: 支持 HTTPS 原生 Web Crypto API 与 HTTP 纯 JS ENC_V2 fallback，不再中断用户操作
+    return true;
+  }
+
+  // ---- Pure-JS SHA-256 / HMAC-SHA256 / PBKDF2 / AES-256-GCM fallback (LAN HTTP) ----
+  const SHA256_K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ]);
+
+  function jsSha256(bytes) {
+    let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+    const len = bytes.length;
+    const paddedLen = Math.ceil((len + 9) / 64) * 64;
+    const buf = new Uint8Array(paddedLen);
+    buf.set(bytes);
+    buf[len] = 0x80;
+    const bitLen = len * 8;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+    dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+    const w = new Uint32Array(64);
+    for (let i = 0; i < paddedLen; i += 64) {
+      for (let j = 0; j < 16; j++) w[j] = dv.getUint32(i + j * 4, false);
+      for (let j = 16; j < 64; j++) {
+        const s0 = ((w[j-15]>>>7)|(w[j-15]<<25)) ^ ((w[j-15]>>>18)|(w[j-15]<<14)) ^ (w[j-15]>>>3);
+        const s1 = ((w[j-2]>>>17)|(w[j-2]<<15)) ^ ((w[j-2]>>>19)|(w[j-2]<<13)) ^ (w[j-2]>>>10);
+        w[j] = (w[j-16] + s0 + w[j-7] + s1) >>> 0;
+      }
+      let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+      for (let j = 0; j < 64; j++) {
+        const S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));
+        const ch = (e & f) ^ ((~e) & g);
+        const temp1 = (h + S1 + ch + SHA256_K[j] + w[j]) >>> 0;
+        const S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h=g; g=f; f=e; e=(d+temp1)>>>0; d=c; c=b; b=a; a=(temp1+temp2)>>>0;
+      }
+      h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+      h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
     }
+    const out = new Uint8Array(32);
+    const odv = new DataView(out.buffer);
+    odv.setUint32(0,h0,false); odv.setUint32(4,h1,false); odv.setUint32(8,h2,false); odv.setUint32(12,h3,false);
+    odv.setUint32(16,h4,false); odv.setUint32(20,h5,false); odv.setUint32(24,h6,false); odv.setUint32(28,h7,false);
+    return out;
+  }
+
+  function jsHmacSha256(keyBytes, msgBytes) {
+    const k = keyBytes.length > 64 ? jsSha256(keyBytes) : keyBytes;
+    const ipad = new Uint8Array(64 + msgBytes.length);
+    const opad = new Uint8Array(64 + 32);
+    for (let i = 0; i < 64; i++) {
+      const kb = i < k.length ? k[i] : 0;
+      ipad[i] = kb ^ 0x36;
+      opad[i] = kb ^ 0x5c;
+    }
+    ipad.set(msgBytes, 64);
+    opad.set(jsSha256(ipad), 64);
+    return jsSha256(opad);
+  }
+
+  function jsPbkdf2Sha256(pwdBytes, saltBytes, iterations) {
+    const block = new Uint8Array(saltBytes.length + 4);
+    block.set(saltBytes, 0);
+    block[saltBytes.length + 3] = 1;
+    let u = jsHmacSha256(pwdBytes, block);
+    const dk = new Uint8Array(u);
+    for (let i = 1; i < iterations; i++) {
+      u = jsHmacSha256(pwdBytes, u);
+      for (let j = 0; j < 32; j++) dk[j] ^= u[j];
+    }
+    return dk;
+  }
+
+  const AES_SBOX = new Uint8Array([
+    0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+    0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+    0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+    0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+    0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+    0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+    0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+    0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+    0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+    0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+    0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+    0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+    0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+    0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+    0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+    0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16
+  ]);
+  const AES_RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40];
+
+  function aesXtime(a) { return ((a << 1) ^ ((a & 0x80) ? 0x1b : 0)) & 0xff; }
+
+  function aes256ExpandKey(key) {
+    const rk = new Uint8Array(240);
+    rk.set(key);
+    let i = 32, r = 0;
+    const t = new Uint8Array(4);
+    while (i < 240) {
+      t[0]=rk[i-4]; t[1]=rk[i-3]; t[2]=rk[i-2]; t[3]=rk[i-1];
+      if (i % 32 === 0) {
+        const tmp=t[0]; t[0]=AES_SBOX[t[1]]^AES_RCON[r++]; t[1]=AES_SBOX[t[2]]; t[2]=AES_SBOX[t[3]]; t[3]=AES_SBOX[tmp];
+      } else if (i % 32 === 16) {
+        t[0]=AES_SBOX[t[0]]; t[1]=AES_SBOX[t[1]]; t[2]=AES_SBOX[t[2]]; t[3]=AES_SBOX[t[3]];
+      }
+      for (let j = 0; j < 4; j++) { rk[i] = rk[i-32] ^ t[j]; i++; }
+    }
+    return rk;
+  }
+
+  function aes256EncryptBlock(block, rk) {
+    const s = new Uint8Array(block);
+    for (let i = 0; i < 16; i++) s[i] ^= rk[i];
+    for (let round = 1; round <= 14; round++) {
+      for (let i = 0; i < 16; i++) s[i] = AES_SBOX[s[i]];
+      let t = s[1]; s[1]=s[5]; s[5]=s[9]; s[9]=s[13]; s[13]=t;
+      t = s[2]; s[2]=s[10]; s[10]=t; t=s[6]; s[6]=s[14]; s[14]=t;
+      t = s[15]; s[15]=s[11]; s[11]=s[7]; s[7]=s[3]; s[3]=t;
+      if (round < 14) {
+        for (let c = 0; c < 16; c += 4) {
+          const a0=s[c],a1=s[c+1],a2=s[c+2],a3=s[c+3];
+          const x=a0^a1^a2^a3;
+          s[c]^=x^aesXtime(a0^a1); s[c+1]^=x^aesXtime(a1^a2);
+          s[c+2]^=x^aesXtime(a2^a3); s[c+3]^=x^aesXtime(a3^a0);
+        }
+      }
+      const off = round * 16;
+      for (let i = 0; i < 16; i++) s[i] ^= rk[off + i];
+    }
+    return s;
+  }
+
+  function gcmMul(x, y) {
+    const z = new Uint8Array(16);
+    const v = new Uint8Array(y);
+    for (let i = 0; i < 16; i++) {
+      for (let b = 7; b >= 0; b--) {
+        if ((x[i] >>> b) & 1) {
+          for (let j = 0; j < 16; j++) z[j] ^= v[j];
+        }
+        const lsb = v[15] & 1;
+        for (let j = 15; j > 0; j--) v[j] = ((v[j] >>> 1) | ((v[j-1] & 1) << 7)) & 0xff;
+        v[0] = (v[0] >>> 1) & 0xff;
+        if (lsb) v[0] ^= 0xe1;
+      }
+    }
+    return z;
+  }
+
+  function gcmGhash(h, ctBytes) {
+    let y = new Uint8Array(16);
+    const blk = new Uint8Array(16);
+    for (let i = 0; i < ctBytes.length; i += 16) {
+      blk.fill(0);
+      blk.set(ctBytes.subarray(i, Math.min(i + 16, ctBytes.length)));
+      for (let j = 0; j < 16; j++) y[j] ^= blk[j];
+      y = gcmMul(y, h);
+    }
+    blk.fill(0);
+    const dv = new DataView(blk.buffer);
+    const ctBitLen = ctBytes.length * 8;
+    dv.setUint32(8, Math.floor(ctBitLen / 0x100000000), false);
+    dv.setUint32(12, ctBitLen >>> 0, false);
+    for (let j = 0; j < 16; j++) y[j] ^= blk[j];
+    return gcmMul(y, h);
+  }
+
+  function gcmInc32(ctr) {
+    const dv = new DataView(ctr.buffer, ctr.byteOffset, ctr.byteLength);
+    dv.setUint32(12, (dv.getUint32(12, false) + 1) >>> 0, false);
+  }
+
+  function jsAes256GcmEncrypt(keyBytes, ivBytes, plainBytes) {
+    const rk = aes256ExpandKey(keyBytes);
+    const h = aes256EncryptBlock(new Uint8Array(16), rk);
+    const j0 = new Uint8Array(16);
+    j0.set(ivBytes, 0); j0[15] = 1;
+    const ctr = new Uint8Array(j0);
+    const ct = new Uint8Array(plainBytes.length);
+    for (let i = 0; i < plainBytes.length; i += 16) {
+      gcmInc32(ctr);
+      const ks = aes256EncryptBlock(ctr, rk);
+      const end = Math.min(i + 16, plainBytes.length);
+      for (let j = i; j < end; j++) ct[j] = plainBytes[j] ^ ks[j - i];
+    }
+    const s = gcmGhash(h, ct);
+    const ej0 = aes256EncryptBlock(j0, rk);
+    const out = new Uint8Array(ct.length + 16);
+    out.set(ct, 0);
+    for (let i = 0; i < 16; i++) out[ct.length + i] = s[i] ^ ej0[i];
+    return out;
+  }
+
+  function jsAes256GcmDecrypt(keyBytes, ivBytes, ctWithTag) {
+    const ctLen = ctWithTag.length - 16;
+    const ct = ctWithTag.subarray(0, ctLen);
+    const tag = ctWithTag.subarray(ctLen);
+    const rk = aes256ExpandKey(keyBytes);
+    const h = aes256EncryptBlock(new Uint8Array(16), rk);
+    const j0 = new Uint8Array(16);
+    j0.set(ivBytes, 0); j0[15] = 1;
+    const s = gcmGhash(h, ct);
+    const ej0 = aes256EncryptBlock(j0, rk);
+    let diff = 0;
+    for (let i = 0; i < 16; i++) diff |= (s[i] ^ ej0[i]) ^ tag[i];
+    if (diff !== 0) {
+      const err = new Error("主密码错误或密文已损坏");
+      err.name = "OperationError";
+      throw err;
+    }
+    const ctr = new Uint8Array(j0);
+    const plain = new Uint8Array(ctLen);
+    for (let i = 0; i < ctLen; i += 16) {
+      gcmInc32(ctr);
+      const ks = aes256EncryptBlock(ctr, rk);
+      const end = Math.min(i + 16, ctLen);
+      for (let j = i; j < end; j++) plain[j] = ct[j] ^ ks[j - i];
+    }
+    return plain;
   }
 
   function bytesToBase64(bytes) {
@@ -2078,13 +2363,26 @@
 
   async function encryptV2String(plaintext, passwordStr) {
     if (!plaintext) return "";
-    ensureWebCryptoAvailable();
-    const salt = crypto.getRandomValues(new Uint8Array(V2_SALT_LEN));
-    const iv = crypto.getRandomValues(new Uint8Array(V2_IV_LEN));
-    const key = await deriveV2AesKey(passwordStr, salt, ["encrypt"]);
+    const salt = new Uint8Array(V2_SALT_LEN);
+    const iv = new Uint8Array(V2_IV_LEN);
+    if (window.crypto && window.crypto.getRandomValues) {
+      crypto.getRandomValues(salt);
+      crypto.getRandomValues(iv);
+    } else {
+      for (let i = 0; i < salt.length; i++) salt[i] = Math.floor(Math.random() * 256);
+      for (let i = 0; i < iv.length; i++) iv[i] = Math.floor(Math.random() * 256);
+    }
     const plainBytes = new TextEncoder().encode(plaintext);
-    const ctBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plainBytes);
-    const ctBytes = new Uint8Array(ctBuf);
+    let ctBytes;
+    if (hasWebCryptoSubtle()) {
+      const key = await deriveV2AesKey(passwordStr, salt, ["encrypt"]);
+      const ctBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, plainBytes);
+      ctBytes = new Uint8Array(ctBuf);
+    } else {
+      const pwdBytes = new TextEncoder().encode(passwordStr);
+      const keyBytes = jsPbkdf2Sha256(pwdBytes, salt, V2_ITERATIONS);
+      ctBytes = jsAes256GcmEncrypt(keyBytes, iv, plainBytes);
+    }
 
     const payload = new Uint8Array(1 + V2_SALT_LEN + V2_IV_LEN + ctBytes.length);
     payload[0] = V2_VERSION_BYTE;
@@ -2096,7 +2394,6 @@
 
   async function decryptV2String(prefixedStr, passwordStr) {
     if (!prefixedStr || !prefixedStr.startsWith(ENC_V2_PREFIX)) return prefixedStr;
-    ensureWebCryptoAvailable();
     const payload = base64ToBytes(prefixedStr.slice(ENC_V2_PREFIX.length));
     if (payload.length < 1 + V2_SALT_LEN + V2_IV_LEN + 16) {
       throw new Error("ENC_V2 密文长度不足或已损坏");
@@ -2107,9 +2404,15 @@
     const salt = payload.slice(1, 1 + V2_SALT_LEN);
     const iv = payload.slice(1 + V2_SALT_LEN, 1 + V2_SALT_LEN + V2_IV_LEN);
     const ct = payload.slice(1 + V2_SALT_LEN + V2_IV_LEN);
-    const key = await deriveV2AesKey(passwordStr, salt, ["decrypt"]);
-    const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, ct);
-    return new TextDecoder().decode(plainBuf);
+    if (hasWebCryptoSubtle()) {
+      const key = await deriveV2AesKey(passwordStr, salt, ["decrypt"]);
+      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, ct);
+      return new TextDecoder().decode(plainBuf);
+    }
+    const pwdBytes = new TextEncoder().encode(passwordStr);
+    const keyBytes = jsPbkdf2Sha256(pwdBytes, salt, V2_ITERATIONS);
+    const plainBytes = jsAes256GcmDecrypt(keyBytes, iv, ct);
+    return new TextDecoder().decode(plainBytes);
   }
 
   async function decryptPrivateNoteBody(rawBody, noteType, passwordStr) {
@@ -2574,7 +2877,15 @@
       }
 
       if (!line.trim()) {
-        i++;
+        let blankCount = 0;
+        while (i < lines.length && !lines[i].trim()) {
+          blankCount++;
+          i++;
+        }
+        // First blank line is the standard block separator; keep each extra blank line.
+        for (let b = 1; b < blankCount; b++) {
+          out.push("<p><br></p>");
+        }
         continue;
       }
 
@@ -2668,6 +2979,18 @@
     return out.join("\n");
   }
 
+  function wrapInlineMd(marker, text) {
+    if (!text) return "";
+    return text
+      .split("\n")
+      .map((part) => {
+        const m = part.match(/^(\s*)([\s\S]*?)(\s*)$/);
+        if (!m || !m[2]) return part;
+        return `${m[1]}${marker}${m[2]}${marker}${m[3]}`;
+      })
+      .join("\n");
+  }
+
   function serializeInlineNode(node, assetPrefix) {
     if (node.nodeType === Node.TEXT_NODE) {
       return node.textContent.replace(/\u00A0/g, " ");
@@ -2677,10 +3000,10 @@
     const inner = Array.from(node.childNodes).map((c) => serializeInlineNode(c, assetPrefix)).join("");
 
     if (tag === "BR") return "\n";
-    if (tag === "STRONG" || tag === "B") return inner.trim() ? `**${inner}**` : inner;
-    if (tag === "EM" || tag === "I") return inner.trim() ? `*${inner}*` : inner;
-    if (tag === "MARK") return inner.trim() ? `==${inner}==` : inner;
-    if (tag === "DEL" || tag === "S") return inner.trim() ? `~~${inner}~~` : inner;
+    if (tag === "STRONG" || tag === "B") return wrapInlineMd("**", inner);
+    if (tag === "EM" || tag === "I") return wrapInlineMd("*", inner);
+    if (tag === "MARK") return wrapInlineMd("==", inner);
+    if (tag === "DEL" || tag === "S") return wrapInlineMd("~~", inner);
     if (tag === "CODE") return inner ? `\`${inner}\`` : "";
     if (tag === "U") return inner ? `<u>${inner}</u>` : "";
     if (tag === "A") {
@@ -2703,7 +3026,11 @@
     if (tag === "SPAN") {
       const style = sanitizeStyle(node.getAttribute("style") || "");
       if (style && inner) {
-        return `<span style="${style}">${inner}</span>`;
+        let out = inner;
+        if (/font-weight\s*:\s*(bold|[7-9]00)\b/i.test(style)) out = wrapInlineMd("**", out);
+        if (/font-style\s*:\s*italic\b/i.test(style)) out = wrapInlineMd("*", out);
+        if (/text-decoration(?:-line)?\s*:[^;]*\bline-through\b/i.test(style)) out = wrapInlineMd("~~", out);
+        return out;
       }
       return inner;
     }
@@ -2825,7 +3152,15 @@
     }
 
     Array.from(rootEl.childNodes).forEach(walkBlock);
-    return blocks.join("\n\n").replace(/\n{3,}/g, "\n\n").trim();
+    let mdOut = "";
+    for (let idx = 0; idx < blocks.length; idx++) {
+      const blk = blocks[idx];
+      if (idx > 0) {
+        mdOut += blk === "" ? "\n" : "\n\n";
+      }
+      mdOut += blk;
+    }
+    return mdOut.trim();
   }
 
   // -------------------------------------------------------------------------
@@ -2985,6 +3320,7 @@
 
     elNoteTitle.value = note.title || "";
     elPrivateBadge.classList.toggle("visible", !!note.private);
+    updateNoteMetaDates(note);
     updateFolderDropdown();
     elNoteFolder.value = note.folder || "";
     renderActiveLabels();
@@ -3021,10 +3357,30 @@
       $("privateUnlockError").textContent = "请输入跨端私密主密码";
       return;
     }
+    if (state.pendingPrivateAction === "make_private") {
+      try {
+        ensureWebCryptoAvailable();
+        state.privatePassword = pwd;
+        state.pendingPrivateNote = null;
+        state.pendingPrivateAction = null;
+        elPrivateUnlockModal.classList.remove("open");
+        updatePrivateUnlockedBar();
+        if (state.activeNote) {
+          state.activeNote.private = true;
+          elPrivateBadge.classList.add("visible");
+          syncMetaButtons();
+          await saveCurrentNote(false);
+        }
+      } catch (e) {
+        $("privateUnlockError").textContent = e.message || "加密失败，请检查当前访问协议（需 HTTPS 或 localhost）";
+      }
+      return;
+    }
     try {
       const decryptedBody = await decryptPrivateNoteBody(note.body || "", note.type, pwd);
       state.privatePassword = pwd;
       state.pendingPrivateNote = null;
+      state.pendingPrivateAction = null;
       elPrivateUnlockModal.classList.remove("open");
       updatePrivateUnlockedBar();
       openEditorWithNote(note, decryptedBody);
@@ -3043,6 +3399,7 @@
   });
   $("btnPrivateCancel").addEventListener("click", () => {
     state.pendingPrivateNote = null;
+    state.pendingPrivateAction = null;
     elPrivateUnlockModal.classList.remove("open");
   });
 
@@ -3096,6 +3453,12 @@
     $("btnPin").classList.toggle("active", !!state.activeNote.pinned);
     $("btnFav").classList.toggle("active", !!state.activeNote.favorite);
     $("btnArchive").classList.toggle("active", state.activeNote.archived !== null && state.activeNote.archived !== undefined);
+    const btnPriv = $("btnTogglePrivate");
+    if (btnPriv) {
+      const isPriv = !!state.activeNote.private;
+      btnPriv.classList.toggle("active", isPriv);
+      btnPriv.textContent = isPriv ? "🔓 取消私密" : "🔒 设为私密";
+    }
   }
 
   function renderActiveLabels() {
@@ -3112,23 +3475,73 @@
       });
       elLabelsWrap.appendChild(pill);
     }
+
+    const wrap = document.createElement("div");
+    wrap.className = "label-suggest-wrap";
     const input = document.createElement("input");
     input.type = "text";
     input.className = "label-input";
-    input.placeholder = "+ 标签 (回车)";
+    input.placeholder = "+ 标签 (点击选择或回车)";
+    const menu = document.createElement("div");
+    menu.className = "label-suggest-menu";
+
+    function addLabel(val) {
+      const clean = (val || "").trim();
+      if (!clean || !state.activeNote) return;
+      if (!state.activeNote.labels.includes(clean)) {
+        state.activeNote.labels.push(clean);
+        markDirty();
+      }
+      menu.classList.remove("open");
+      renderActiveLabels();
+    }
+
+    function renderSuggestions() {
+      const q = input.value.trim().toLowerCase();
+      const existingSet = new Set((state.activeNote && state.activeNote.labels) || []);
+      const allLabels = (state.labels || []).map((x) => (typeof x === "string" ? x : x.name)).filter(Boolean);
+      const filtered = allLabels.filter((name) => !existingSet.has(name) && (!q || name.toLowerCase().includes(q)));
+      menu.innerHTML = "";
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "label-suggest-empty";
+        empty.textContent = q ? `按回车新建标签「${input.value.trim()}」` : "暂无其他已有标签";
+        menu.appendChild(empty);
+      } else {
+        for (const name of filtered) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "label-suggest-item";
+          btn.textContent = `#${name}`;
+          btn.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            addLabel(name);
+          });
+          menu.appendChild(btn);
+        }
+      }
+      menu.classList.add("open");
+    }
+
+    input.addEventListener("focus", renderSuggestions);
+    input.addEventListener("click", renderSuggestions);
+    input.addEventListener("input", renderSuggestions);
+    input.addEventListener("blur", () => {
+      setTimeout(() => menu.classList.remove("open"), 120);
+    });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        const val = input.value.trim();
-        if (val && !state.activeNote.labels.includes(val)) {
-          state.activeNote.labels.push(val);
-          renderActiveLabels();
-          markDirty();
-        }
-        input.value = "";
+        addLabel(input.value);
+      } else if (e.key === "Escape") {
+        menu.classList.remove("open");
+        input.blur();
       }
     });
-    elLabelsWrap.appendChild(input);
+
+    wrap.appendChild(input);
+    wrap.appendChild(menu);
+    elLabelsWrap.appendChild(wrap);
   }
 
   function setSaveStatus(cls, text) {
@@ -3198,6 +3611,9 @@
       });
       state.activeNote = updated;
       state.dirty = false;
+      elPrivateBadge.classList.toggle("visible", !!updated.private);
+      updateNoteMetaDates(updated);
+      syncMetaButtons();
       hideErrorBanner();
       setSaveStatus("saved", `已保存 ${formatDate(updated.modified_ms).slice(11)}`);
       if (!silent) showToast(updated.private ? "已使用 ENC_V2 加密保存（原文件已备份）" : "已保存（原文件已自动备份）");
@@ -3330,7 +3746,12 @@
       return;
     }
     if (cmd === "heading") cycleHeading();
-    else if (cmd === "bold") { elWysiwyg.focus(); document.execCommand("bold"); markDirty(); }
+    else if (cmd === "bold") {
+      elWysiwyg.focus();
+      document.execCommand("styleWithCSS", false, false);
+      document.execCommand("bold");
+      markDirty();
+    }
     else if (cmd === "highlight") toggleHighlight();
     else if (cmd === "todo") toggleTodoItem();
     else if (cmd === "bullet") { elWysiwyg.focus(); document.execCommand("insertUnorderedList"); markDirty(); }
@@ -3345,6 +3766,7 @@
     elWysiwyg.focus();
     document.execCommand("styleWithCSS", false, true);
     document.execCommand("foreColor", false, e.target.value);
+    document.execCommand("styleWithCSS", false, false);
     markDirty();
   });
 
@@ -3570,6 +3992,39 @@
     state.activeNote.archived = state.activeNote.archived ? null : Date.now();
     syncMetaButtons();
     saveCurrentNote(true);
+  });
+
+  $("btnTogglePrivate").addEventListener("click", async () => {
+    if (!state.activeNote || state.activeNote.is_locked) return;
+    const isPriv = !!state.activeNote.private;
+    if (isPriv) {
+      if (!confirm("确定将此笔记转为普通明文笔记（取消 ENC_V2 加密）吗？")) return;
+      state.activeNote.private = false;
+      elPrivateBadge.classList.remove("visible");
+      syncMetaButtons();
+      await saveCurrentNote(false);
+      return;
+    }
+    try {
+      ensureWebCryptoAvailable();
+    } catch (e) {
+      showErrorBanner(e.message || "当前环境禁用 Web Crypto API，无法加密私密笔记");
+      return;
+    }
+    if (!state.privatePassword) {
+      state.pendingPrivateNote = state.activeNote;
+      state.pendingPrivateAction = "make_private";
+      $("privateUnlockError").textContent = "";
+      $("privateMasterPwd").value = "";
+      $("privateUnlockDesc").textContent = `请输入跨端私密主密码以将「${state.activeNote.title}」加密转为 ENC_V2 私密笔记。`;
+      elPrivateUnlockModal.classList.add("open");
+      setTimeout(() => $("privateMasterPwd").focus(), 50);
+      return;
+    }
+    state.activeNote.private = true;
+    elPrivateBadge.classList.add("visible");
+    syncMetaButtons();
+    await saveCurrentNote(false);
   });
 
   $("btnMode").addEventListener("click", () => {
@@ -4538,4 +4993,4 @@
 </script>
 </body>
 </html>
-<!-- Version: web-v1.2.0 -->
+<!-- Version: web-v2.6.7 (2026-12-23) -->

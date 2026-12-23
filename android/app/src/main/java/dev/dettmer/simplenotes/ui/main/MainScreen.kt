@@ -1,4 +1,4 @@
-// Version: v2.6.0
+// Version: V2.6.7-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import android.content.Intent
@@ -15,7 +15,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,11 +58,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import androidx.fragment.app.FragmentActivity
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.models.Folder
@@ -412,11 +421,47 @@ fun MainScreen(
                         }
                     )
                 }
+                val headerHaptic = LocalHapticFeedback.current
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !isSelectionMode,
                     enter = slideInVertically() + fadeIn(),
                     exit = slideOutVertically() + fadeOut()
                 ) {
+                    // V2.6.7-heynote: 顶部 Header 区域从左向右划至少半屏进入/切换私密区，不拦截点击与搜索框输入
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(inPrivateSpace) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val swipeThresholdPx = size.width * 0.5f
+                                    var totalDx = 0f
+                                    var totalDy = 0f
+                                    var triggered = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        val delta = change.position - change.previousPosition
+                                        totalDx += delta.x
+                                        totalDy += delta.y
+                                        if (!triggered && swipeThresholdPx > 0f &&
+                                            totalDx >= swipeThresholdPx &&
+                                            totalDx > abs(totalDy) * 1.5f
+                                        ) {
+                                            triggered = true
+                                            headerHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (inPrivateSpace) {
+                                                viewModel.exitPrivateSpace()
+                                            } else {
+                                                onOpenPrivateSpace()
+                                            }
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            }
+                    ) {
                     if (inPrivateSpace) {
                         PrivateSpaceTopBar(
                             showFilterRow = showFilterRow,
@@ -522,6 +567,7 @@ fun MainScreen(
                             onSettingsClick = { onOpenSettings(null) }
                         )
                     }
+                    }
                 }
             },
             // FAB liegt als Fullscreen-Overlay außerhalb des Scaffolds (siehe NoteTypeFAB-Block
@@ -540,13 +586,11 @@ fun MainScreen(
             },
             containerColor = MaterialTheme.colorScheme.surface
         ) { paddingValues ->
-            // v2.6.0: 列表区域下拉触发打开私密空间（保留原有指纹/密码校验逻辑）
+            // V2.6.6-heynote: 列表区域无论普通区还是私密区，下拉均统一触发「一键同步」
             PullToRefreshBox(
-                isRefreshing = if (inPrivateSpace) isSyncing else false,
+                isRefreshing = isSyncing,
                 onRefresh = {
-                    if (!inPrivateSpace) {
-                        onOpenPrivateSpace()
-                    } else if (isSyncAvailable) {
+                    if (isSyncAvailable) {
                         viewModel.sync.triggerManualSync(ActivityLog.Trigger.PULL_REFRESH)
                     }
                 },
@@ -1005,4 +1049,4 @@ fun MainScreen(
         } // end Row
     } // end BoxWithConstraints
 }
-// Version: v2.6.0
+// Version: V2.6.7-heynote

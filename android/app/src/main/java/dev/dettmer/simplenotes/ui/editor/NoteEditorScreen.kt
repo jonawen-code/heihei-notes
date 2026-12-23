@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.6.6-heynote
 package dev.dettmer.simplenotes.ui.editor
 
 import android.content.ClipData
@@ -242,6 +242,7 @@ fun NoteEditorScreen(
     val newDesign = LocalNewDesign.current
     val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsState()
     val lastEditedAt by viewModel.lastEditedAt.collectAsState()
+    val noteCreatedAt by viewModel.createdAt.collectAsState()
     // V2.3.0-heynote: 统一保存状态判断（无论是否启用新设计，均以是否存在未落盘修改为准）
     val showSaved = !hasUnsavedChanges && lastEditedAt != null
     // E10: Tipp auf den Text im Lesemodus öffnet das Bearbeiten an derselben Stelle.
@@ -488,6 +489,7 @@ fun NoteEditorScreen(
                                 meta = {
                                     NoteMetaLine(
                                         editedAt = null,
+                                        createdAt = noteCreatedAt,
                                         text = uiState.content,
                                         mode = noteStatsMode,
                                         showStats = noteStatsVisible,
@@ -800,9 +802,10 @@ fun NoteEditorScreen(
                                 }
                             }
                         }
-                        // V2.0-HeyNote: 需求 14——副标题仅保留时间信息（移除“· XX 词语”统计与分隔圆点）
+                        // V2.6.6-heynote: 副标题同行展示精确到分钟的修改时间与创建时间
                         NoteMetaLine(
                             editedAt = lastEditedAt,
+                            createdAt = noteCreatedAt,
                             text = uiState.content,
                             mode = noteStatsMode,
                             showStats = false,
@@ -1482,4 +1485,4 @@ private fun AddLabelDialog(
         }
     )
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote

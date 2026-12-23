@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.7-heynote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.animation.AnimatedContent
@@ -8,6 +8,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +33,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import dev.dettmer.simplenotes.R
 import dev.dettmer.simplenotes.ui.theme.Dimensions
+import dev.dettmer.simplenotes.utils.toFormattedDateTime
+import java.text.SimpleDateFormat
+import java.util.Locale
 import dev.dettmer.simplenotes.utils.toReadableTime
 import kotlinx.coroutines.delay
 
@@ -181,6 +189,44 @@ private const val META_TICK_MS = 30_000L
  * „Edited 2 days ago · 58 words“. Tippen schaltet wie die Pille Wörter → Zeichen → aus.
  * [checklistCounts] (offen, erledigt) ersetzt bei Checklisten die Wortzahl; das Datum bleibt.
  */
+private val YAML_FRONTMATTER_CREATED_REGEX = Regex(
+    """^---\s*\n(?:.*?\n)*?\s*(?:createdAt|created)\s*:\s*["']?([^\n"']+)["']?\s*\n(?:.*?\n)*?---""",
+    setOf(RegexOption.IGNORE_CASE)
+)
+
+private fun parseFrontmatterCreatedAt(content: String): Long? {
+    if (!content.startsWith("---")) return null
+    val raw = YAML_FRONTMATTER_CREATED_REGEX.find(content)?.groupValues?.get(1)?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    raw.toLongOrNull()?.let { num ->
+        return if (num < 1_000_000_000_000L) num * 1000L else num
+    }
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "yyyy.MM.dd HH:mm",
+        "yyyy-MM-dd",
+        "yyyy.MM.dd"
+    )
+    for (pattern in patterns) {
+        try {
+            val cleaned = raw.replace(Regex("""[Zz]|[+-]\d{2}:?\d{2}$"""), "").trim()
+            val parsed = SimpleDateFormat(pattern, Locale.getDefault()).parse(cleaned)
+            if (parsed != null) return parsed.time
+        } catch (_: Exception) {
+            // Try next pattern
+        }
+    }
+    return null
+}
+
+/**
+ * V2.6.7-heynote: 副标题分两行紧凑展示精确到分钟的修改时间与创建时间：
+ * 第一行：`最近一次修改于 yyyy.MM.dd HH:mm`
+ * 第二行：`创建于 yyyy.MM.dd HH:mm`
+ * 若缺少 [createdAt]，优先从 YAML frontmatter 读取 `created`/`createdAt`，仍无则回退至 [editedAt]。
+ */
 @Composable
 fun NoteMetaLine(
     editedAt: Long?,
@@ -189,34 +235,51 @@ fun NoteMetaLine(
     showStats: Boolean,
     onCycle: () -> Unit,
     modifier: Modifier = Modifier,
+    createdAt: Long? = null,
     checklistCounts: Pair<Int, Int>? = null,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
     // In der Leiste (E9) aus: die vergrößerte Tippfläche der kleinen Zeile schluckte sonst den Tipp auf den Titel.
     cycleOnTap: Boolean = true
 ) {
-    val context = LocalContext.current
-    // V2.0-HeyNote: 需求 14——副标题仅保留时间信息，彻底移除 “· XX 词语” 统计及其分隔圆点
-    val tick by produceState(0) {
-        while (true) {
-            delay(META_TICK_MS)
-            value++
+    val lines = remember(editedAt, createdAt, text) {
+        if (editedAt == null) {
+            null
+        } else {
+            val resolvedCreatedAt = createdAt?.takeIf { it > 0L }
+                ?: parseFrontmatterCreatedAt(text)
+                ?: editedAt
+            "最近一次修改于 ${editedAt.toFormattedDateTime()}" to "创建于 ${resolvedCreatedAt.toFormattedDateTime()}"
         }
-    }
-    val line = editedAt?.let {
-        key(tick) { stringResource(R.string.editor_meta_edited, it.toReadableTime(context).lowercaseStart()) }
-    }.orEmpty()
-    if (line.isEmpty()) return
-    Text(
-        text = line,
-        style = style.copy(fontFeatureSettings = "tnum"),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
+    } ?: return
+    val baseSize = if (style.fontSize.isSpecified) style.fontSize else 13.sp
+    val metaFontSize = (baseSize.value - 2f).coerceAtLeast(10f).sp
+    val metaStyle = style.copy(
+        fontSize = metaFontSize,
+        lineHeight = (metaFontSize.value + 3f).sp,
+        fontFeatureSettings = "tnum"
     )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = lines.first,
+            style = metaStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = lines.second,
+            style = metaStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 /** „Edited Just now“ → „Edited just now“, „Bearbeitet Gestern“ → „Bearbeitet gestern“; Daten bleiben unverändert. */
 private fun String.lowercaseStart(): String =
     if (length > 1 && this[0].isUpperCase() && this[1].isLowerCase()) replaceFirstChar { it.lowercase() } else this
-// Version: V2.0-HeyNote
+// Version: V2.6.7-heynote

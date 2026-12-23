@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.6.6-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
@@ -1245,6 +1245,15 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                             Logger.w(TAG, "⚠️ [notes-md] Listing incomplete — skipping deletion detection")
                         }
 
+                        // V2.6.6-heynote: 新导入的 Markdown 笔记可能引用了尚未下载的附件，同一次同步内立即补拉一次附件
+                        if (markdownImportedCount > 0) {
+                            Logger.d(TAG, "🖼️ Fetching assets referenced by newly imported Markdown notes...")
+                            downloadAndGcAssets(webdav, serverUrl, serverAssets = null, allowRemoteSweep = false).let {
+                                assetFailedCount += it.failed
+                                assetLastError = it.lastError ?: assetLastError
+                            }
+                        }
+
                         // 🔧 v1.7.2 (IMPL_014): Re-upload notes that were updated from Markdown
                         if (markdownImportedCount > 0) {
                             Logger.d(TAG, "📤 Re-uploading notes updated from Markdown (JSON sync)...")
@@ -1902,4 +1911,4 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 }
 
 data class RestoreResult(val isSuccess: Boolean, val errorMessage: String?, val restoredCount: Int)
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote

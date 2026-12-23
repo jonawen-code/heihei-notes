@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote
 package dev.dettmer.simplenotes.utils
 
 import android.content.Context
@@ -45,12 +45,18 @@ fun Long.toReadableTime(context: Context): String {
             context.resources.getQuantityString(R.plurals.time_days_ago, days, days)
         }
         else -> {
-            // V2.0-HeyNote: 全局日期格式统一为 yyyy.MM.dd
-            val sdf = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
+            // V2.6.6-heynote: 全局绝对时间格式统一为 yyyy.MM.dd HH:mm（24小时制）
+            val sdf = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
             sdf.format(Date(this))
         }
     }
 }
+
+/**
+ * V2.6.6-heynote: 将时间戳格式化为 24 小时制 `yyyy.MM.dd HH:mm`。
+ */
+fun Long.toFormattedDateTime(): String =
+    SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault()).format(Date(this))
 
 // Truncate long strings
 fun String.truncate(maxLength: Int): String {
@@ -83,4 +89,4 @@ fun File.writeTextAtomic(text: String) {
         tmp.delete() // nach dem Umbenennen ein No-op
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.6-heynote

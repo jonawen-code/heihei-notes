@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.5-heynote
 package dev.dettmer.simplenotes.ui.editor.components
 
 import androidx.compose.foundation.clickable
@@ -391,39 +391,161 @@ private fun OfficeToolbarButtonContainer(
     }
 }
 
+private val BLOCK_PREFIX_REGEX = Regex("""^\s*(?:#{1,3}\s+|[-*+]\s+\[[ xX]?\]\s*|[-*+]\s+|\d+\.\s+|>\s?)""")
+private val HEADING_PREFIX_REGEX = Regex("""^(#{1,3})\s+""")
+private val LEADING_INLINE_MARKERS = listOf("**", "==", "~~")
+
+private data class LineMarkerParts(
+    val prefix: String,
+    val leadWs: String,
+    val core: String,
+    val trailWs: String
+)
+
+private fun splitLineForMarker(line: String): LineMarkerParts {
+    val prefix = BLOCK_PREFIX_REGEX.find(line)?.value.orEmpty()
+    val afterPrefix = line.substring(prefix.length)
+    val leadWs = afterPrefix.takeWhile { it.isWhitespace() }
+    val trimmedStart = afterPrefix.drop(leadWs.length)
+    val trailWs = trimmedStart.takeLastWhile { it.isWhitespace() }
+    val core = trimmedStart.dropLast(trailWs.length)
+    return LineMarkerParts(prefix, leadWs, core, trailWs)
+}
+
+private fun isWrappedWith(text: String, marker: String): Boolean =
+    text.length > marker.length * 2 && text.startsWith(marker) && text.endsWith(marker)
+
+private data class InlineStyleState(
+    val plainText: String,
+    val hasBold: Boolean,
+    val hasHighlight: Boolean,
+    val hasStrike: Boolean
+)
+
+private fun parseInlineStyles(core: String): InlineStyleState {
+    var text = core
+    var hasBold = false
+    var hasHighlight = false
+    var hasStrike = false
+    while (true) {
+        when {
+            isWrappedWith(text, "**") -> {
+                hasBold = true
+                text = text.removePrefix("**").removeSuffix("**")
+            }
+            isWrappedWith(text, "==") -> {
+                hasHighlight = true
+                text = text.removePrefix("==").removeSuffix("==")
+            }
+            isWrappedWith(text, "~~") -> {
+                hasStrike = true
+                text = text.removePrefix("~~").removeSuffix("~~")
+            }
+            else -> break
+        }
+    }
+    return InlineStyleState(text, hasBold, hasHighlight, hasStrike)
+}
+
+private fun InlineStyleState.hasMarker(marker: String): Boolean = when (marker) {
+    "**" -> hasBold
+    "==" -> hasHighlight
+    "~~" -> hasStrike
+    else -> isWrappedWith(plainText, marker)
+}
+
+private fun InlineStyleState.withMarker(marker: String, enabled: Boolean): InlineStyleState = when (marker) {
+    "**" -> copy(hasBold = enabled)
+    "==" -> copy(hasHighlight = enabled)
+    "~~" -> copy(hasStrike = enabled)
+    else -> this
+}
+
+private fun InlineStyleState.rebuild(): String {
+    var out = plainText
+    // 固定唯一顺序：最终结果由外到内为 ** -> == -> ~~
+    if (hasStrike) out = "~~$out~~"
+    if (hasHighlight) out = "==$out=="
+    if (hasBold) out = "**$out**"
+    return out
+}
+
 /**
  * Wraps the current selection with [marker] (cursor between two markers if nothing is selected).
  * #179: already wrapped, a second tap removes the markers instead of stacking them.
- * v1.1.0-heynote: 在 WYSIWYG 隐藏控制符模式下，同时识别“选中内容两端已包含控制符”的情形，实现一键添加/取消高亮或加粗。
+ * V2.6.5-heynote:
+ * - 无选区时检查光标是否处于成对 [marker] 内，是则成对删除，否则插入并置中光标。
+ * - 有选区时先按成对已知标记向外扩张（单行），再按 `\n` 逐行剥离块级前缀；
+ *   循环解析正文首尾所有成对 `**`/`==`/`~~` 得到样式集合，切换目标样式后按固定顺序
+ *   `**` -> `==` -> `~~` 重建输出，彻底杜绝交叉点击套娃。
  */
 internal fun toggleMarker(state: TextFieldState, marker: String) {
     state.edit {
         val sel = selection
         val text = toString()
-        val selectedText = if (!sel.collapsed) text.substring(sel.min, sel.max) else ""
-        if (!sel.collapsed &&
-            selectedText.length > marker.length * 2 &&
-            selectedText.startsWith(marker) &&
-            selectedText.endsWith(marker)
-        ) {
-            delete(sel.max - marker.length, sel.max)
-            delete(sel.min, sel.min + marker.length)
-            selection = TextRange(sel.min, sel.max - marker.length * 2)
+
+        if (sel.collapsed) {
+            val before = text.take(sel.min).takeLastWhile { it == marker[0] }.length
+            val after = text.drop(sel.max).takeWhile { it == marker[0] }.length
+            val run = minOf(before, after)
+            if (run == marker.length || (run == BOLD_ITALIC_RUN && marker[0] == '*')) {
+                delete(sel.max, sel.max + marker.length)
+                delete(sel.min - marker.length, sel.min)
+                selection = TextRange(sel.min - marker.length)
+            } else {
+                insert(sel.min, marker + marker)
+                selection = TextRange(sel.min + marker.length)
+            }
             return@edit
         }
-        // Läufe zählen statt vergleichen: in „**fett**“ ist das innere „*“ kein Kursiv. 3 = fett und kursiv.
-        val before = text.take(sel.min).takeLastWhile { it == marker[0] }.length
-        val after = text.drop(sel.max).takeWhile { it == marker[0] }.length
-        val run = minOf(before, after)
-        if (run == marker.length || (run == BOLD_ITALIC_RUN && marker[0] == '*')) {
-            delete(sel.max, sel.max + marker.length)
-            delete(sel.min - marker.length, sel.min)
-            selection = TextRange(sel.min - marker.length, sel.max - marker.length)
-        } else {
-            insert(sel.max, marker)
-            insert(sel.min, marker)
-            selection = TextRange(sel.min + marker.length, sel.max + marker.length)
+
+        var rangeStart = sel.min
+        var rangeEnd = sel.max
+        val rawSelected = text.substring(rangeStart, rangeEnd)
+        // 单行且选区不含块级前缀时，将紧贴选区外侧的成对已知标记一并纳入，防止 `**==**foo**==**` 嵌套
+        if ('\n' !in rawSelected && !BLOCK_PREFIX_REGEX.containsMatchIn(rawSelected)) {
+            while (true) {
+                val outer = LEADING_INLINE_MARKERS.firstOrNull { m ->
+                    rangeStart >= m.length &&
+                        rangeEnd + m.length <= text.length &&
+                        text.startsWith(m, rangeStart - m.length) &&
+                        text.startsWith(m, rangeEnd)
+                } ?: break
+                rangeStart -= outer.length
+                rangeEnd += outer.length
+            }
         }
+
+        val selectedText = text.substring(rangeStart, rangeEnd)
+        val lines = selectedText.split('\n')
+        val parsed = lines.map { line ->
+            val parts = splitLineForMarker(line)
+            parts to parseInlineStyles(parts.core)
+        }
+        val nonEmpty = parsed.filter { (_, styles) -> styles.plainText.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return@edit
+
+        val allHaveTarget = nonEmpty.all { (_, styles) -> styles.hasMarker(marker) }
+        val turnOn = !allHaveTarget
+        val transformed = parsed.joinToString("\n") { (part, styles) ->
+            if (styles.plainText.isEmpty()) {
+                "${part.prefix}${part.leadWs}${part.trailWs}"
+            } else {
+                val rebuilt = if (marker in LEADING_INLINE_MARKERS) {
+                    styles.withMarker(marker, turnOn).rebuild()
+                } else {
+                    if (isWrappedWith(part.core, marker)) {
+                        part.core.removePrefix(marker).removeSuffix(marker)
+                    } else {
+                        "$marker${part.core}$marker"
+                    }
+                }
+                "${part.prefix}${part.leadWs}$rebuilt${part.trailWs}"
+            }
+        }
+
+        replace(rangeStart, rangeEnd, transformed)
+        selection = TextRange(rangeStart, rangeStart + transformed.length)
     }
 }
 
@@ -431,12 +553,38 @@ private const val BOLD_ITALIC_RUN = 3
 
 /**
  * Inserts `# ` at start of current line, cycling H1→H2→H3→remove.
+ * V2.6.4-heynote: 先跳过行首外层包裹的 `**`/`==`/`~~`，确保 `# `/`## `/`### ` 始终维护在行首、行内标记之外。
  */
 private fun insertHeading(state: TextFieldState) {
     state.edit {
         val text = toString()
         val cursorPos = selection.min
         val lineStart = text.lastIndexOf('\n', cursorPos - 1) + 1
+        val lineEnd = text.indexOf('\n', cursorPos).let { if (it == -1) text.length else it }
+        val line = text.substring(lineStart, lineEnd)
+
+        // 检查行首外层是否被误包了 `**`/`==`/`~~`（如 `==## 标题==`）
+        var scanPos = 0
+        while (true) {
+            val matched = LEADING_INLINE_MARKERS.firstOrNull { line.startsWith(it, scanPos) } ?: break
+            scanPos += matched.length
+        }
+
+        val headingAfterMarkers = if (scanPos > 0) HEADING_PREFIX_REGEX.find(line, scanPos) else null
+        if (headingAfterMarkers != null && headingAfterMarkers.range.first == scanPos) {
+            val curLevel = headingAfterMarkers.groupValues[1].length
+            val nextPrefix = when (curLevel) {
+                1 -> "## "
+                2 -> "### "
+                else -> ""
+            }
+            val cleanedLine = line.removeRange(headingAfterMarkers.range)
+            val newLine = nextPrefix + cleanedLine
+            replace(lineStart, lineEnd, newLine)
+            val delta = newLine.length - line.length
+            selection = TextRange((cursorPos + delta).coerceIn(lineStart, lineStart + newLine.length))
+            return@edit
+        }
 
         when {
             text.startsWith("### ", lineStart) -> {
@@ -452,7 +600,7 @@ private fun insertHeading(state: TextFieldState) {
                 insert(lineStart + "# ".length - 1, "#")
             }
             else -> {
-                // No heading → H1
+                // No heading → H1（始终插在行首、行内标记之外）
                 insert(lineStart, "# ")
             }
         }
@@ -643,4 +791,4 @@ private fun insertChecklistItem(state: TextFieldState) {
         selection = if (wasCollapsed) TextRange(newEnd) else TextRange(blockStart, newEnd)
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.5-heynote

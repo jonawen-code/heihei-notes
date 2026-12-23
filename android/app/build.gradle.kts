@@ -20,8 +20,8 @@ android {
         applicationId = "com.jonawen.heiheinotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 203
-        versionName = "2.6.2-heynote"
+        versionCode = 208
+        versionName = "2.6.7-heynote"
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte

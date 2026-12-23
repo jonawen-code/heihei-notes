@@ -24,7 +24,7 @@ logger = logging.getLogger("heynote.web")
 # ---------------------------------------------------------------------------
 
 APP_VERSION = "2.3.0-heynote"
-WEB_VERSION = "1.2.0"
+WEB_VERSION = "2.6.7"
 NOTES_DATA_DIR = Path(os.environ.get("NOTES_DATA_DIR", "/data")).resolve()
 NOTES_MD_DIR = NOTES_DATA_DIR / "notes-md"
 NOTES_ASSETS_DIR = NOTES_DATA_DIR / "notes-assets"
