@@ -1,4 +1,4 @@
-// Version: V2.5.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.content.Context
@@ -10,10 +10,12 @@ import dev.dettmer.simplenotes.models.SyncStatus
 import dev.dettmer.simplenotes.storage.NotesStorage
 import dev.dettmer.simplenotes.sync.SyncMode
 import dev.dettmer.simplenotes.sync.SyncUrlBuilder
+import dev.dettmer.simplenotes.sync.VaultSignature
 import dev.dettmer.simplenotes.sync.WebDavSyncService
 import dev.dettmer.simplenotes.utils.ActivityLog
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.FolderChangePrompt
 import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.RemoteChangeKind
+import dev.dettmer.simplenotes.ui.settings.SettingsViewModel.RemoteChangeMode
 import dev.dettmer.simplenotes.utils.Constants
 import dev.dettmer.simplenotes.utils.CredentialStore
 import dev.dettmer.simplenotes.utils.Logger
@@ -186,9 +188,6 @@ class ServerSettings(
                 val result = withContext(ioDispatcher) {
                     syncService.syncNotes(ActivityLog.Trigger.SETTINGS)
                 }
-                prefs.edit {
-                    putString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue)
-                }
                 if (result.isSuccess) {
                     confirmedSyncFolderName.value = newFolder
                     confirmedServerUrl.value = newServerUrl
@@ -199,6 +198,11 @@ class ServerSettings(
                     ctx.toast(ctx.string(R.string.toast_error, result.errorMessage.orEmpty()))
                 }
             } finally {
+                // V2.6.8-heynote: 无论成功或异常，必须同时复位同步模式与一次性覆盖开关，杜绝残留导致后续误删本地笔记
+                prefs.edit {
+                    putString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue)
+                    putBoolean(Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, false)
+                }
                 _folderChangeInProgress.value = false
             }
         }
@@ -281,11 +285,19 @@ class ServerSettings(
      * Zurück-Intercept auf `ServerSettingsScreen`: ermittelt, was sich geändert hat (Ordner,
      * Server oder beides), zählt unwiederbringliche Notizen (PENDING/LOCAL_ONLY: nur die können
      * bei "Nicht mitnehmen" verloren gehen) und öffnet den Bestätigungsdialog.
+     *
+     * V2.6.8-heynote: 仅修改服务器地址且非离线时，先探测远端根目录 `.heynote_vault.json` 签名：
+     * - Match：静默更新 confirmedServerUrl，保留缓存/ETag，直接完成返回，不弹窗、不重传；
+     * - MissingEmpty：提示初始化新库并写入签名；
+     * - MissingWithNotes：提示确认为旧库并补写签名（保留缓存）；
+     * - Mismatch：拦截告警，提供 取消 / 切换覆盖 / 合并上传 三项安全选项；
+     * - Error：提示并回退到现有手动确认流程，不写入签名、不误清缓存。
      */
     fun requestRemoteChangeDecision() {
         val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newServerUrl = currentFullServerUrl()
         val folderChanged = newFolder != confirmedSyncFolderName.value
-        val serverChanged = isServerReallyChanged(confirmedServerUrl.value, currentFullServerUrl())
+        val serverChanged = isServerReallyChanged(confirmedServerUrl.value, newServerUrl)
         val kind = when {
             folderChanged && serverChanged -> RemoteChangeKind.BOTH
             serverChanged -> RemoteChangeKind.SERVER
@@ -297,6 +309,88 @@ class ServerSettings(
             RemoteChangeKind.BOTH -> "" to ""
         }
         ctx.scope.launch {
+            if (kind == RemoteChangeKind.SERVER && !_offlineMode.value && newServerUrl.isNotEmpty()) {
+                val probe = withContext(ioDispatcher) {
+                    val webdav = WebDavSyncService(ctx.app).getOrCreateWebDavClient()
+                        ?: return@withContext VaultSignature.ProbeResult.Error(
+                            ctx.string(R.string.error_credentials_not_configured)
+                        )
+                    val localVaultId = VaultSignature.readLocalVaultId(prefs)
+                    VaultSignature.probe(webdav, SyncUrlBuilder(prefs), newServerUrl, localVaultId)
+                }
+                when (probe) {
+                    is VaultSignature.ProbeResult.Match -> {
+                        confirmedServerUrl.value = newServerUrl
+                        ctx.toast(ctx.string(R.string.vault_same_switched_toast))
+                        _folderChangeCompleted.tryEmit(Unit)
+                        return@launch
+                    }
+                    VaultSignature.ProbeResult.MissingEmpty -> {
+                        val notes = withContext(ioDispatcher) { notesStorage.loadAllNotes(forceReload = true) }
+                        val unsyncedCount = notes.count {
+                            it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.LOCAL_ONLY
+                        }
+                        val localOnlyCount = notes.count { it.syncStatus == SyncStatus.LOCAL_ONLY }
+                        _folderChangePrompt.value = FolderChangePrompt(
+                            kind = kind,
+                            oldLabel = oldLabel,
+                            newLabel = newLabel,
+                            unsyncedCount = unsyncedCount,
+                            localOnlyCount = localOnlyCount,
+                            mode = RemoteChangeMode.VAULT_MISSING_EMPTY
+                        )
+                        return@launch
+                    }
+                    VaultSignature.ProbeResult.MissingWithNotes -> {
+                        val notes = withContext(ioDispatcher) { notesStorage.loadAllNotes(forceReload = true) }
+                        val unsyncedCount = notes.count {
+                            it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.LOCAL_ONLY
+                        }
+                        val localOnlyCount = notes.count { it.syncStatus == SyncStatus.LOCAL_ONLY }
+                        _folderChangePrompt.value = FolderChangePrompt(
+                            kind = kind,
+                            oldLabel = oldLabel,
+                            newLabel = newLabel,
+                            unsyncedCount = unsyncedCount,
+                            localOnlyCount = localOnlyCount,
+                            mode = RemoteChangeMode.VAULT_MISSING_WITH_NOTES
+                        )
+                        return@launch
+                    }
+                    is VaultSignature.ProbeResult.Mismatch -> {
+                        val notes = withContext(ioDispatcher) { notesStorage.loadAllNotes(forceReload = true) }
+                        val unsyncedCount = notes.count {
+                            it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.LOCAL_ONLY
+                        }
+                        val localOnlyCount = notes.count { it.syncStatus == SyncStatus.LOCAL_ONLY }
+                        _folderChangePrompt.value = FolderChangePrompt(
+                            kind = kind,
+                            oldLabel = oldLabel,
+                            newLabel = newLabel,
+                            unsyncedCount = unsyncedCount,
+                            localOnlyCount = localOnlyCount,
+                            mode = RemoteChangeMode.VAULT_MISMATCH,
+                            remoteVaultId = probe.remoteVaultId
+                        )
+                        return@launch
+                    }
+                    is VaultSignature.ProbeResult.Error -> {
+                        _folderChangePrompt.value = FolderChangePrompt(
+                            kind = kind,
+                            oldLabel = oldLabel,
+                            newLabel = newLabel,
+                            unsyncedCount = 0,
+                            localOnlyCount = 0,
+                            mode = RemoteChangeMode.VAULT_PROBE_ERROR,
+                            probeErrorMessage = probe.message,
+                            probeSignatureUrl = probe.signatureUrl.ifBlank {
+                                SyncUrlBuilder(prefs).getVaultSignatureUrl(newServerUrl)
+                            }
+                        )
+                        return@launch
+                    }
+                }
+            }
             val notes = withContext(ioDispatcher) { notesStorage.loadAllNotes(forceReload = true) }
             val unsyncedCount = notes.count { it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.LOCAL_ONLY }
             val localOnlyCount = notes.count { it.syncStatus == SyncStatus.LOCAL_ONLY }
@@ -304,16 +398,85 @@ class ServerSettings(
         }
     }
 
+    /** V2.6.8-heynote: 探测失败时由弹窗点击「重试」，重新执行 4 态签名探测。 */
+    fun onVaultProbeRetry() {
+        _folderChangePrompt.value = null
+        requestRemoteChangeDecision()
+    }
+
+    /** V2.6.8-heynote: 远端无签名且为空目录——写入新签名文件并排队上传本地笔记。 */
+    fun onVaultInitConfirmed() {
+        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newServerUrl = currentFullServerUrl()
+        _folderChangeInProgress.value = true
+        ctx.scope.launch {
+            try {
+                val result = withContext(ioDispatcher) {
+                    val webdav = WebDavSyncService(ctx.app).getOrCreateWebDavClient()
+                        ?: throw IllegalStateException(ctx.string(R.string.error_credentials_not_configured))
+                    val vaultId = VaultSignature.generateVaultId()
+                    val signatureUrl = SyncUrlBuilder(prefs).getVaultSignatureUrl(newServerUrl)
+                    VaultSignature.writeRemote(webdav, signatureUrl, vaultId)
+                    VaultSignature.saveLocalVaultId(prefs, vaultId)
+                    WebDavSyncService.clearServerCaches(prefs, notesStorage)
+                    notesStorage.resetAllSyncStatusToPending()
+                }
+                confirmedSyncFolderName.value = newFolder
+                confirmedServerUrl.value = newServerUrl
+                ctx.toast(ctx.string(R.string.vault_init_done_toast, result))
+                finishFolderChange()
+            } catch (e: Exception) {
+                revertRemoteTargetToConfirmed()
+                ctx.toast(ctx.string(R.string.toast_error, e.message.orEmpty()))
+                _folderChangeInProgress.value = false
+                _folderChangePrompt.value = null
+            }
+        }
+    }
+
+    /** V2.6.8-heynote: 远端无签名但已有笔记——补写签名文件并保留同步缓存（避免全量重传）。 */
+    fun onVaultBindLegacyConfirmed() {
+        val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
+        val newServerUrl = currentFullServerUrl()
+        _folderChangeInProgress.value = true
+        ctx.scope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    val webdav = WebDavSyncService(ctx.app).getOrCreateWebDavClient()
+                        ?: throw IllegalStateException(ctx.string(R.string.error_credentials_not_configured))
+                    val vaultId = VaultSignature.readLocalVaultId(prefs) ?: VaultSignature.generateVaultId()
+                    val signatureUrl = SyncUrlBuilder(prefs).getVaultSignatureUrl(newServerUrl)
+                    VaultSignature.writeRemote(webdav, signatureUrl, vaultId)
+                    VaultSignature.saveLocalVaultId(prefs, vaultId)
+                }
+                confirmedSyncFolderName.value = newFolder
+                confirmedServerUrl.value = newServerUrl
+                ctx.toast(ctx.string(R.string.vault_legacy_done_toast))
+                finishFolderChange()
+            } catch (e: Exception) {
+                revertRemoteTargetToConfirmed()
+                ctx.toast(ctx.string(R.string.toast_error, e.message.orEmpty()))
+                _folderChangeInProgress.value = false
+                _folderChangePrompt.value = null
+            }
+        }
+    }
+
     /** "Notizen mitnehmen": Merge über resetAllSyncStatusToPending(). */
     fun onFolderChangeConfirmedMigrate() {
         val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
         val newServerUrl = currentFullServerUrl()
-        val kind = _folderChangePrompt.value?.kind ?: RemoteChangeKind.FOLDER
+        val prompt = _folderChangePrompt.value
+        val kind = prompt?.kind ?: RemoteChangeKind.FOLDER
+        val targetVaultId = prompt?.remoteVaultId
         _folderChangeInProgress.value = true
         ctx.scope.launch {
             try {
                 WebDavSyncService.clearServerCaches(prefs, notesStorage)
                 val count = notesStorage.resetAllSyncStatusToPending()
+                if (!targetVaultId.isNullOrBlank()) {
+                    VaultSignature.saveLocalVaultId(prefs, targetVaultId)
+                }
                 confirmedSyncFolderName.value = newFolder
                 confirmedServerUrl.value = newServerUrl
                 val messageRes = when (kind) {
@@ -338,7 +501,9 @@ class ServerSettings(
     fun onFolderChangeConfirmedSwitch() {
         val newFolder = _syncFolderName.value.ifEmpty { Constants.DEFAULT_SYNC_FOLDER_NAME }
         val newServerUrl = currentFullServerUrl()
-        val kind = _folderChangePrompt.value?.kind ?: RemoteChangeKind.FOLDER
+        val prompt = _folderChangePrompt.value
+        val kind = prompt?.kind ?: RemoteChangeKind.FOLDER
+        val targetVaultId = prompt?.remoteVaultId
 
         if (_offlineMode.value) {
             _folderChangePrompt.value = null
@@ -360,6 +525,9 @@ class ServerSettings(
                 }
                 val result = withContext(ioDispatcher) { syncService.restoreFromServer(RestoreMode.REPLACE, emptyIsSuccess = true) }
                 if (result.isSuccess) {
+                    if (!targetVaultId.isNullOrBlank()) {
+                        VaultSignature.saveLocalVaultId(prefs, targetVaultId)
+                    }
                     confirmedSyncFolderName.value = newFolder
                     confirmedServerUrl.value = newServerUrl
                     val messageRes = if (kind == RemoteChangeKind.FOLDER) R.string.toast_folder_switched else R.string.toast_server_switched
@@ -451,4 +619,4 @@ class ServerSettings(
         }
     }
 }
-// Version: V2.5.0-heynote
+// Version: V2.6.8-heynote

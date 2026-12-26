@@ -1,6 +1,7 @@
-// Version: V2.4.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.security
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -10,15 +11,19 @@ import dev.dettmer.simplenotes.utils.Logger
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.ProviderException
 import java.security.SecureRandom
 import java.util.Arrays
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -268,6 +273,69 @@ class PrivateNoteCipher internal constructor(
         private val secureRandom = SecureRandom()
         private val defaultInstance: PrivateNoteCipher by lazy { PrivateNoteCipher(DEFAULT_KEY_ALIAS) }
 
+        // V2.6.8-heynote: 会话级内存缓存（仅在私密空间已解锁期间有效，lock() 时立即清零销毁）
+        private val derivedKeyCache = ConcurrentHashMap<String, ByteArray>()
+        private val plaintextCache = ConcurrentHashMap<String, String>()
+
+        /** V2.6.8-heynote: 清零并销毁所有会话级派生密钥与解密明文缓存。 */
+        fun clearSessionCaches() {
+            val iter = derivedKeyCache.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                Arrays.fill(entry.value, 0)
+                iter.remove()
+            }
+            plaintextCache.clear()
+        }
+
+        private fun passwordDigestKey(passwordUtf8: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(passwordUtf8)
+            return Base64.encodeToString(digest, Base64.NO_WRAP)
+        }
+
+        private fun deriveV2KeyBytes(
+            passwordUtf8: ByteArray,
+            salt: ByteArray,
+            iterations: Int = V2_PBKDF2_ITERATIONS,
+            keyLengthBytes: Int = V2_KEY_BYTES,
+            useCache: Boolean = true
+        ): ByteArray {
+            val cacheKey = if (useCache) {
+                "${passwordDigestKey(passwordUtf8)}:${Base64.encodeToString(salt, Base64.NO_WRAP)}:$iterations:$keyLengthBytes"
+            } else {
+                null
+            }
+            if (cacheKey != null) {
+                derivedKeyCache[cacheKey]?.let { return it.copyOf() }
+            }
+
+            // V2.6.8-heynote: API 26+ 且纯 ASCII 密码优先走原生 SecretKeyFactory（Conscrypt C 实现），
+            // 与 Web Crypto API 100% 字节级一致且显著快于纯 Kotlin 循环；其余情况自动回退 RFC 2898 实现。
+            val isAscii = passwordUtf8.all { it >= 0 }
+            val derived = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isAscii) {
+                val chars = CharArray(passwordUtf8.size) { passwordUtf8[it].toInt().toChar() }
+                try {
+                    val spec = PBEKeySpec(chars, salt, iterations, keyLengthBytes * 8)
+                    val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    val encoded = factory.generateSecret(spec).encoded
+                    spec.clearPassword()
+                    encoded
+                } catch (e: Exception) {
+                    Logger.w(TAG, "SecretKeyFactory PBKDF2 unavailable, falling back to Kotlin impl: ${e.message}")
+                    pbkdf2HmacSha256(passwordUtf8, salt, iterations, keyLengthBytes)
+                } finally {
+                    Arrays.fill(chars, '\u0000')
+                }
+            } else {
+                pbkdf2HmacSha256(passwordUtf8, salt, iterations, keyLengthBytes)
+            }
+
+            if (cacheKey != null && PrivateSpaceLock.isUnlocked.value) {
+                derivedKeyCache.putIfAbsent(cacheKey, derived.copyOf())
+            }
+            return derived
+        }
+
         fun encrypt(plaintext: String): CipherResult = defaultInstance.encrypt(plaintext)
 
         fun decrypt(ciphertextBase64: String): CipherResult = defaultInstance.decrypt(ciphertextBase64)
@@ -373,6 +441,10 @@ class PrivateNoteCipher internal constructor(
                     message = "密文为空，无法解密"
                 )
             }
+            // V2.6.8-heynote: 会话级明文缓存命中时直接返回，避免列表刷新重复执行 100,000 次 PBKDF2
+            if (PrivateSpaceLock.isUnlocked.value) {
+                plaintextCache[trimmed]?.let { return CipherResult.Success(it) }
+            }
             val payload = try {
                 Base64.decode(trimmed, Base64.DEFAULT)
             } catch (e: IllegalArgumentException) {
@@ -400,7 +472,13 @@ class PrivateNoteCipher internal constructor(
             val ctOffset = ivOffset + GCM_IV_BYTES
             var derivedKeyBytes: ByteArray? = null
             return try {
-                derivedKeyBytes = pbkdf2HmacSha256(passwordUtf8, salt, V2_PBKDF2_ITERATIONS, V2_KEY_BYTES)
+                derivedKeyBytes = deriveV2KeyBytes(
+                    passwordUtf8 = passwordUtf8,
+                    salt = salt,
+                    iterations = V2_PBKDF2_ITERATIONS,
+                    keyLengthBytes = V2_KEY_BYTES,
+                    useCache = PrivateSpaceLock.isUnlocked.value
+                )
                 val keySpec = SecretKeySpec(derivedKeyBytes, "AES")
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(GCM_TAG_BITS, payload, ivOffset, GCM_IV_BYTES))
@@ -412,6 +490,9 @@ class PrivateNoteCipher internal constructor(
                         reason = CipherErrorReason.AUTHENTICATION_FAILED,
                         message = "解密结果包含非法 UTF-8 字符，请检查跨端主密码"
                     )
+                }
+                if (PrivateSpaceLock.isUnlocked.value) {
+                    plaintextCache[trimmed] = decoded
                 }
                 CipherResult.Success(decoded)
             } catch (e: AEADBadTagException) {
@@ -665,4 +746,4 @@ class PrivateNoteCipher internal constructor(
         }
     }
 }
-// Version: V2.4.0-heynote
+// Version: V2.6.8-heynote

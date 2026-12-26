@@ -448,6 +448,24 @@
     <string name="server_change_dialog_message">You are switching the server from \"%1$s\" to \"%2$s\". What should happen to your current notes?</string>
     <string name="remote_change_dialog_title">Change server and folder?</string>
     <string name="remote_change_dialog_message">You are switching to a different server and sync folder. What should happen to your current notes?</string>
+    <!-- V2.6.8-heynote: WebDAV vault signature (.heynote_vault.json) dialogs -->
+    <string name="vault_same_switched_toast">Same note vault verified — sync caches preserved</string>
+    <string name="vault_probe_failed_toast">Could not verify vault signature (%1$s). Falling back to manual choice.</string>
+    <string name="vault_init_dialog_title">Initialize new note vault?</string>
+    <string name="vault_init_dialog_message">No vault signature was found at \"%1$s\", and the directory is empty. Initialize it as a new vault and write .heynote_vault.json?</string>
+    <string name="vault_init_action_confirm">Initialize and write signature</string>
+    <string name="vault_init_done_toast">New vault initialized. %1$d note(s) queued for upload.</string>
+    <string name="vault_legacy_dialog_title">Confirm existing note vault?</string>
+    <string name="vault_legacy_dialog_message">No vault signature was found at \"%1$s\", but existing notes were detected. Confirm this is the same legacy vault to backfill .heynote_vault.json and keep sync caches (no full re-upload)?</string>
+    <string name="vault_legacy_action_confirm">Confirm legacy vault and backfill</string>
+    <string name="vault_legacy_done_toast">Signature written. Sync caches preserved.</string>
+    <string name="vault_mismatch_dialog_title">Different note vault detected!</string>
+    <string name="vault_mismatch_dialog_message">The vault signature at \"%2$s\" does not match \"%1$s\". To prevent accidental overwrites, choose how to proceed. (Coexisting as separate notebooks is planned for Phase 2.)</string>
+    <string name="vault_mismatch_action_switch">Switch and overwrite local</string>
+    <string name="vault_mismatch_action_migrate">Carry local notes and merge upload</string>
+    <string name="vault_probe_error_dialog_title">Vault signature check failed</string>
+    <string name="vault_probe_error_dialog_message">Failed to verify vault signature at:\n%1$s\n\nError:\n%2$s</string>
+    <string name="vault_probe_error_action_retry">Retry</string>
     <!-- v1.10.0: Connection Timeout Settings -->
     <string name="server_timeout_label">Connection Timeout: %d seconds</string>
     <string name="server_timeout_description">Time to wait before a connection attempt is considered failed. Lower values give faster feedback when the server is unreachable.</string>
@@ -552,6 +570,12 @@
     <string name="backup_decryption_required">Encrypted Backup</string>
     <string name="backup_server_section">Server Backup</string>
     <string name="backup_restore_server">Restore from Server</string>
+    <string name="backup_to_server">Backup to Server</string>
+    <string name="backup_to_server_subtitle">Upload full backup to WebDAV backups/ folder</string>
+    <string name="backup_progress_uploading_server">Uploading backup to server…</string>
+    <string name="backup_server_progress_complete">Server backup complete</string>
+    <string name="backup_server_progress_failed">Server backup failed</string>
+    <string name="backup_server_success_detail">Backed up %1$d note(s) to backups/%2$s</string>
     <string name="backup_restore_dialog_title">Restore Backup?</string>
     <string name="backup_restore_source">Source: %s</string>
     <string name="backup_restore_source_file">Local File</string>
@@ -1263,6 +1287,7 @@
     <string name="private_space_locked_subtitle">This note is protected with AES-256 encryption. Authenticate to decrypt and view.</string>
     <string name="private_space_unlock_action">Unlock Now</string>
     <string name="private_space_banner_unlocked">Private Space unlocked · AES-256 encrypted · Auto-locks in background</string>
+    <string name="private_space_decrypting">Decrypting private notes…</string>
     <string name="private_space_empty_title">No private notes yet</string>
     <string name="private_space_empty_message">Tap + to create an encrypted note, or move any note here from the editor menu.</string>
     <string name="private_space_unavailable_title">Screen lock required</string>
@@ -1308,6 +1333,9 @@
     <string name="sync_upload_overwrite_title">Overwrite same-name files on server</string>
     <string name="sync_upload_overwrite_subtitle_off">Off: only upload new files that do not exist on server.</string>
     <string name="sync_upload_overwrite_subtitle_on">On: force local notes to overwrite matching files on server.</string>
+    <string name="sync_upload_save_copy_title">Save conflict copy (1)</string>
+    <string name="sync_upload_save_copy_subtitle_off">Off: do not create conflict copies on upload.</string>
+    <string name="sync_upload_save_copy_subtitle_on">On: if remote file differs, upload as a new copy with a new UUID and (1)/(2) suffix.</string>
     <string name="sync_download_overwrite_title">Overwrite local files (and prune extra local notes)</string>
     <string name="sync_download_overwrite_subtitle_off">Off: only download new notes that do not exist locally.</string>
     <string name="sync_download_overwrite_subtitle_on">On: force server version to overwrite local notes and remove extra local notes.</string>

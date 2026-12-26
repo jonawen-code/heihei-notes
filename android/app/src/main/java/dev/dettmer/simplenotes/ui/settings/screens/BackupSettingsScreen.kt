@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.net.Uri
@@ -213,7 +214,7 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             onClick = {
                                 val timestamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US)
                                     .format(Date())
-                                val filename = "simplenotes_backup_$timestamp.json"
+                                val filename = "heynote_backup_$timestamp.json"
                                 // v1.9.0: Snapshot state before launching file picker
                                 // to prevent Activity lifecycle from causing a stale read
                                 pendingIncludeServerSettings = includeServerSettings
@@ -249,6 +250,23 @@ fun BackupSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             SettingsGroup(
                 title = stringResource(R.string.backup_server_section),
                 rows = listOf<GroupRow>(
+                    // V2.6.8-heynote: 补全「备份到服务器」，与「从服务器恢复」对称形成闭环
+                    { pos ->
+                        SettingsActionCard(
+                            icon = Icons.Outlined.Save,
+                            title = stringResource(R.string.backup_to_server),
+                            subtitle = if (isServerConfigured) {
+                                stringResource(R.string.backup_to_server_subtitle)
+                            } else {
+                                stringResource(R.string.settings_sync_offline_mode)
+                            },
+                            groupPosition = pos,
+                            enabled = isServerConfigured && !isBackupInProgress,
+                            onClick = {
+                                viewModel.backup.backupToServer(includeServerSettings)
+                            }
+                        )
+                    },
                     // 🌟 v1.6.0: Disabled when offline mode active
                     { pos ->
                         SettingsActionCard(

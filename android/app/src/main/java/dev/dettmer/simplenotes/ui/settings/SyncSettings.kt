@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import androidx.core.content.edit
@@ -28,6 +28,9 @@ class SyncSettings(private val ctx: SettingsContext) {
 
     private val uploadOverwrite = BoolPref(prefs, Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, false)
     val syncUploadOverwriteServer: StateFlow<Boolean> = uploadOverwrite.flow
+
+    private val uploadSaveCopy = BoolPref(prefs, Constants.KEY_SYNC_UPLOAD_SAVE_COPY_ON_CONFLICT, false)
+    val syncUploadSaveCopyOnConflict: StateFlow<Boolean> = uploadSaveCopy.flow
 
     private val downloadOverwrite = BoolPref(prefs, Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, false)
     val syncDownloadOverwriteLocal: StateFlow<Boolean> = downloadOverwrite.flow
@@ -78,6 +81,7 @@ class SyncSettings(private val ctx: SettingsContext) {
         errorsOnly,
         serverWarning,
         uploadOverwrite,
+        uploadSaveCopy,
         downloadOverwrite
     )
 
@@ -91,8 +95,19 @@ class SyncSettings(private val ctx: SettingsContext) {
         Logger.d(TAG, "🔄 Sync mode: ${previous.prefValue} -> ${mode.prefValue}")
     }
 
-    fun setSyncUploadOverwriteServer(enabled: Boolean) =
+    fun setSyncUploadOverwriteServer(enabled: Boolean) {
         set(uploadOverwrite, enabled, "Upload overwrite server")
+        if (enabled && uploadSaveCopy.flow.value) {
+            set(uploadSaveCopy, false, "Upload save copy on conflict")
+        }
+    }
+
+    fun setSyncUploadSaveCopyOnConflict(enabled: Boolean) {
+        set(uploadSaveCopy, enabled, "Upload save copy on conflict")
+        if (enabled && uploadOverwrite.flow.value) {
+            set(uploadOverwrite, false, "Upload overwrite server")
+        }
+    }
 
     fun setSyncDownloadOverwriteLocal(enabled: Boolean) =
         set(downloadOverwrite, enabled, "Download overwrite local")
@@ -166,4 +181,4 @@ class SyncSettings(private val ctx: SettingsContext) {
         const val TAG = "SyncSettings"
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote

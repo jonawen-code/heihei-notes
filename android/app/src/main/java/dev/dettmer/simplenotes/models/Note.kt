@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.models
 
 import android.os.Build
@@ -70,7 +70,9 @@ data class Note(
     // 星标收藏标记，独立于原有的 isPinned 置顶字段。默认 false，兼容旧 JSON/YAML 缺失该字段的场景。
     val isFavorite: Boolean = false,
     // 私密区隔离标记。默认 false，兼容旧 JSON/YAML 缺失该字段的场景。
-    val isPrivate: Boolean = false
+    val isPrivate: Boolean = false,
+    // V2.6.8-heynote: 软删除来源标记（如 "sync_prune"），仅用于本地回收站区分来源，兼容旧 JSON。
+    val deletedBy: String? = null
 ) {
     /** v2.9.0 (Trash): true, wenn die Notiz im Papierkorb liegt. */
     val isTrashed: Boolean get() = trashedAt != null
@@ -308,7 +310,8 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                     // 🆕 v2.21.0: fehlt bei alten Notizen und alten Clients → updatedAt
                     contentUpdatedAt = fields.contentUpdatedAt ?: fields.updatedAt,
                     isFavorite = fields.isFavorite,
-                    isPrivate = fields.isPrivate
+                    isPrivate = fields.isPrivate,
+                    deletedBy = fields.deletedBy
                 )
             } catch (e: Exception) {
                 Logger.w(TAG, "Failed to parse JSON: ${e.message}")
@@ -393,6 +396,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
             var isPinned: Boolean? = null
             var folderName: String? = null
             var trashedAt: Long? = null
+            var deletedBy: String? = null
             var archivedAt: Long? = null
             var contentUpdatedAt: Long? = null
             var isFavorite: Boolean = false
@@ -432,6 +436,7 @@ type: ${noteType.name.lowercase()}$sortLine$importedLine$labelsLine$colorLine$pi
                 "isPinned" -> fields.isPinned = nextBooleanOrNull()
                 "folderName" -> fields.folderName = nextStringOrNull()
                 "trashedAt" -> fields.trashedAt = nextLongOrNull()
+                "deletedBy" -> fields.deletedBy = nextStringOrNull()
                 "archivedAt" -> fields.archivedAt = nextLongOrNull()
                 "contentUpdatedAt" -> fields.contentUpdatedAt = nextLongOrNull()
                 "isFavorite" -> fields.isFavorite = nextBooleanOrNull() ?: false
@@ -989,4 +994,4 @@ private fun JsonReader.nextChecklistItem(): ChecklistItem {
         indentationLevel = indentationLevel
     )
 }
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote

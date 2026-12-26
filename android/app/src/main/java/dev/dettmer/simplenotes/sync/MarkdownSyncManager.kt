@@ -1,4 +1,4 @@
-// Version: V2.4.1-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -156,7 +156,8 @@ internal class MarkdownSyncManager(
         note: Note,
         markdownDirExists: Boolean = true,
         forceExport: Boolean = false,
-        skipIfExistsOnServer: Boolean = false
+        skipIfExistsOnServer: Boolean = false,
+        saveCopyOnConflict: Boolean = false
     ) {
         // 🆕 v2.7.0 (Folders): Basis-md-Ordner sicherstellen, danach ggf. das Subdir der Notiz.
         val mdRootUrl = urlBuilder.getMarkdownUrl(serverUrl)
@@ -176,8 +177,9 @@ internal class MarkdownSyncManager(
         }
 
         val baseFilename = sanitizeFilename(note.title)
-        // 🔧 v1.8.2 (IMPL_025): trimEnd('/') verhindert Double-Slash
-        val noteUrlByTitle = "${mdUrl.trimEnd('/')}/$baseFilename.md"
+        // V2.6.8-heynote: 统一采用方案 A 命名「标题__<id前8位>.md」，彻底避免同标题笔记互相覆盖
+        val schemeAName = schemeAFilename(note.title, note.id)
+        val noteUrlBySchemeA = "${mdUrl.trimEnd('/')}/$schemeAName.md"
 
         // 🆕 v1.9.0 (Opt 6): MD-Content-Hash berechnen und mit Cache vergleichen
         // 私密笔记写入 .md 镜像前强制确保正文已加密（ENC_V1:），严禁明文同步至 NAS
@@ -190,13 +192,51 @@ internal class MarkdownSyncManager(
         val cachedMdHash = prefs.getString("content_hash_md_${note.id}", null)
         val cachedMdETag = eTagCache.getMdETag(note.id)
 
-        if (!forceExport && mdHash == cachedMdHash && cachedMdETag != null) {
+        if (!forceExport && !saveCopyOnConflict && mdHash == cachedMdHash && cachedMdETag != null) {
             Logger.d(TAG, "   ⏭️ MD skip: ${note.title} (content unchanged)")
             return
         }
 
-        val noteUrl = resolveExportUrl(webdav, note, mdUrl, baseFilename, noteUrlByTitle)
-        if (skipIfExistsOnServer) {
+        val noteUrl = resolveExportUrl(webdav, note, mdUrl, baseFilename, noteUrlBySchemeA)
+        if (saveCopyOnConflict) {
+            val remoteExists = try {
+                webdav.exists(noteUrl)
+            } catch (_: Exception) {
+                false
+            }
+            if (remoteExists) {
+                val remoteBytes = try {
+                    webdav.get(noteUrl).use { it.readBytes() }
+                } catch (_: Exception) {
+                    null
+                }
+                val remoteSame = remoteBytes != null && remoteBytes.contentEquals(mdContentBytes)
+                if (remoteSame) {
+                    Logger.d(TAG, "   ⏭️ MD upload-only (save copy): identical content at $noteUrl, skipping")
+                    return
+                }
+                // V2.6.8-heynote: 远端同名/同 ID 但内容不一致 → 生成全新 UUID + 标题追加 (1)/(2)/(3) 另存副本上传
+                val newId = java.util.UUID.randomUUID().toString()
+                var copyIndex = 1
+                var copyTitle = "${note.title} ($copyIndex)"
+                var copyUrl = "${mdUrl.trimEnd('/')}/${schemeAFilename(copyTitle, newId)}.md"
+                while (copyIndex < 100 && try { webdav.exists(copyUrl) } catch (_: Exception) { false }) {
+                    copyIndex++
+                    copyTitle = "${note.title} ($copyIndex)"
+                    copyUrl = "${mdUrl.trimEnd('/')}/${schemeAFilename(copyTitle, newId)}.md"
+                }
+                val copyNote = noteToExport.copy(
+                    id = newId,
+                    title = copyTitle,
+                    updatedAt = System.currentTimeMillis()
+                )
+                val copyBytes = rewriteAssetLinksForMdMirror(copyNote.toMarkdown(), copyNote.folderName).toByteArray()
+                putMarkdown(webdav, copyUrl, copyBytes)
+                exportedThisCycle.add(copyUrl)
+                Logger.i(TAG, "   📄 MD upload-only (save copy): saved conflict copy as $copyUrl (newId=$newId)")
+                return
+            }
+        } else if (skipIfExistsOnServer) {
             val alreadyExists = try {
                 webdav.exists(noteUrl)
             } catch (_: Exception) {
@@ -233,29 +273,28 @@ internal class MarkdownSyncManager(
     }
 
     /**
-     * Liegt unter dem Titel-Dateinamen bereits die MD-Datei einer ANDEREN Notiz, weicht der
-     * Export auf `<titel>_<kurz-id>.md` aus. Fehler beim Check sind non-fatal — dann bleibt es
-     * beim Titel-Dateinamen.
+     * V2.6.8-heynote: 统一采用方案 A 命名 `标题__<id前8位>.md`，确保同标题笔记绝不互覆盖。
      */
     private fun resolveExportUrl(
         webdav: WebDavClient,
         note: Note,
         mdUrl: String,
         baseFilename: String,
-        noteUrlByTitle: String
+        noteUrlBySchemeA: String
     ): String {
         val existingId = try {
-            if (!webdav.exists(noteUrlByTitle)) return noteUrlByTitle
-            frontmatterId(webdav.get(noteUrlByTitle).use { it.bufferedReader().readText() })
+            if (!webdav.exists(noteUrlBySchemeA)) return noteUrlBySchemeA
+            frontmatterId(webdav.get(noteUrlBySchemeA).use { it.bufferedReader().readText() })
         } catch (e: Exception) {
             Logger.w(TAG, "⚠️ Could not check existing file: ${e.message}")
-            return noteUrlByTitle
+            return noteUrlBySchemeA
         }
 
-        if (existingId == null || existingId == note.id) return noteUrlByTitle
+        if (existingId == null || existingId == note.id) return noteUrlBySchemeA
 
-        val filename = "${baseFilename}_${note.id.take(SHORT_ID_LENGTH)}.md"
-        Logger.d(TAG, "📝 Duplicate title, using: $filename")
+        // 极低概率 8 位前缀撞车时，使用完整 ID 区分
+        val filename = "${baseFilename}__${note.id}.md"
+        Logger.d(TAG, "📝 Short ID collision, using full ID: $filename")
         return "${mdUrl.trimEnd('/')}/$filename"
     }
 
@@ -1040,6 +1079,7 @@ internal class MarkdownSyncManager(
             val title = sanitizeFilename(note.title)
             listOfNotNull(
                 rememberedMdPath(note.id, serverUrl),
+                "$folderUrl/${schemeAFilename(note.title, note.id)}.md",
                 "$folderUrl/${title}_${note.id.take(SHORT_ID_LENGTH)}.md",
                 "$folderUrl/$title.md"
             ).firstOrNull { it in byUrl }?.let { note.id to it }
@@ -1123,12 +1163,29 @@ internal class MarkdownSyncManager(
             content.substring(open.range.last + 1)
     }
 
-    /** `id` aus dem Frontmatter der Datei, `null` bei fehlender ID oder Fehler. */
+    /**
+     * V2.6.8-heynote: 优先读取 YAML frontmatter 中的完整 `id`；
+     * 若缺失则回退尝试从文件名末尾 `__<id前8位>.md` 提取短 ID 映射。
+     */
     private fun readFrontmatterId(webdav: WebDavClient, url: String): String? = try {
-        frontmatterId(webdav.get(url).use { it.bufferedReader().readText() })
+        val content = webdav.get(url).use { it.bufferedReader().readText() }
+        frontmatterId(content) ?: extractShortIdFromFilename(url.substringAfterLast('/'))
     } catch (e: Exception) {
         Logger.w(TAG, "   ⚠️ Could not read $url: ${e.message}")
-        null
+        extractShortIdFromFilename(url.substringAfterLast('/'))
+    }
+
+    /** V2.6.8-heynote: 从 `标题__<id前8位>.md` 提取末尾短 ID（兼容 `miui_12` 等历史短 ID）。 */
+    internal fun extractShortIdFromFilename(fileName: String): String? {
+        val decoded = try {
+            java.net.URLDecoder.decode(fileName, "UTF-8")
+        } catch (_: Exception) {
+            fileName
+        }
+        val stem = decoded.removeSuffix(".md")
+        val sepIndex = stem.lastIndexOf("__")
+        if (sepIndex < 0) return null
+        return stem.substring(sepIndex + 2).trim().takeIf { it.length >= 4 }
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -1174,21 +1231,23 @@ internal class MarkdownSyncManager(
             .trim('_', ' ')
     }
 
+    /** V2.6.8-heynote: 方案 A 文件名（不含 `.md`）：`标题__<id前8位>`。 */
+    internal fun schemeAFilename(title: String, noteId: String): String =
+        "${sanitizeFilename(title)}__${noteId.take(SHORT_ID_LENGTH)}"
+
     /**
-     * Generiert eindeutigen Markdown-Dateinamen für eine Notiz.
-     * Bei Duplikaten wird die Note-ID als Suffix angehängt.
+     * V2.6.8-heynote: 统一返回方案 A 命名 `标题__<id前8位>`；极端撞车时追加完整 ID。
      */
     fun getUniqueFilename(note: Note, usedFilenames: MutableSet<String>): String {
         val baseFilename = sanitizeFilename(note.title)
-
-        return if (usedFilenames.contains(baseFilename)) {
-            val shortId = note.id.take(8)
-            val uniqueFilename = "${baseFilename}_$shortId"
-            usedFilenames.add(uniqueFilename)
-            uniqueFilename
+        val candidate = schemeAFilename(note.title, note.id)
+        return if (usedFilenames.contains(candidate)) {
+            val fullIdCandidate = "${baseFilename}__${note.id}"
+            usedFilenames.add(fullIdCandidate)
+            fullIdCandidate
         } else {
-            usedFilenames.add(baseFilename)
-            baseFilename
+            usedFilenames.add(candidate)
+            candidate
         }
     }
 
@@ -1299,4 +1358,4 @@ internal class MarkdownSyncManager(
         }
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote

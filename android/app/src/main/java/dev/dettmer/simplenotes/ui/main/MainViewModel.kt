@@ -1,4 +1,4 @@
-// Version: V2.4.1-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import android.app.Application
@@ -66,6 +66,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val inPrivateSpace: StateFlow<Boolean> = _inPrivateSpace.asStateFlow()
 
     private val _privateNotes = MutableStateFlow<List<Note>>(emptyList())
+
+    // V2.6.8-heynote: 私密笔记异步解密状态，用于避免解密期间误闪现「私密空间为空」
+    private val _isPrivateDecrypting = MutableStateFlow(false)
+    val isPrivateDecrypting: StateFlow<Boolean> = _isPrivateDecrypting.asStateFlow()
 
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
@@ -281,6 +285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!unlocked && (_inPrivateSpace.value || _privateNotes.value.isNotEmpty())) {
                     _inPrivateSpace.value = false
                     _privateNotes.value = emptyList()
+                    _isPrivateDecrypting.value = false
                     selection.clearSelection()
                     query.setSearchQuery("")
                     query.setLabelFilter(null)
@@ -337,6 +342,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun enterPrivateSpace() {
         PrivateSpaceLock.unlock()
         _inPrivateSpace.value = true
+        _isPrivateDecrypting.value = true
         folders.show(null)
         query.setShowArchived(false)
         query.setLabelFilter(null)
@@ -348,6 +354,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exitPrivateSpace() {
         _inPrivateSpace.value = false
         _privateNotes.value = emptyList()
+        _isPrivateDecrypting.value = false
         selection.clearSelection()
         query.setSearchQuery("")
         query.setLabelFilter(null)
@@ -367,14 +374,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val hidden = trash.hiddenIds.value
         val regularVisible = storage.loadNonTrashedNotes(forceReload)
             .filter { it.id !in hidden && !it.isPrivate }
-        val privateVisible = if (_inPrivateSpace.value && PrivateSpaceLock.isUnlocked.value) {
-            storage.loadPrivateNotes(forceReload).filter { it.id !in hidden }
+        val shouldDecryptPrivate = _inPrivateSpace.value && PrivateSpaceLock.isUnlocked.value
+        val privateVisible = if (shouldDecryptPrivate) {
+            withContext(Dispatchers.Main) { _isPrivateDecrypting.value = true }
+            try {
+                storage.loadPrivateNotes(forceReload).filter { it.id !in hidden }
+            } finally {
+                withContext(Dispatchers.Main) { _isPrivateDecrypting.value = false }
+            }
         } else {
             emptyList()
         }
         withContext(Dispatchers.Main) {
             _notes.value = regularVisible
             _privateNotes.value = privateVisible
+            if (!shouldDecryptPrivate) _isPrivateDecrypting.value = false
         }
     }
 
@@ -550,4 +564,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ctx.triggerOnSaveSync()
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote

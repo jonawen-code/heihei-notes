@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.main.components
 
 import androidx.compose.foundation.BorderStroke
@@ -90,6 +90,7 @@ fun SyncStatusDialog(
     syncPolicy: SyncPolicyConfig = SyncPolicyConfig(),
     onSyncModeChange: (SyncMode) -> Unit = {},
     onUploadOverwriteChange: (Boolean) -> Unit = {},
+    onUploadSaveCopyChange: (Boolean) -> Unit = {},
     onDownloadOverwriteChange: (Boolean) -> Unit = {},
     onRetry: () -> Unit,
     onOpenNote: (String) -> Unit,
@@ -114,6 +115,7 @@ fun SyncStatusDialog(
                 enabled = !isSyncing,
                 onModeSelected = onSyncModeChange,
                 onUploadOverwriteChange = onUploadOverwriteChange,
+                onUploadSaveCopyChange = onUploadSaveCopyChange,
                 onDownloadOverwriteChange = onDownloadOverwriteChange
             )
         }
@@ -524,6 +526,7 @@ private fun SyncModePolicyCard(
     enabled: Boolean,
     onModeSelected: (SyncMode) -> Unit,
     onUploadOverwriteChange: (Boolean) -> Unit,
+    onUploadSaveCopyChange: (Boolean) -> Unit,
     onDownloadOverwriteChange: (Boolean) -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -622,6 +625,36 @@ private fun SyncModePolicyCard(
                         enabled = enabled
                     )
                 }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.sync_upload_save_copy_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                if (policy.uploadSaveCopyOnConflict) {
+                                    R.string.sync_upload_save_copy_subtitle_on
+                                } else {
+                                    R.string.sync_upload_save_copy_subtitle_off
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = policy.uploadSaveCopyOnConflict,
+                        onCheckedChange = onUploadSaveCopyChange,
+                        enabled = enabled
+                    )
+                }
             }
             if (policy.mode == SyncMode.DOWNLOAD_ONLY) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -692,4 +725,4 @@ private fun LegendRow(icon: ImageVector, tint: Color, label: String, description
         }
     }
 }
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote

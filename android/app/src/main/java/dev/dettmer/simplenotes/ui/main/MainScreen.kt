@@ -148,6 +148,7 @@ fun MainScreen(
     val folderNoteCounts by viewModel.folderNoteCounts.collectAsState()
     val localOnlyFolderNames by viewModel.folders.localOnlyFolderNames.collectAsState() // 🆕 v2.8.0 (Local-Only Folders)
     val inPrivateSpace by viewModel.inPrivateSpace.collectAsState()
+    val isPrivateDecrypting by viewModel.isPrivateDecrypting.collectAsState()
 
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -719,6 +720,7 @@ fun MainScreen(
                                 labelFilter = labelFilter,
                                 showArchived = showArchived, // 🆕 v2.11.0 (Archive)
                                 inPrivateSpace = inPrivateSpace,
+                                isPrivateDecrypting = isPrivateDecrypting,
                                 searchActive = searchActive, // 🆕 v2.16.0 (#141)
                                 onResetScrollToTop = { viewModel.resetScrollToTop() },
                                 onResetSyncScrollToTop = { viewModel.sync.resetSyncCompletedScrollToTop() },
@@ -764,6 +766,7 @@ fun MainScreen(
                     syncPolicy = syncPolicy,
                     onSyncModeChange = { viewModel.sync.setSyncMode(it) },
                     onUploadOverwriteChange = { viewModel.sync.setUploadOverwriteServer(it) },
+                    onUploadSaveCopyChange = { viewModel.sync.setUploadSaveCopyOnConflict(it) },
                     onDownloadOverwriteChange = { viewModel.sync.setDownloadOverwriteLocal(it) },
                     // ponytail: zählt als Toolbar-Sync (beides „vom Nutzer"); eigener Trigger, falls die Rohdaten das trennen müssen
                     onRetry = { viewModel.sync.triggerManualSync(ActivityLog.Trigger.TOOLBAR) },

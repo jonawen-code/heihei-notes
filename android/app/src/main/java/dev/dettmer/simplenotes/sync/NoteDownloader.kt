@@ -93,8 +93,8 @@ internal class NoteDownloader(
 
     /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
     private fun markdownFeaturesEnabled(): Boolean =
-        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) ||
-            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT) ||
+            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
 
     // ─────────────────────────────────────────────────────────────────────────
     // Public API

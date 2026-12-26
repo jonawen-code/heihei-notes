@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings.components
 
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,9 @@ fun RemoteChangeDialog(
     inProgress: Boolean,
     onMigrate: () -> Unit,
     onSwitch: () -> Unit,
+    onInitEmptyVault: () -> Unit = {},
+    onBindLegacyVault: () -> Unit = {},
+    onRetryProbe: () -> Unit = {},
     onCancel: () -> Unit
 ) {
     var showLocalOnlyConfirm by remember { mutableStateOf(false) }
@@ -66,23 +70,51 @@ fun RemoteChangeDialog(
     // (Race Condition: onBack() darf erst nach dem Completion-Signal aus dem ViewModel feuern).
     LaunchedEffect(inProgress) { if (inProgress) sheetState.show() }
 
-    val title = when (prompt.kind) {
-        SettingsViewModel.RemoteChangeKind.FOLDER -> stringResource(R.string.folder_change_dialog_title)
-        SettingsViewModel.RemoteChangeKind.SERVER -> stringResource(R.string.server_change_dialog_title)
-        SettingsViewModel.RemoteChangeKind.BOTH -> stringResource(R.string.remote_change_dialog_title)
+    val isVaultMismatch = prompt.mode == SettingsViewModel.RemoteChangeMode.VAULT_MISMATCH
+    val isVaultProbeError = prompt.mode == SettingsViewModel.RemoteChangeMode.VAULT_PROBE_ERROR
+    val title = when (prompt.mode) {
+        SettingsViewModel.RemoteChangeMode.VAULT_MISSING_EMPTY -> stringResource(R.string.vault_init_dialog_title)
+        SettingsViewModel.RemoteChangeMode.VAULT_MISSING_WITH_NOTES -> stringResource(R.string.vault_legacy_dialog_title)
+        SettingsViewModel.RemoteChangeMode.VAULT_MISMATCH -> stringResource(R.string.vault_mismatch_dialog_title)
+        SettingsViewModel.RemoteChangeMode.VAULT_PROBE_ERROR -> stringResource(R.string.vault_probe_error_dialog_title)
+        SettingsViewModel.RemoteChangeMode.STANDARD -> when (prompt.kind) {
+            SettingsViewModel.RemoteChangeKind.FOLDER -> stringResource(R.string.folder_change_dialog_title)
+            SettingsViewModel.RemoteChangeKind.SERVER -> stringResource(R.string.server_change_dialog_title)
+            SettingsViewModel.RemoteChangeKind.BOTH -> stringResource(R.string.remote_change_dialog_title)
+        }
     }
-    val message = when (prompt.kind) {
-        SettingsViewModel.RemoteChangeKind.FOLDER -> stringResource(
-            R.string.folder_change_dialog_message,
+    val message = when (prompt.mode) {
+        SettingsViewModel.RemoteChangeMode.VAULT_MISSING_EMPTY -> stringResource(
+            R.string.vault_init_dialog_message,
+            prompt.newLabel
+        )
+        SettingsViewModel.RemoteChangeMode.VAULT_MISSING_WITH_NOTES -> stringResource(
+            R.string.vault_legacy_dialog_message,
+            prompt.newLabel
+        )
+        SettingsViewModel.RemoteChangeMode.VAULT_MISMATCH -> stringResource(
+            R.string.vault_mismatch_dialog_message,
             prompt.oldLabel,
             prompt.newLabel
         )
-        SettingsViewModel.RemoteChangeKind.SERVER -> stringResource(
-            R.string.server_change_dialog_message,
-            prompt.oldLabel,
-            prompt.newLabel
+        SettingsViewModel.RemoteChangeMode.VAULT_PROBE_ERROR -> stringResource(
+            R.string.vault_probe_error_dialog_message,
+            prompt.probeSignatureUrl.orEmpty(),
+            prompt.probeErrorMessage.orEmpty()
         )
-        SettingsViewModel.RemoteChangeKind.BOTH -> stringResource(R.string.remote_change_dialog_message)
+        SettingsViewModel.RemoteChangeMode.STANDARD -> when (prompt.kind) {
+            SettingsViewModel.RemoteChangeKind.FOLDER -> stringResource(
+                R.string.folder_change_dialog_message,
+                prompt.oldLabel,
+                prompt.newLabel
+            )
+            SettingsViewModel.RemoteChangeKind.SERVER -> stringResource(
+                R.string.server_change_dialog_message,
+                prompt.oldLabel,
+                prompt.newLabel
+            )
+            SettingsViewModel.RemoteChangeKind.BOTH -> stringResource(R.string.remote_change_dialog_message)
+        }
     }
 
     ModalBottomSheet(
@@ -104,7 +136,11 @@ fun RemoteChangeDialog(
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isVaultMismatch || isVaultProbeError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -123,7 +159,10 @@ fun RemoteChangeDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (prompt.unsyncedCount > 0 && !inProgress) {
+            if (prompt.unsyncedCount > 0 &&
+                !inProgress &&
+                (prompt.mode == SettingsViewModel.RemoteChangeMode.STANDARD || isVaultMismatch)
+            ) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(
@@ -146,6 +185,48 @@ fun RemoteChangeDialog(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            } else if (isVaultProbeError) {
+                Button(onClick = onRetryProbe, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudSync,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.vault_probe_error_action_retry))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cancel))
+                }
+            } else if (prompt.mode == SettingsViewModel.RemoteChangeMode.VAULT_MISSING_EMPTY) {
+                Button(onClick = onInitEmptyVault, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudSync,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.vault_init_action_confirm))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cancel))
+                }
+            } else if (prompt.mode == SettingsViewModel.RemoteChangeMode.VAULT_MISSING_WITH_NOTES) {
+                Button(onClick = onBindLegacyVault, modifier = Modifier.fillMaxWidth()) {
+                    Icon(
+                        imageVector = Icons.Outlined.CloudSync,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.vault_legacy_action_confirm))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.cancel))
+                }
             } else {
                 // "Nicht mitnehmen" (switch/REPLACE): lokal destruktiv → starker, fehlerfarbener
                 // Button oben, Position/Styling analog ExcludeFolderSyncSheet.
@@ -163,7 +244,12 @@ fun RemoteChangeDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.folder_change_action_switch))
+                    Text(
+                        stringResource(
+                            if (isVaultMismatch) R.string.vault_mismatch_action_switch
+                            else R.string.folder_change_action_switch
+                        )
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -178,7 +264,12 @@ fun RemoteChangeDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.folder_change_action_migrate))
+                    Text(
+                        stringResource(
+                            if (isVaultMismatch) R.string.vault_mismatch_action_migrate
+                            else R.string.folder_change_action_migrate
+                        )
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -220,3 +311,4 @@ fun RemoteChangeDialog(
         )
     }
 }
+// Version: V2.6.8-heynote

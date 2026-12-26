@@ -1,7 +1,14 @@
-// Version: V2.4.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.main
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.material.icons.Icons
@@ -113,6 +120,7 @@ internal fun NotesPane(
     labelFilter: String? = null,
     showArchived: Boolean = false, // 🆕 v2.11.0 (Archive)
     inPrivateSpace: Boolean = false,
+    isPrivateDecrypting: Boolean = false,
     searchActive: Boolean = false, // 🆕 v2.16.0 (#141): Suche geht über alle Ordner
     onResetScrollToTop: () -> Unit,
     onResetSyncScrollToTop: () -> Unit,
@@ -242,6 +250,20 @@ internal fun NotesPane(
                 title = stringResource(R.string.archive_empty_state_title),
                 message = stringResource(R.string.archive_empty_state_message)
             )
+
+            inPrivateSpace && isPrivateDecrypting -> Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator()
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.private_space_decrypting),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             inPrivateSpace -> EmptyState(
                 modifier = Modifier.fillMaxSize(),
@@ -471,4 +493,4 @@ internal fun SelectionActions(
         }
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote

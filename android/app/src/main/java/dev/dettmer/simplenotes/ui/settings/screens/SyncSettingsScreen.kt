@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import android.Manifest
@@ -199,6 +199,7 @@ fun SyncSettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavig
 private fun SyncModeSection(viewModel: SettingsViewModel, isServerConfigured: Boolean) {
     val syncMode by viewModel.sync.syncMode.collectAsState()
     val uploadOverwrite by viewModel.sync.syncUploadOverwriteServer.collectAsState()
+    val uploadSaveCopy by viewModel.sync.syncUploadSaveCopyOnConflict.collectAsState()
     val downloadOverwrite by viewModel.sync.syncDownloadOverwriteLocal.collectAsState()
 
     SettingsGroup(
@@ -245,6 +246,23 @@ private fun SyncModeSection(viewModel: SettingsViewModel, isServerConfigured: Bo
                         ),
                         checked = uploadOverwrite,
                         onCheckedChange = { viewModel.sync.setSyncUploadOverwriteServer(it) },
+                        groupPosition = pos,
+                        enabled = isServerConfigured
+                    )
+                }
+                add { pos ->
+                    SettingsSwitchCard(
+                        icon = Icons.Default.CloudUpload,
+                        title = stringResource(R.string.sync_upload_save_copy_title),
+                        subtitle = stringResource(
+                            if (uploadSaveCopy) {
+                                R.string.sync_upload_save_copy_subtitle_on
+                            } else {
+                                R.string.sync_upload_save_copy_subtitle_off
+                            }
+                        ),
+                        checked = uploadSaveCopy,
+                        onCheckedChange = { viewModel.sync.setSyncUploadSaveCopyOnConflict(it) },
                         groupPosition = pos,
                         enabled = isServerConfigured
                     )
@@ -722,4 +740,4 @@ private fun MarkdownSection(viewModel: SettingsViewModel, isServerConfigured: Bo
         footer = stringResource(R.string.markdown_info)
     )
 }
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote

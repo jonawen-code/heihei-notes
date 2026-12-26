@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.net.Uri
@@ -61,6 +62,33 @@ class BackupSettings(
                 isSuccess = result.success,
                 title = ctx.string(if (result.success) R.string.restore_progress_complete else R.string.restore_progress_failed),
                 detail = if (result.success) result.message else result.error
+            )
+        }
+    }
+
+    fun backupToServer(includeServerSettings: Boolean = false) {
+        runWithProgress(
+            R.string.backup_progress_uploading_server,
+            R.string.backup_server_progress_failed,
+            "Failed to backup to server"
+        ) {
+            val result = withContext(Dispatchers.IO) {
+                WebDavSyncService(ctx.app).backupToServer(includeServerSettings)
+            }
+            BackupOutcome(
+                isSuccess = result.isSuccess,
+                title = ctx.string(
+                    if (result.isSuccess) R.string.backup_server_progress_complete else R.string.backup_server_progress_failed
+                ),
+                detail = if (result.isSuccess) {
+                    ctx.string(
+                        R.string.backup_server_success_detail,
+                        result.notesCount,
+                        result.filename.orEmpty()
+                    )
+                } else {
+                    result.errorMessage
+                }
             )
         }
     }

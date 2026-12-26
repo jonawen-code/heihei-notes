@@ -1,4 +1,4 @@
-// Version: v2.6.1
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings.screens
 
 import androidx.activity.compose.BackHandler
@@ -144,6 +144,9 @@ fun ServerSettingsScreen(
             inProgress = folderChangeInProgress,
             onMigrate = { viewModel.server.onFolderChangeConfirmedMigrate() },
             onSwitch = { viewModel.server.onFolderChangeConfirmedSwitch() },
+            onInitEmptyVault = { viewModel.server.onVaultInitConfirmed() },
+            onBindLegacyVault = { viewModel.server.onVaultBindLegacyConfirmed() },
+            onRetryProbe = { viewModel.server.onVaultProbeRetry() },
             onCancel = { viewModel.server.onFolderChangeCancelled() }
         )
     }
@@ -628,4 +631,4 @@ private const val DISABLED_AFFIX_ALPHA = 0.38f
 @Composable
 private fun affixColor(enabled: Boolean) =
     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED_AFFIX_ALPHA)
-// Version: v2.6.1
+// Version: V2.6.8-heynote

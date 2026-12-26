@@ -1,4 +1,4 @@
-// Version: V2.3.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -41,7 +41,7 @@ internal class NoteUploader(
     private val urlBuilder: SyncUrlBuilder,
     private val ioDispatcher: CoroutineDispatcher,
     private val folderStore: FolderStore, // 🆕 v2.8.0 (Local-Only Folders)
-    private val markdownExporter: ((WebDavClient, String, Note, Boolean, Boolean, Boolean) -> Unit)? = null,
+    private val markdownExporter: ((WebDavClient, String, Note, Boolean, Boolean, Boolean, Boolean) -> Unit)? = null,
     // 🆕 v2.9.0 (Trash): löscht den Server-MD-Spiegel getrashter Notizen statt sie zu exportieren.
     private val markdownDeleter: ((WebDavClient, String, Note) -> Unit)? = null,
     // 🆕 v2.14.0 Self-Heal: 404/409 beim PUT heißt, das persistierte "notes/ existiert"-Flag ist stale.
@@ -88,6 +88,7 @@ internal class NoteUploader(
             }
             // 单向仅上传：检查全部本地非回收站、非“仅本地文件夹”笔记，确保新服务器或强制覆盖场景不会漏传
             UploadPolicy.UPLOAD_ONLY_NEW_ONLY,
+            UploadPolicy.UPLOAD_ONLY_SAVE_COPY_ON_CONFLICT,
             UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER -> localNotes.filter {
                 it.trashedAt == null &&
                     it.folderName?.lowercase() !in localOnlyFolders
@@ -309,7 +310,8 @@ internal class NoteUploader(
                             noteToUpload,
                             markdownDirExists,
                             policy == UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER,
-                            policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                            policy == UploadPolicy.UPLOAD_ONLY_NEW_ONLY,
+                            policy == UploadPolicy.UPLOAD_ONLY_SAVE_COPY_ON_CONFLICT
                         )
                         didExportMarkdown = true
                         Logger.d(TAG, "   ✅ MD upload successful: ${noteToUpload.title}")
@@ -497,7 +499,7 @@ internal class NoteUploader(
                 Logger.d(TAG, "   🗑️ MD deleted (trashed): ${note.title}")
                 false
             } else {
-                markdownExporter?.invoke(webdav, serverUrl, note, markdownDirExists, forceExport, skipIfExistsOnServer)
+                markdownExporter?.invoke(webdav, serverUrl, note, markdownDirExists, forceExport, skipIfExistsOnServer, false)
                 Logger.d(TAG, "   📝 MD exported: ${note.title}")
                 true
             }
@@ -579,4 +581,4 @@ internal class NoteUploader(
         return digest.joinToString("") { "%02x".format(it) }
     }
 }
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote

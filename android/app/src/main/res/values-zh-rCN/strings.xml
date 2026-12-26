@@ -267,6 +267,12 @@
     <string name="backup_decryption_required">已加密的备份</string>
     <string name="backup_server_section">服务器备份</string>
     <string name="backup_restore_server">从服务器恢复</string>
+    <string name="backup_to_server">备份到服务器</string>
+    <string name="backup_to_server_subtitle">将当前全库打包上传至 WebDAV backups/ 目录</string>
+    <string name="backup_progress_uploading_server">正在上传备份至服务器…</string>
+    <string name="backup_server_progress_complete">服务器备份完成</string>
+    <string name="backup_server_progress_failed">服务器备份失败</string>
+    <string name="backup_server_success_detail">已备份 %1$d 条笔记至 backups/%2$s</string>
     <string name="backup_restore_dialog_title">恢复备份？</string>
     <string name="backup_restore_source">源：%s</string>
     <string name="backup_restore_source_file">本地文件</string>
@@ -853,6 +859,24 @@
     <string name="remote_change_dialog_title">更改服务器和文件夹？</string>
     <string name="server_change_dialog_message">你正在切换服务器从 \"%1$s\" 到 \"%2$s\"。要对你当前的笔记做什么？</string>
     <string name="server_change_dialog_title">更改服务器？</string>
+    <!-- V2.6.8-heynote: WebDAV 根目录签名 (.heynote_vault.json) 校验弹窗文案 -->
+    <string name="vault_same_switched_toast">已识别为同一笔记库，保留同步缓存</string>
+    <string name="vault_probe_failed_toast">无法校验仓库签名（%1$s），已回退为手动确认</string>
+    <string name="vault_init_dialog_title">初始化新笔记库？</string>
+    <string name="vault_init_dialog_message">在 \"%1$s\" 未检测到仓库签名，且目录为空。是否确认为新仓库并写入 .heynote_vault.json？</string>
+    <string name="vault_init_action_confirm">确认初始化并写入签名</string>
+    <string name="vault_init_done_toast">新仓库签名已写入，%1$d 条笔记等待上传</string>
+    <string name="vault_legacy_dialog_title">确认为同一旧笔记库？</string>
+    <string name="vault_legacy_dialog_message">在 \"%1$s\" 未检测到仓库签名，但已发现现有笔记。是否确认为旧库并补写 .heynote_vault.json？（保留现有缓存，避免全量重传）</string>
+    <string name="vault_legacy_action_confirm">确认为旧库并补写签名</string>
+    <string name="vault_legacy_done_toast">已补写仓库签名，保留现有同步缓存</string>
+    <string name="vault_mismatch_dialog_title">检测到不同的笔记库签名！</string>
+    <string name="vault_mismatch_dialog_message">目标地址 \"%2$s\" 的仓库签名与 \"%1$s\" 不一致！为防止误覆盖，请选择后续操作。（作为独立笔记本共存将在二期支持）</string>
+    <string name="vault_mismatch_action_switch">切换并覆盖本地</string>
+    <string name="vault_mismatch_action_migrate">携带本地笔记合并上传</string>
+    <string name="vault_probe_error_dialog_title">仓库签名校验失败</string>
+    <string name="vault_probe_error_dialog_message">无法校验以下地址的仓库签名：\n%1$s\n\n错误详情：\n%2$s</string>
+    <string name="vault_probe_error_action_retry">重试</string>
     <string name="folder_change_in_progress">正在应用文件夹更改…</string>
     <string name="folder_change_local_only_confirm_button">删除并切换</string>
     <string name="folder_change_local_only_confirm_message">%1$d 个笔记仅存在于这个设备，并且从未上传。切换文件夹会永久删除它们。重要的笔记？先用“备份和恢复”备份它们。</string>
@@ -1152,6 +1176,7 @@
     <string name="private_space_locked_subtitle">该笔记受 AES-256 加密保护，验证身份后方可解密查看。</string>
     <string name="private_space_unlock_action">立即解锁</string>
     <string name="private_space_banner_unlocked">私密空间已解锁 · AES-256 加密存储 · 切后台自动锁定</string>
+    <string name="private_space_decrypting">正在解密私密笔记…</string>
     <string name="private_space_empty_title">私密空间暂无笔记</string>
     <string name="private_space_empty_message">点击右下角新建加密笔记，或在编辑器右上角菜单中将笔记移入私密空间。</string>
     <string name="private_space_unavailable_title">需要开启系统锁屏保护</string>
@@ -1197,6 +1222,9 @@
     <string name="sync_upload_overwrite_title">覆盖服务器同名文件</string>
     <string name="sync_upload_overwrite_subtitle_off">关闭：仅上传服务器不存在的新文件，防止误覆盖远端。</string>
     <string name="sync_upload_overwrite_subtitle_on">开启：强制用本地版本覆盖服务器同名文件。</string>
+    <string name="sync_upload_save_copy_title">冲突时另存副本 (1) 上传</string>
+    <string name="sync_upload_save_copy_subtitle_off">关闭：不自动创建冲突副本。</string>
+    <string name="sync_upload_save_copy_subtitle_on">开启：远端同名/同 ID 且内容不同时，生成新 UUID 并以 (1)/(2) 另存副本上传。</string>
     <string name="sync_download_overwrite_title">覆盖本地同名文件（并清理本地多余笔记）</string>
     <string name="sync_download_overwrite_subtitle_off">关闭：仅下载本地不存在的新笔记，保护本地修改。</string>
     <string name="sync_download_overwrite_subtitle_on">开启：强制以服务器为准覆盖本地内容，并清理本地多余笔记。</string>

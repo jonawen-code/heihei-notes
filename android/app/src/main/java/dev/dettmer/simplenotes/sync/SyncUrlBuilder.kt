@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -16,6 +17,8 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
         internal const val MARKDOWN_SUFFIX = "-md"
         internal const val ASSETS_SUFFIX = "-assets"
         internal const val E2EE_SUFFIX = "-e2ee"
+        // V2.6.8-heynote: WebDAV 根目录仓库签名文件名
+        internal const val VAULT_SIGNATURE_FILE_NAME = ".heynote_vault.json"
     }
 
     /**
@@ -103,6 +106,12 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
     /** 🆕 v2.20.0 (E2EE-Slice 1): Markierungsdatei eines verschlüsselten Sync-Ordners, siehe [E2eeGate]. */
     fun getE2eeMarkerUrl(baseUrl: String): String = siblingUrl(baseUrl, E2EE_SUFFIX) + "e2ee.json"
 
+    /** V2.6.8-heynote: WebDAV 根目录签名文件 URL（`<base>/.heynote_vault.json`）。 */
+    fun getVaultSignatureUrl(baseUrl: String): String = baseUrl.trimEnd('/') + "/" + VAULT_SIGNATURE_FILE_NAME
+
+    /** V2.6.8-heynote: WebDAV 服务器备份目录 URL（`<base>/backups/`）。 */
+    fun getBackupsUrl(baseUrl: String): String = baseUrl.trimEnd('/') + "/backups/"
+
     /** URL einer einzelnen Asset-Datei im Geschwister-Ordner (flach, keine Unterordner). */
     fun getAssetUrl(baseUrl: String, assetName: String): String =
         getAssetsUrl(baseUrl) + encodeSegment(assetName)
@@ -132,3 +141,4 @@ class SyncUrlBuilder(private val prefs: SharedPreferences) {
     private fun encodeSegment(segment: String): String =
         java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
 }
+// Version: V2.6.8-heynote

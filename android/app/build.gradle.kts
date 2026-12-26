@@ -1,4 +1,4 @@
-// Version: v2.6.2
+// Version: v2.6.9-heynote
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)  // v1.5.0: Jetpack Compose Compiler
@@ -20,8 +20,8 @@ android {
         applicationId = "com.jonawen.heiheinotes"
         minSdk = 24
         targetSdk = 36
-        versionCode = 208
-        versionName = "2.6.7-heynote"
+        versionCode = 210
+        versionName = "2.6.9-heynote"
 
         // APK-Size: nur tatsächlich gepflegte Locales ausliefern. AndroidX/Material/
         // Compose schleppen sonst ~70+ Sprachvarianten in resources.arsc mit. Geräte

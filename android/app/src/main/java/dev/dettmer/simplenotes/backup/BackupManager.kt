@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.backup
 
 import android.content.Context
@@ -124,10 +125,10 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
                         wifiOnlySync = prefs.getBoolean(Constants.KEY_WIFI_ONLY_SYNC, false).takeIf {
                             prefs.contains(Constants.KEY_WIFI_ONLY_SYNC)
                         },
-                        markdownExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false).takeIf {
+                        markdownExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT).takeIf {
                             prefs.contains(Constants.KEY_MARKDOWN_EXPORT)
                         },
-                        markdownAutoImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false).takeIf {
+                        markdownAutoImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT).takeIf {
                             prefs.contains(Constants.KEY_MARKDOWN_AUTO_IMPORT)
                         },
                         alwaysCheckServer = prefs.getBoolean(Constants.KEY_ALWAYS_CHECK_SERVER, true).takeIf {
@@ -253,6 +254,50 @@ class BackupManager(private val context: Context, private val ioDispatcher: Coro
                     error = e.message
                 )
             }
+        }
+
+    /**
+     * V2.6.8-heynote: 生成完整备份 JSON 字节流（含笔记、文件夹与引用附件），供上传至 WebDAV 服务器 `backups/` 目录。
+     */
+    suspend fun createBackupPayload(includeServerSettings: Boolean = false): Pair<ByteArray, Int> =
+        withContext(ioDispatcher) {
+            val allNotes = storage.loadAllNotes(forceReload = true)
+            val folderMeta = folderStore.loadMeta()
+            val assetNames = AssetReferences.extractAllReferenced(allNotes)
+            val appSettings = if (includeServerSettings) {
+                AppSettings(
+                    serverUrl = prefs.getString(Constants.KEY_SERVER_URL, null),
+                    syncFolder = prefs.getString(Constants.KEY_SYNC_FOLDER_NAME, null),
+                    offlineMode = prefs.getBoolean(Constants.KEY_OFFLINE_MODE, false).takeIf {
+                        prefs.contains(Constants.KEY_OFFLINE_MODE)
+                    },
+                    wifiOnlySync = prefs.getBoolean(Constants.KEY_WIFI_ONLY_SYNC, false).takeIf {
+                        prefs.contains(Constants.KEY_WIFI_ONLY_SYNC)
+                    },
+                    markdownExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT).takeIf {
+                        prefs.contains(Constants.KEY_MARKDOWN_EXPORT)
+                    },
+                    markdownAutoImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT).takeIf {
+                        prefs.contains(Constants.KEY_MARKDOWN_AUTO_IMPORT)
+                    }
+                )
+            } else {
+                null
+            }
+            val backupData = BackupData(
+                backupVersion = BACKUP_VERSION,
+                createdAt = System.currentTimeMillis(),
+                notesCount = allNotes.size,
+                appVersion = BuildConfig.VERSION_NAME,
+                notes = allNotes,
+                appSettings = appSettings,
+                folders = folderMeta,
+                localOnlyFolders = folderStore.getLocalOnlyFolderNames().toList(),
+                localOnlyServerRemoval = folderStore.getServerRemovalQueue().toList()
+            )
+            val baos = java.io.ByteArrayOutputStream()
+            BackupStream.write(baos, gson, backupData, backupAssets(assetNames))
+            baos.toByteArray() to allNotes.size
         }
 
     /**

@@ -1,4 +1,4 @@
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.SharedPreferences
@@ -26,12 +26,14 @@ enum class SyncMode(val prefValue: String) {
 data class SyncPolicyConfig(
     val mode: SyncMode = SyncMode.TWO_WAY,
     val uploadOverwriteServer: Boolean = false,
+    val uploadSaveCopyOnConflict: Boolean = false,
     val downloadOverwriteLocal: Boolean = false
 ) {
     companion object {
         fun fromPrefs(prefs: SharedPreferences): SyncPolicyConfig = SyncPolicyConfig(
             mode = SyncMode.fromPref(prefs.getString(Constants.KEY_SYNC_MODE, SyncMode.TWO_WAY.prefValue)),
             uploadOverwriteServer = prefs.getBoolean(Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, false),
+            uploadSaveCopyOnConflict = prefs.getBoolean(Constants.KEY_SYNC_UPLOAD_SAVE_COPY_ON_CONFLICT, false),
             downloadOverwriteLocal = prefs.getBoolean(Constants.KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL, false)
         )
     }
@@ -43,6 +45,8 @@ internal enum class UploadPolicy {
     TWO_WAY,
     /** 仅上传（不覆盖）：只上传服务器上尚不存在的新笔记，跳过服务器同名/同 ID 文件。 */
     UPLOAD_ONLY_NEW_ONLY,
+    /** 仅上传（冲突时另存副本）：遇到远端同名/同 ID 冲突时生成新 UUID + 标题追加 (1)/(2) 上传。 */
+    UPLOAD_ONLY_SAVE_COPY_ON_CONFLICT,
     /** 仅上传（强制覆盖）：推送全部本地活跃笔记，强制以本地版本覆盖服务器版本。 */
     UPLOAD_ONLY_OVERWRITE_SERVER
 }
@@ -56,4 +60,4 @@ internal enum class DownloadPolicy {
     /** 仅下载（强制覆盖）：以服务器为准覆盖本地同名笔记，并清理本地多余笔记（排除仅本地文件夹）。 */
     DOWNLOAD_ONLY_OVERWRITE_LOCAL
 }
-// Version: 1.1.0-heynote
+// Version: V2.6.8-heynote

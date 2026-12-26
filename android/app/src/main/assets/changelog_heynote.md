@@ -1,5 +1,33 @@
 # 黑笔记（HeyNote）更新日志
 
+## [2.6.9-heynote] - 2026-12-26
+
+### 图标、私密解密性能与数据收尾
+- **透明背景新图标全密度适配**：采用全新黑金立体卡片透明底 PNG（无白底、100% 原图比例直出），同步更新全部 16 张各密度 `mipmap-*` 图标与 `ic_heynote_logo.png`，修复桌面与「关于 App」显示偏小或旧图问题。
+- **私密空间解密性能优化**：API 26+ 纯 ASCII 密码优先走 Android 原生 `SecretKeyFactory`（`PBKDF2WithHmacSHA256`）并保留 RFC 2898 自动回退；增加会话级派生密钥与明文双重缓存（锁定时立即清零销毁）；改用 `Dispatchers.Default` 并发解密，并新增「正在解密私密笔记…」加载指示器，不再闪现空列表。
+- **`notes-md/` 存量方案 A 迁移完成**：服务器 423 篇笔记已完成 `标题__<id前8位>.md` 规范命名迁移，零冲突、完整兼容 `miui_12` 等历史短 ID。
+- **备份闭环与默认项优化**：补全「备份到服务器」（上传至 `<base>/backups/`），默认开启 Markdown 自动同步，默认备份文件名前缀统一为 `heynote_backup_`（完全兼容旧 `simplenotes_backup_` 导入）。
+- **恢复 4 篇软删除笔记**：已安全清除 `会做的面食`、`未命名笔记`、`泰式打抛饭`、`羊肉汤` 的 `deleted` 标记并更新为标准 ISO-8601 UTC 时间戳。
+
+## [2.6.8-heynote] - 2026-12-26
+
+### 同步安全加固与命名防冲突
+- **WebDAV 多地址仓库签名校验**：在 WebDAV 根目录引入 `.heynote_vault.json`（全局 `vaultId` UUID），局域网 IP / ZeroTier / 反代域名切换时静默识别为同一仓库并保留缓存与 ETag；新增空库初始化、旧库补写、签名不一致告警及校验失败详情弹窗（含实际请求 URL 与重试）。
+- **高危物理删除漏洞修复**：首次同步引导 `runFirstSyncDownloadOverwriteLocal()` 在 `finally` 中强制复位 `KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL`；`DOWNLOAD_ONLY` 裁剪分支补齐 `LOCAL_ONLY` / `PENDING` 未同步保护、`>= 10` 且 `> 50%` 的 `mass_deletion_guard` 硬熔断，并改为安全软删除（`DELETED_ON_SERVER` + `trashedAt` + `deletedBy = "sync_prune"`）。
+- **`UPLOAD_ONLY` 冲突另存副本 `(1)`**：新增互斥开关，远端同名/同 ID 且内容不同时自动生成全新 UUID，标题末尾顺延追加 ` (1)` / ` (2)` 上传，彻底避免撞车。
+- **`notes-md/` 方案 A 命名**：Android 与 Web 端统一为 `标题__<id前8位>.md`（YAML 保留完整 `id`，兼容 `miui_12` 等历史短 ID），杜绝同标题笔记互相覆盖。
+- **备份体验闭环与默认项优化**：默认备份文件名前缀统一为 `heynote_backup_`（完全兼容旧 `simplenotes_backup_` 导入）；「备份与恢复 → 服务器备份」补齐对称的「备份到服务器」功能（上传至 `<base>/backups/`）；Markdown 自动同步默认开启（不覆盖已手动关闭的选择）。
+
+## [2.6.7-heynote] - 2026-12-23
+
+### 编辑器、手势与 Web 端优化
+- 修复 Markdown 工具栏加粗/高亮/删除线嵌套问题，支持跨行与历史内联 HTML 兼容渲染。
+- Android 与 Web 端标题下补充创建/修改时间并精确到分钟。
+- 优化带照片笔记同步时附件图片延迟显示问题（补跑轻量拉取 + 加载占位自动刷新）。
+- Android 首页手势分区重构（列表区下拉一键同步，顶部区域右滑进出私密区）。
+- 移除残留自适应图标与单色蒙版，恢复真透明底 PNG 桌面图标。
+- Web 端新增「设为私密 / 取消私密」按钮、纯 JS ENC_V2 fallback（兼容 HTTP/HTTPS）、标签下拉选择已有标签，并同步版本号至 Web v2.6.7。
+
 ## [2.6.0] - 2026-12-21
 
 ### 界面与体验优化

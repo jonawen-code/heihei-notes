@@ -656,24 +656,10 @@ def resolve_target_path(title: str, note_id: str, folder: Optional[str], current
     except (PermissionError, OSError) as exc:
         _raise_fs_error("创建笔记目录", target_dir, exc)
 
+    # V2.6.8-heynote: 统一采用方案 A 命名「标题__<id前8位>.md」，彻底避免同标题笔记互相覆盖
     base = sanitize_filename(title)
-    candidate = target_dir / f"{base}.md"
-
-    if current_path is not None and candidate.resolve() == current_path.resolve():
-        return candidate
-
-    if not candidate.exists():
-        return candidate
-
-    try:
-        existing = parse_markdown_file(candidate, folder)
-        if existing["id"] == note_id:
-            return candidate
-    except Exception:
-        pass
-
     short_id = note_id[:8]
-    return target_dir / f"{base}_{short_id}.md"
+    return target_dir / f"{base}__{short_id}.md"
 
 
 def make_snippet(body: str, is_private: bool, enc_ver: str) -> str:

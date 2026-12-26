@@ -1,4 +1,4 @@
-// Version: V2.4.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import android.app.Application
@@ -340,12 +340,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     enum class RemoteChangeKind { FOLDER, SERVER, BOTH }
 
+    // V2.6.8-heynote: WebDAV 根目录签名探测结果对应的弹窗模式
+    enum class RemoteChangeMode {
+        STANDARD,
+        VAULT_MISSING_EMPTY,
+        VAULT_MISSING_WITH_NOTES,
+        VAULT_MISMATCH,
+        VAULT_PROBE_ERROR
+    }
+
     data class FolderChangePrompt(
         val kind: RemoteChangeKind,
         val oldLabel: String,
         val newLabel: String,
         val unsyncedCount: Int,
-        val localOnlyCount: Int
+        val localOnlyCount: Int,
+        val mode: RemoteChangeMode = RemoteChangeMode.STANDARD,
+        val remoteVaultId: String? = null,
+        val probeErrorMessage: String? = null,
+        val probeSignatureUrl: String? = null
     )
 
     /** 🆕 v2.21.0: Zertifikat aus dem Verbindungstest. [replacesTrusted] = dieser Host hatte schon einen Pin. */
@@ -355,4 +368,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val TAG = "SettingsViewModel"
     }
 }
-// Version: V2.4.0-heynote
+// Version: V2.6.8-heynote

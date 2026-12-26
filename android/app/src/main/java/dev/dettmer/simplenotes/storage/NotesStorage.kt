@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.storage
 
 import android.content.Context
@@ -235,13 +236,26 @@ class NotesStorage(private val context: Context) {
 
     /**
      * 加载私密空间内的非回收站笔记：仅在 [PrivateSpaceLock.isUnlocked] 为 true 时自动解密，
-     * 未解锁或解密失败时保留 `ENC_V1:` 密文占位保护。
+     * 未解锁或解密失败时保留密文占位保护。
+     *
+     * V2.6.8-heynote: 解密改用 `Dispatchers.Default` 并发执行，并配合 [PrivateNoteCipher] 会话级缓存避免重复派生。
      */
     suspend fun loadPrivateNotes(forceReload: Boolean = false): List<Note> {
         val unlocked = PrivateSpaceLock.isUnlocked.value
-        return loadAllNotes(forceReload)
+        val privateNotes = loadAllNotes(forceReload)
             .filter { it.trashedAt == null && it.isPrivate }
-            .map { PrivateNoteCipher.decryptNoteForDisplay(it, isUnlocked = unlocked).note }
+        if (!unlocked || privateNotes.isEmpty()) {
+            return privateNotes.map { PrivateNoteCipher.decryptNoteForDisplay(it, isUnlocked = unlocked).note }
+        }
+        return withContext(Dispatchers.Default) {
+            coroutineScope {
+                privateNotes.map { note ->
+                    async {
+                        PrivateNoteCipher.decryptNoteForDisplay(note, isUnlocked = true).note
+                    }
+                }.awaitAll()
+            }
+        }
     }
 
     /**
@@ -410,3 +424,4 @@ class NotesStorage(private val context: Context) {
 
     fun getNotesDir(): File = notesDir
 }
+// Version: V2.6.8-heynote

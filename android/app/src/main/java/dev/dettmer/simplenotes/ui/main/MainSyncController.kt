@@ -1,4 +1,4 @@
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.main
 
 import android.app.Application
@@ -91,7 +91,18 @@ class MainSyncController(
     }
 
     fun setUploadOverwriteServer(enabled: Boolean) {
-        prefs.edit { putBoolean(Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, enabled) }
+        prefs.edit {
+            putBoolean(Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, enabled)
+            if (enabled) putBoolean(Constants.KEY_SYNC_UPLOAD_SAVE_COPY_ON_CONFLICT, false)
+        }
+        _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
+    }
+
+    fun setUploadSaveCopyOnConflict(enabled: Boolean) {
+        prefs.edit {
+            putBoolean(Constants.KEY_SYNC_UPLOAD_SAVE_COPY_ON_CONFLICT, enabled)
+            if (enabled) putBoolean(Constants.KEY_SYNC_UPLOAD_OVERWRITE_SERVER, false)
+        }
         _syncPolicy.value = SyncPolicyConfig.fromPrefs(prefs)
     }
 
@@ -451,4 +462,4 @@ class MainSyncController(
         const val TAG = "MainSyncController"
     }
 }
-// Version: V2.0-HeyNote
+// Version: V2.6.8-heynote

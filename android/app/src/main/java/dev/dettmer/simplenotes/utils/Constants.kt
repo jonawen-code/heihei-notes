@@ -1,4 +1,4 @@
-// Version: V2.5.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.utils
 
 object Constants {
@@ -41,8 +41,11 @@ object Constants {
     const val DEFAULT_SYNC_INTERVAL_MINUTES = 30L
 
     // 🔥 v1.2.0: Markdown Export/Import
+    // V2.6.8-heynote: 默认开启 Markdown 自动同步（不覆盖用户已显式关闭的选择）
     const val KEY_MARKDOWN_EXPORT = "markdown_export_enabled"
+    const val DEFAULT_MARKDOWN_EXPORT = true
     const val KEY_MARKDOWN_AUTO_IMPORT = "markdown_auto_import_enabled"
+    const val DEFAULT_MARKDOWN_AUTO_IMPORT = true
 
     // 🔥 v1.3.0: Performance & Multi-Device Sync
     const val KEY_ALWAYS_CHECK_SERVER = "always_check_server"
@@ -51,6 +54,8 @@ object Constants {
     // 🆕 v1.1.0-heynote: 服务器同步模式与单向覆盖策略
     const val KEY_SYNC_MODE = "sync_mode"
     const val KEY_SYNC_UPLOAD_OVERWRITE_SERVER = "sync_upload_overwrite_server"
+    // V2.6.8-heynote: 仅上传模式下遇到远端同名/同 ID 冲突时另存副本（新 UUID + 标题 (1)/(2)）
+    const val KEY_SYNC_UPLOAD_SAVE_COPY_ON_CONFLICT = "sync_upload_save_copy_on_conflict"
     const val KEY_SYNC_DOWNLOAD_OVERWRITE_LOCAL = "sync_download_overwrite_local"
 
     // 🔥 v1.3.1: Debug & Logging
@@ -134,6 +139,10 @@ object Constants {
     // fand. Gesperrt nur, solange sie zur aktuellen Konfiguration passt (E2eeGate.isBlocked).
     // Bewusst ohne `etag_`-Präfix: clearServerCaches() soll ihn nicht räumen.
     const val KEY_E2EE_BLOCKED_MARKER = "e2ee_blocked_marker"
+
+    // V2.6.8-heynote: WebDAV 根目录 .heynote_vault.json 的全局仓库唯一标识（UUID）。
+    // 刻意不带 `etag_` 前缀，防止 clearServerCaches() 误清除导致多地址切换重新触发弹窗。
+    const val KEY_VAULT_ID = "vault_id"
 
     // 🆕 v2.21.0: SHA-256 des Server-Zertifikats, dem der Nutzer im Verbindungstest vertraut hat
     // (`AB:CD:…`), ein Key je `host:port`. Öffentlicher Wert, deshalb nicht im CredentialStore.
@@ -347,4 +356,4 @@ object Constants {
 fun android.content.SharedPreferences.trashRetentionDays(): Int =
     getInt(Constants.KEY_TRASH_RETENTION_DAYS, Constants.DEFAULT_TRASH_RETENTION_DAYS)
         .coerceIn(Constants.MIN_TRASH_RETENTION_DAYS, Constants.MAX_TRASH_RETENTION_DAYS)
-// Version: V2.5.0-heynote
+// Version: V2.6.8-heynote

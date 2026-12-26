@@ -1,3 +1,4 @@
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.ui.settings
 
 import androidx.core.content.edit
@@ -158,7 +159,8 @@ class MarkdownSettings(
     }
 
     private fun readAutoSync() =
-        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) && prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT) &&
+            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
 
     private fun setPrefs(enabled: Boolean) {
         prefs.edit {
@@ -175,3 +177,4 @@ class MarkdownSettings(
         const val EXPORT_OVERHEAD_TIMEOUT_MS = 10_000L
     }
 }
+// Version: V2.6.8-heynote

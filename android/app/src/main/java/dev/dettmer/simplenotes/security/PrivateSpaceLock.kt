@@ -1,4 +1,4 @@
-// Version: V2.2.0-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.security
 
 import android.content.Context
@@ -68,10 +68,11 @@ object PrivateSpaceLock {
         val wasUnlocked = _isUnlocked.value
         _isUnlocked.value = false
         PrivateMasterPasswordStore.clearSessionPassword()
+        PrivateNoteCipher.clearSessionCaches()
         NotesStorage.invalidateAllCaches()
         if (wasUnlocked) {
             Logger.d(TAG, "🔒 Private space locked, session key cleared and storage caches cleared")
         }
     }
 }
-// Version: V2.2.0-heynote
+// Version: V2.6.8-heynote

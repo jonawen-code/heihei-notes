@@ -1,4 +1,4 @@
-// Version: V2.6.6-heynote
+// Version: V2.6.8-heynote
 package dev.dettmer.simplenotes.sync
 
 import android.content.Context
@@ -217,14 +217,15 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
         urlBuilder = urlBuilder,
         ioDispatcher = ioDispatcher,
         folderStore = folderStore, // 🆕 v2.8.0 (Local-Only Folders)
-        markdownExporter = { webdav, serverUrl, note, mdDirExists, forceExport, skipIfExistsOnServer ->
+        markdownExporter = { webdav, serverUrl, note, mdDirExists, forceExport, skipIfExistsOnServer, saveCopyOnConflict ->
             markdownSyncManager.exportSingle(
                 webdav = webdav,
                 serverUrl = serverUrl,
                 note = note,
                 markdownDirExists = mdDirExists,
                 forceExport = forceExport,
-                skipIfExistsOnServer = skipIfExistsOnServer
+                skipIfExistsOnServer = skipIfExistsOnServer,
+                saveCopyOnConflict = saveCopyOnConflict
             )
         },
         // 🆕 v2.9.0 (Trash): getrashte Notiz → Server-MD löschen statt exportieren.
@@ -300,8 +301,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
     /** MD-Export ODER MD-Auto-Import aktiv — Gate für alle Requests gegen `notes-md/`. */
     private fun markdownFeaturesEnabled(): Boolean =
-        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false) ||
-            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+        prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT) ||
+            prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
 
     private fun ensureMarkdownDirectoryExists(webdav: WebDavClient, serverUrl: String) {
         if (connectionManager.markdownDirEnsured) return
@@ -826,10 +827,10 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         assetFailedCount += it.failed
                         assetLastError = it.lastError ?: assetLastError
                     }
-                    val uploadPolicy = if (syncPolicy.uploadOverwriteServer) {
-                        UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER
-                    } else {
-                        UploadPolicy.UPLOAD_ONLY_NEW_ONLY
+                    val uploadPolicy = when {
+                        syncPolicy.uploadOverwriteServer -> UploadPolicy.UPLOAD_ONLY_OVERWRITE_SERVER
+                        syncPolicy.uploadSaveCopyOnConflict -> UploadPolicy.UPLOAD_ONLY_SAVE_COPY_ON_CONFLICT
+                        else -> UploadPolicy.UPLOAD_ONLY_NEW_ONLY
                     }
                     val onUploadProgress = { current: Int, total: Int, noteTitle: String ->
                         SyncStateManager.updateProgress(
@@ -904,7 +905,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
 
                     var mdImportedCount = 0
                     var mdServerIds = emptySet<String>()
-                    val shouldImportMd = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false) ||
+                    val shouldImportMd = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT) ||
                         markdownFeaturesEnabled() ||
                         downloadResult.serverNoteIds.isEmpty()
                     if (shouldImportMd) {
@@ -926,7 +927,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         }
                     }
 
-                    // 若开启“覆盖本地同名文件（并清理本地多余笔记）”，清理服务器上已不存在的多余本地笔记
+                    // 若开启“覆盖本地同名文件（并清理本地多余笔记）”，安全移入回收站而非物理删除
+                    // V2.6.8-heynote: 补齐未同步状态保护（LOCAL_ONLY/PENDING）+ 大规模删除硬熔断（>=10 且 >50%）+ 软删除
                     var prunedLocalCount = 0
                     val authoritativeIds = downloadResult.serverNoteIds + mdServerIds
                     if (syncPolicy.downloadOverwriteLocal &&
@@ -935,10 +937,35 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                     ) {
                         val localOnlyFolders = folderStore.getLocalOnlyFolderNames().map { it.lowercase() }.toSet()
                         val localNotes = storage.loadAllNotes(forceReload = true)
-                        for (local in localNotes) {
-                            if (local.folderName?.lowercase() in localOnlyFolders) continue
-                            if (local.id !in authoritativeIds) {
-                                storage.deleteNote(local.id)
+                        val eligibleLocal = localNotes.filter { local ->
+                            local.folderName?.lowercase() !in localOnlyFolders &&
+                                local.syncStatus != SyncStatus.LOCAL_ONLY &&
+                                local.syncStatus != SyncStatus.PENDING &&
+                                local.syncStatus != SyncStatus.DELETED_ON_SERVER &&
+                                local.trashedAt == null
+                        }
+                        val candidatesToPrune = eligibleLocal.filter { it.id !in authoritativeIds }
+                        if (candidatesToPrune.size >= 10 && candidatesToPrune.size * 100 > eligibleLocal.size * 50) {
+                            Logger.e(
+                                TAG,
+                                "🚨 [DOWNLOAD_ONLY] Mass deletion guard triggered: " +
+                                    "${candidatesToPrune.size} of ${eligibleLocal.size} eligible local notes " +
+                                    "are missing from server (${authoritativeIds.size} remote). ABORTING prune."
+                            )
+                            ActivityLog.log(
+                                ActivityLog.Op.DELETION_SKIPPED,
+                                ActivityLog.Src.LOCAL,
+                                why = "download_only_mass_deletion_guard"
+                            )
+                        } else {
+                            val now = System.currentTimeMillis()
+                            for (local in candidatesToPrune) {
+                                val trashed = local.copy(
+                                    syncStatus = SyncStatus.DELETED_ON_SERVER,
+                                    trashedAt = now,
+                                    deletedBy = "sync_prune"
+                                )
+                                storage.saveNote(trashed)
                                 eTagCache.clearForNote(local.id)
                                 eTagCache.clearMdPath(local.id)
                                 prefs.edit {
@@ -946,7 +973,10 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                                     remove("content_hash_md_${local.id}")
                                 }
                                 prunedLocalCount++
-                                Logger.d(TAG, "   🧹 [DOWNLOAD_ONLY] Pruned extra local note: ${local.id} (${local.title})")
+                                Logger.d(
+                                    TAG,
+                                    "   🗑️ [DOWNLOAD_ONLY] Moved extra local note to trash: ${local.id} (${local.title})"
+                                )
                             }
                         }
                     }
@@ -1110,7 +1140,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // 🆕 v2.14.0: aus dem Root-Listing für den folders.json-Fast-Path.
                 var foldersJsonEtag: String? = null
                 var newFoldersDiscovered = false
-                val markdownAutoImportEnabledInStep5 = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                val markdownAutoImportEnabledInStep5 = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
                 var downloadServerNoteIds: Set<String> = emptySet()
                 var downloadListingComplete = true
                 try {
@@ -1196,7 +1226,7 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                 // Auto-import Markdown files from server
                 var markdownImportedCount = 0
                 try {
-                    val markdownAutoImportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                    val markdownAutoImportEnabled = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
                     if (markdownAutoImportEnabled) {
                         // 🆕 v1.10.0-P2: Cancel checkpoint before potentially long Markdown import
                         currentCoroutineContext().ensureActive()
@@ -1273,8 +1303,8 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
                         }
                     } else {
                         // 🔧 v2.2.1 (Issue #50): Include pref values for easier diagnosis
-                        val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, false)
-                        val mdImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, false)
+                        val mdExport = prefs.getBoolean(Constants.KEY_MARKDOWN_EXPORT, Constants.DEFAULT_MARKDOWN_EXPORT)
+                        val mdImport = prefs.getBoolean(Constants.KEY_MARKDOWN_AUTO_IMPORT, Constants.DEFAULT_MARKDOWN_AUTO_IMPORT)
                         Logger.d(
                             TAG,
                             "⏭️ Markdown auto-import disabled " +
@@ -1908,7 +1938,46 @@ class WebDavSyncService(private val context: Context, private val ioDispatcher: 
             throw e
         }
     }
+    /**
+     * V2.6.8-heynote: 将当前全库打包为 `heynote_backup_YYYY-MM-DD_HHmmss.json` 并上传至 WebDAV `<base>/backups/` 目录。
+     */
+    suspend fun backupToServer(includeServerSettings: Boolean = false): ServerBackupResult = withContext(ioDispatcher) {
+        try {
+            val webdav = getOrCreateWebDavClient()
+                ?: return@withContext ServerBackupResult(
+                    isSuccess = false,
+                    errorMessage = context.getString(R.string.error_credentials_not_configured)
+                )
+            val serverUrl = getServerUrl()
+                ?: return@withContext ServerBackupResult(
+                    isSuccess = false,
+                    errorMessage = context.getString(R.string.error_server_url_not_configured)
+                )
+            val backupsUrl = urlBuilder.getBackupsUrl(serverUrl)
+            val dirExists = try {
+                webdav.exists(backupsUrl)
+            } catch (_: Exception) {
+                false
+            }
+            if (!dirExists) {
+                webdav.createDirectory(backupsUrl)
+            }
+            val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US)
+                .format(java.util.Date())
+            val filename = "heynote_backup_$timestamp.json"
+            val targetUrl = backupsUrl.trimEnd('/') + "/" + filename
+            val (payload, count) = dev.dettmer.simplenotes.backup.BackupManager(context)
+                .createBackupPayload(includeServerSettings)
+            webdav.put(targetUrl, payload, "application/json")
+            Logger.i(TAG, "✅ Server backup uploaded: $targetUrl ($count notes, ${payload.size} bytes)")
+            ServerBackupResult(isSuccess = true, filename = filename, notesCount = count, errorMessage = null)
+        } catch (e: Exception) {
+            Logger.e(TAG, "💥 backupToServer() failed", e)
+            ServerBackupResult(isSuccess = false, filename = null, notesCount = 0, errorMessage = mapSyncExceptionToMessage(e))
+        }
+    }
 }
 
 data class RestoreResult(val isSuccess: Boolean, val errorMessage: String?, val restoredCount: Int)
-// Version: V2.6.6-heynote
+data class ServerBackupResult(val isSuccess: Boolean, val filename: String? = null, val notesCount: Int = 0, val errorMessage: String? = null)
+// Version: V2.6.8-heynote
